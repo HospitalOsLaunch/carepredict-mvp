@@ -4,6 +4,10 @@ on:
   pull_request:
     paths:
       - 'web/**'
+      - 'src/hospitalos/decision_support/staffing_observation.py'
+      - 'configs/decision_support/STAFFING_TENSION_H4.json'
+      - 'scripts/score_staffing_observations.py'
+      - 'tests/decision_support/test_staffing_observation.py'
       - 'src/hospitalos/hybrid/**'
       - 'services/api/hybrid_app.py'
       - '.github/workflows/cockpit-web.yml'
@@ -11,6 +15,10 @@ on:
     branches: ['main']
     paths:
       - 'web/**'
+      - 'src/hospitalos/decision_support/staffing_observation.py'
+      - 'configs/decision_support/STAFFING_TENSION_H4.json'
+      - 'scripts/score_staffing_observations.py'
+      - 'tests/decision_support/test_staffing_observation.py'
       - 'src/hospitalos/hybrid/**'
 
 permissions:
@@ -37,7 +45,9 @@ jobs:
       - name: Fixtures match the current planner
         run: |
           PYTHONPATH=src:. python web/dev/build_fixtures.py
+          PYTHONPATH=src:. python web/dev/build_decision_fixtures.py
           git diff --exit-code -- web/src/fixtures
+          PYTHONPATH=src:. python -m pytest -q tests/decision_support/test_staffing_observation.py
       - name: Install
         working-directory: web
         run: npm ci

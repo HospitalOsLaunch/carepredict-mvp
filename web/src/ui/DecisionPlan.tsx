@@ -31,12 +31,40 @@ function fmt(v: unknown): string {
 }
 
 /** A figure bound to its source document. */
-function Fig({ doc, ptr, format = fmt }: { doc: DsDoc; ptr: string; format?: (v: never) => string }) {
+function Fig({ doc, ptr, format = fmt }: { doc: { id: string; reco: unknown }; ptr: string; format?: (v: never) => string }) {
   const value = pointer(doc.reco, ptr);
   return (
     <span className="num" data-src={`${doc.id}#${ptr}`} data-raw={JSON.stringify(value ?? null)}>
       {value === null || value === undefined ? "—" : (format as (v: unknown) => string)(value)}
     </span>
+  );
+}
+
+function StaffingPanel({ auto }: { auto: DsDoc }) {
+  const obs = auto.staffing;
+  const doc = { id: obs?.observation_id ?? "", reco: obs };
+  return (
+    <section className="panel ds-staffing" aria-labelledby="staffing-title" data-testid="ds-staffing">
+      <h2 id="staffing-title">Tension infirmière · observation</h2>
+      {obs?.hours.length ? <>
+        <p>Sans nouvelle intervention, risque de dépasser <Fig doc={doc} ptr="/threshold_minutes" /> minutes
+          de soins IDE non couverts dans l’unité sur une heure.</p>
+        <table className="table">
+          <caption className="ds-caption">Prévision du {local(obs.as_of, true)} · heure de Paris · modèle {obs.model_version}.
+            {!obs.studied_shift && " Ces horaires diffèrent de la vacation étudiée (14 h–18 h)."}
+          </caption>
+          <thead><tr><th scope="col">Heure de début</th><th scope="col">Risque</th><th scope="col">Minutes non couvertes attendues</th></tr></thead>
+          <tbody>{obs.hours.map((hour, i) => (
+            <tr key={hour.start}>
+              <th scope="row"><Fig doc={doc} ptr={`/hours/${i}/start`} format={(v: string) => local(v, true)} /></th>
+              <td><Fig doc={doc} ptr={`/hours/${i}/probability`} format={(v: number) => v.toLocaleString("fr-FR", { style: "percent", maximumFractionDigits: 1 })} /></td>
+              <td><Fig doc={doc} ptr={`/hours/${i}/expected_uncovered_minutes`} format={(v: number) => v.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} /></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </> : <p>Estimation indisponible pour cette situation.</p>}
+      {auto.staffingRecorded === false && <p role="status">Enregistrement de la prévision indisponible.</p>}
+    </section>
   );
 }
 
@@ -636,6 +664,9 @@ export function DecisionPlan() {
               ))}
             </select>
           </label>
+          {store.source === "api" && (
+            <button type="button" className="btn btn--quiet" onClick={store.reload}>Actualiser le plan</button>
+          )}
           {store.snapshot ? (
             <span className="mute" data-testid="ds-asof">
               Situation au {local(store.snapshot.as_of, true)} (Europe/Paris)
@@ -656,6 +687,7 @@ export function DecisionPlan() {
       ) : null}
       <div className="ds-grid">
         <div className="ds-col">
+          {auto?.staffing?.unit === store.unit && <StaffingPanel auto={auto} />}
           {auto ? <AutoPlan key={auto.id} store={store} onModify={openManual} /> : <div className="skeleton" aria-busy="true" aria-label="Calcul du plan" />}
           {store.events.length && store.source === "api" ? (
             <div className="demobar">

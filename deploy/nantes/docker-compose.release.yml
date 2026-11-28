@@ -66,6 +66,10 @@ services:
     <<: *app
     image: hospitalos/product:${RELEASE_TAG:?RELEASE_TAG must be set}
     command: ["python", "web/decision/serve.py", "--host", "0.0.0.0", "--port", "8765"]
+    environment:
+      HOSPITALOS_STAFFING_JOURNAL: /var/lib/hospitalos/staffing/forecasts.sqlite3
+    volumes:
+      - staffing-observations:/var/lib/hospitalos/staffing
     depends_on: [hybrid-api]  # same image, built by hybrid-api
     networks: [app]
 
@@ -235,6 +239,7 @@ services:
     networks: [edge, data]
 
 volumes:
+  staffing-observations:
   redpanda-data:
   timescaledb-data:
   dagster-postgres-data:

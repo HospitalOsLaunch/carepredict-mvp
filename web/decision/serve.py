@@ -12,7 +12,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
+import sqlite3
 import sys
 import threading
 from datetime import timedelta
@@ -42,6 +44,8 @@ from hospitalos.decision_support.snapshot import (  # noqa: E402
     load_fixture_public,
     load_json,
 )
+from hospitalos.decision_support.staffing_observation import staffing_observation  # noqa: E402
+from web.decision.staffing_journal import StaffingJournal  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
 FIXTURES = ROOT / "tests" / "decision_support" / "fixtures"
@@ -59,6 +63,9 @@ STATIC = {
 
 class State:
     def __init__(self) -> None:
+        state_dir = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
+        self.staffing = StaffingJournal(Path(os.environ.get("HOSPITALOS_STAFFING_JOURNAL")
+                                            or state_dir / "hospitalos/staffing.sqlite3"))
         self.settings = Settings.default()
         self.docs: dict[str, Any] = {}
         self.recos: dict[str, Recommendation] = {}
@@ -132,19 +139,36 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({"error": "unknown unit"}, 404)
             with STATE.lock:
                 snapshot = STATE.snapshot(unit)
-                body = STATE.keep(recommend(snapshot, STATE.settings))
+                reco = recommend(snapshot, STATE.settings)
+                body = STATE.keep(reco)
+                observation = staffing_observation(unit, snapshot, reco)
+                try:
+                    STATE.staffing.record(observation)
+                    recorded = True
+                except (OSError, sqlite3.Error):
+                    # Keep forecasting available if the archive is temporarily unavailable.
+                    recorded = False
+                STATE.docs[observation["observation_id"]] = observation
                 STATE.docs[snapshot.snapshot_id] = snapshot.model_dump(mode="json")
             return self._json(
                 {
                     "doc_id": body["recommendation_id"],
                     "unit": unit,
+                    "staffing_observation": observation,
+                    "staffing_recorded": recorded,
                     "snapshot_doc_id": snapshot.snapshot_id,
                     "snapshot": STATE.docs[snapshot.snapshot_id],
                     "recommendation": body,
                 }
             )
         if url.path.startswith("/api/doc/"):
-            doc = STATE.docs.get(url.path.rsplit("/", 1)[-1])
+            key = url.path.rsplit("/", 1)[-1]
+            doc = STATE.docs.get(key)
+            if doc is None and re.fullmatch(r"ide-h4-[0-9a-f]{24}", key):
+                try:
+                    doc = STATE.staffing.get(key)
+                except (OSError, sqlite3.Error):
+                    return self._json({"error": "staffing archive unavailable"}, 503)
             return self._json(doc) if doc is not None else self._json({"error": "unknown"}, 404)
         return self._json({"error": "not found"}, 404)
 

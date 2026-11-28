@@ -96,6 +96,16 @@ export interface DsSnapshot {
   reinforcements: Array<{ option_id: string; skill: string; source: string; confirmation: string }>;
 }
 
+export interface StaffingObservation {
+  observation_id: string;
+  model_version: string;
+  unit: string;
+  as_of: string;
+  threshold_minutes: number;
+  studied_shift: boolean;
+  hours: Array<{ start: string; probability: number; expected_uncovered_minutes: number }>;
+}
+
 export interface DsEvent {
   id: string;
   unit: string;
@@ -140,7 +150,7 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const decisionApi = {
   units: () => call<{ units: Array<{ id: string; name: string }>; events: DsEvent[] }>("/units"),
   auto: (unit: string) =>
-    call<{ doc_id: string; snapshot: DsSnapshot; recommendation: DsRecommendation }>(
+    call<{ doc_id: string; snapshot: DsSnapshot; recommendation: DsRecommendation; staffing_observation?: StaffingObservation; staffing_recorded?: boolean }>(
       `/auto?unit=${encodeURIComponent(unit)}`,
     ),
   simulate: (unit: string, locks: unknown) =>
