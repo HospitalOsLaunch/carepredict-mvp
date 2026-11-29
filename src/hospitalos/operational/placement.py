@@ -36,7 +36,7 @@ from hospitalos.hybrid.scenarios import (
 from .contract import Closed, Identifier, instant
 
 if TYPE_CHECKING:
-    from hospitalos.decision_support.reference_forecaster import Provider, Run
+    from hospitalos.decision_support.reference_forecaster import Run, SampledProvider
 
     from .admission_guard import AdmissionGuard
 
@@ -288,7 +288,7 @@ class PlacementCohort:
         free_from: Mapping[str, int],
         departures: Mapping[str, int],
         hours: int,
-        provider: Provider,
+        provider: SampledProvider,
     ) -> PlacementSchedule:
         policy = self.policy
         uid = snap.unit.unit_id

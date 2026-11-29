@@ -10,6 +10,8 @@ from hospitalos.decision_support.reference_forecaster import Run
 from hospitalos.hybrid.models import Patient, State, compatible, discharge_blockers
 from hospitalos.hybrid.scenarios import BedAdmissions, Change, FutureAssumptions, ResourceChange
 
+from .placement_forecast import PlacementRun
+
 
 def _priority(patient: Patient) -> tuple[int, float, str]:
     return -patient.priority, patient.waiting_since.timestamp(), patient.id
@@ -56,7 +58,7 @@ class AdmissionGuard:
         for run in runs:
             if any(
                 uid in batch.compatible_units
-                and (run.placement is None or batch not in run.placement.policy.batches)
+                and (not isinstance(run, PlacementRun) or batch not in run.placement.policy.batches)
                 and max(batch.count_options) > 0
                 and min(batch.minute_options) < run.hours * 60
                 for batch in calendar.arrivals
@@ -77,7 +79,7 @@ class AdmissionGuard:
         waiters = {p.id: p for p in self.state.patients if p.status == "waiting"}
         reservations = {b.id: b.reserved_for for b in self.state.beds if b.reserved_for is not None}
         requests = {r.request_id: r for r in snap.admissions}
-        if run.placement:
+        if isinstance(run, PlacementRun):
             waiters = run.placement.queue_patients(run.arrivals)
             requests = run.placement.requests
         issues: set[str] = set()
@@ -186,7 +188,9 @@ class AdmissionGuard:
                 issues.add(f"admission_conflicts_with_reservation:{uid}:{bid}:h{h}")
             # At an hourly tie, only a patient still waiting after the slot can have
             # lost this bed to an incompatible queue policy. Reservations take priority.
-            if (kind == "admission" and run.placement) or reservations.get(bid) == pid:
+            if (kind == "admission" and isinstance(run, PlacementRun)) or reservations.get(
+                bid
+            ) == pid:
                 continue
             chosen = waiters.get(pid)
             for rid, arrival in run.arrivals.items():

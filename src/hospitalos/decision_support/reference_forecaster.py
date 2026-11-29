@@ -24,19 +24,17 @@ from __future__ import annotations
 import hashlib
 import inspect
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from fractions import Fraction
 from typing import Any, Protocol
 
 from hospitalos.hybrid.innovations import uniform
-from hospitalos.operational.placement import PlacementCohort, WardPlacementPolicy
 
 from .clock import local_hour
 from .contracts import (
     BackendInfo,
-    CareProfile,
     Distribution,
     HourPoint,
     Plan,
@@ -65,8 +63,7 @@ class LeakageError(RuntimeError):
 
 
 class Provider(Protocol):
-    @property
-    def reads_private(self) -> bool: ...
+    reads_private: bool
 
     def draw(self, mechanism: str, entity: str, dist: Distribution) -> int: ...
 
@@ -169,10 +166,9 @@ class Run:
     beds_returned: int
     violations: list[str]
     warnings: list[str]
-    placement: PlacementCohort | None = None
 
 
-def _care_minutes(profile_rows: Sequence[CareProfile], skill: str, day: bool) -> int:
+def _care_minutes(profile_rows: Any, skill: str, day: bool) -> int:
     for c in profile_rows:
         if c.skill == skill:
             return c.day_minutes_per_hour if day else c.night_minutes_per_hour
@@ -186,7 +182,6 @@ def simulate(
     hours: int,
     decisions: Decisions,
     provider: Provider,
-    placement: PlacementCohort | None = None,
 ) -> Run:
     if profile.get("pressure_discharges_enabled", False):
         raise ValueError("Safe profile required: pressure discharges must be disabled")
@@ -310,21 +305,18 @@ def simulate(
                 f"assumed_cleaning_duration:{bed_id}:{assumption['id']}@{assumption['version']}"
             )
         duration = provider.draw("cleaning", f"{bed_id}|{cause}", dist)
-        cleaning_start = ready_from
-        while cleaning_start < hours and any(
-            busy[x] >= cleaning[x]
-            for x in range(cleaning_start, min(cleaning_start + duration, hours))
-        ):
-            cleaning_start += 1
-        if cleaning_start >= hours:
+        s = ready_from
+        while s < hours and any(busy[x] >= cleaning[x] for x in range(s, min(s + duration, hours))):
+            s += 1
+        if s >= hours:
             continue
-        for x in range(cleaning_start, min(cleaning_start + duration, hours)):
+        for x in range(s, min(s + duration, hours)):
             busy[x] += 1
-        cleaning_jobs.append((bed_id, cause, cleaning_start, duration))
-        events.append((cleaning_start, "cleaning_start", bed_id, cause))
-        if cleaning_start + duration <= hours:
-            bed_clean_at.setdefault(bed_id, []).append(cleaning_start + duration)
-            events.append((cleaning_start + duration, "bed_clean", bed_id, cause))
+        cleaning_jobs.append((bed_id, cause, s, duration))
+        events.append((s, "cleaning_start", bed_id, cause))
+        if s + duration <= hours:
+            bed_clean_at.setdefault(bed_id, []).append(s + duration)
+            events.append((s + duration, "bed_clean", bed_id, cause))
             if cause != "initial":
                 returned += 1
 
@@ -337,48 +329,40 @@ def simulate(
         free_from[bed_id] = min(times)
     arrivals: dict[str, int] = {}
     admissions: dict[str, int] = {}
-    placed = None
-    if placement is not None:
-        placed = placement.schedule(snapshot, free_from, departures, hours, provider)
-        arrivals = placed.arrivals
-        admissions = placed.admissions
-        events.extend(placed.events)
-        violations.extend(placed.issues)
-    else:
-        for req in sorted(
-            snapshot.admissions,
-            key=lambda r: (
-                max(0, hour_index(start, r.expected_arrival))
-                + provider.draw("arrival", r.request_id, r.arrival_delay),
-                r.request_id,
-            ),
-        ):
-            arrive = max(0, hour_index(start, req.expected_arrival)) + provider.draw(
-                "arrival", req.request_id, req.arrival_delay
-            )
-            if arrive >= hours:
-                continue
-            arrivals[req.request_id] = arrive
-            options = [
-                (max(arrive, free_from[b]), b)
-                for b in sorted(free_from)
-                if b not in occupied_from
-                and beds[b].status != "closed"
-                and set(req.requirements) <= set(beds[b].capabilities)
-            ]
-            if not options:
-                continue
-            hour, bed_id = min(options)
-            if hour >= hours:
-                continue
-            occupied_from[bed_id] = hour
-            admissions[req.request_id] = hour
-            events.append((hour, "admission", req.request_id, bed_id))
+    for req in sorted(
+        snapshot.admissions,
+        key=lambda r: (
+            max(0, hour_index(start, r.expected_arrival))
+            + provider.draw("arrival", r.request_id, r.arrival_delay),
+            r.request_id,
+        ),
+    ):
+        arrive = max(0, hour_index(start, req.expected_arrival)) + provider.draw(
+            "arrival", req.request_id, req.arrival_delay
+        )
+        if arrive >= hours:
+            continue
+        arrivals[req.request_id] = arrive
+        options = [
+            (max(arrive, free_from[b]), b)
+            for b in sorted(free_from)
+            if b not in occupied_from
+            and beds[b].status != "closed"
+            and set(req.requirements) <= set(beds[b].capabilities)
+        ]
+        if not options:
+            continue
+        hour, bed_id = min(options)
+        if hour >= hours:
+            continue
+        occupied_from[bed_id] = hour
+        admissions[req.request_id] = hour
+        events.append((hour, "admission", req.request_id, bed_id))
 
     # ---- staffing and care coverage per hour
     day = profile["day_local_hours"]
     discharge_task = profile["discharge_task_minutes"]
-    reqs = placement.requests if placement else {r.request_id: r for r in snapshot.admissions}
+    reqs = {r.request_id: r for r in snapshot.admissions}
     demand = {k: [0] * hours for k in SKILLS}
     staff_required = {k: [0] * hours for k in SKILLS}
     sched: dict[str, list[int]] = {}
@@ -427,24 +411,18 @@ def simulate(
         waiting[h] = sum(
             1 for rid, arrive in arrivals.items() if arrive <= h < admissions.get(rid, hours)
         )
-        cleaning_started: dict[tuple[str | None, str], int] = {
-            (bed, cause): st for bed, cause, st, _ in cleaning_jobs
-        }
+        cleaning_started = {(bed, cause): st for bed, cause, st, _ in cleaning_jobs}
         blockers[h] = sum(1 for d, a in delayed.values() if d <= h < a) + sum(
             1
             for sid, dep in departures.items()
             if dep < h < cleaning_started.get((stays[sid].bed_id, sid), hours)
         )
-        clean_free[h] = (
-            placed.clean_free[h]
-            if placed is not None
-            else sum(
-                1
-                for b, f in free_from.items()
-                if f <= h
-                and (b not in occupied_from or occupied_from[b] > h)
-                and beds[b].status != "closed"
-            )
+        clean_free[h] = sum(
+            1
+            for b, f in free_from.items()
+            if f <= h
+            and (b not in occupied_from or occupied_from[b] > h)
+            and beds[b].status != "closed"
         )
     # Admission work of a patient who arrived but is still waiting at the horizon end remains
     # owed: counted as uncovered, so refusing/delaying an admission can never lower the score.
@@ -475,7 +453,6 @@ def simulate(
         returned,
         violations,
         warnings,
-        placement,
     )
 
 
@@ -546,7 +523,7 @@ def check_invariants(
 # --------------------------------------------------------------------------- aggregation
 
 
-def _mean(values: Sequence[float]) -> float:
+def _mean(values: list[float]) -> float:
     return round(sum(values) / len(values), 3) if values else 0.0
 
 
@@ -649,7 +626,6 @@ class ForecastConfig:
     seeds: tuple[int, ...]
     start: datetime
     hours: int
-    placement: WardPlacementPolicy | None = None
 
 
 class ReferenceForecaster:
@@ -692,7 +668,6 @@ class ReferenceForecaster:
                 config.hours,
                 decisions,
                 SampledProvider(seed),
-                config.placement.cohort(snapshot, seed) if config.placement else None,
             )
             for seed in config.seeds
         ]

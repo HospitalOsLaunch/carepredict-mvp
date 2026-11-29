@@ -10,7 +10,7 @@ from pydantic import Field, StrictInt
 
 from hospitalos.decision_support.candidates import make_plan
 from hospitalos.decision_support.contracts import Observation, PlanMetrics, PublicSnapshot
-from hospitalos.decision_support.reference_forecaster import ForecastConfig, ReferenceForecaster
+from hospitalos.decision_support.reference_forecaster import ForecastConfig
 from hospitalos.decision_support.resources import hour_index, roster_known
 from hospitalos.decision_support.snapshot import build_snapshot, load_profile, sha
 from hospitalos.hybrid.models import Action, State
@@ -38,6 +38,7 @@ from .placement import (
     placement_policies,
     placement_summary,
 )
+from .placement_forecast import WardForecaster
 
 
 class WardInput(Closed):
@@ -299,9 +300,8 @@ def _ward_baseline(
         tuple(profile["forecast"]["selection_seeds"]),
         snap.as_of,
         hours,
-        placement=placement,
     )
-    forecaster = ReferenceForecaster()
+    forecaster = WardForecaster(placement)
     baseline = make_plan(snap, "auto", (), "Pratique habituelle")
     runs = forecaster.runs(snap, baseline, cfg)
     guard_reasons = guard.reasons(snap, runs)

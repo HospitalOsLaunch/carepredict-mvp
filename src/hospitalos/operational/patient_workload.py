@@ -19,7 +19,6 @@ from hospitalos.decision_support.candidates import make_plan
 from hospitalos.decision_support.contracts import PublicSnapshot
 from hospitalos.decision_support.reference_forecaster import (
     ForecastConfig,
-    ReferenceForecaster,
     Run,
     check_invariants,
 )
@@ -28,6 +27,7 @@ from .admission_guard import AdmissionGuard
 from .contract import Closed
 from .network_dynamics import NetworkScenario
 from .placement import WardPlacementPolicy
+from .placement_forecast import WardForecaster
 
 
 class WardPatientWorkload(Closed):
@@ -53,9 +53,9 @@ def native_workload(
     diagnostics = []
     issues: set[str] = set()
     for uid, snap in units.items():
-        cfg = ForecastConfig(profile, None, seeds, snap.as_of, hours, (placement or {}).get(uid))
+        cfg = ForecastConfig(profile, None, seeds, snap.as_of, hours)
         reference = make_plan(snap, "auto", (), "Pratique habituelle")
-        runs = ReferenceForecaster().runs(snap, reference, cfg)
+        runs = WardForecaster((placement or {}).get(uid)).runs(snap, reference, cfg)
         draws[uid] = runs
         if admission_guard is not None:
             issues.update(admission_guard.reasons(snap, runs))

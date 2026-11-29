@@ -153,8 +153,8 @@ def enumerate_plans(
     coord_sets: list[tuple[ActionSpec, ...]] = [()]
     stays = sorted(per_stay)
     for n in range(1, int(limits["max_coordinations_per_plan"]) + 1):
-        for chosen_stays in itertools.combinations(stays, n):
-            coord_sets += list(itertools.product(*(per_stay[s] for s in chosen_stays)))
+        for chosen in itertools.combinations(stays, n):
+            coord_sets += list(itertools.product(*(per_stay[s] for s in chosen)))
     by_id = {o.option_id: o for o in snapshot.reinforcements}
     locked_options = [by_id[a.target] for a in locked_actions if a.type == "reinforcement"]
     reinf_sets: list[tuple[ActionSpec, ...]] = [()]
