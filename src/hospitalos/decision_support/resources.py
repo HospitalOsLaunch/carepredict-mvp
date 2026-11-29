@@ -65,7 +65,8 @@ def lender_capacities(
                 unit, skill, h, None, None, None, ids, False, "unknown_commitment"
             )
             continue
-        sched, mini = min(scheduled), max(minimum)  # type: ignore[type-var]
+        sched = min(v for v in scheduled if v is not None)
+        mini = max(v for v in minimum if v is not None)
         conflicting = len(set(scheduled)) > 1 or len(set(minimum)) > 1
         out[(unit, skill, h)] = LenderCapacity(
             unit,
@@ -75,7 +76,7 @@ def lender_capacities(
             sched,
             mini,
             ids,
-            conflicting,  # type: ignore[operator]
+            conflicting,
             "prudent:min_scheduled-max_minimum" if conflicting else "concordant",
         )
     return out

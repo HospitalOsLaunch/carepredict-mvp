@@ -1,0 +1,495 @@
+"""Conditional flows and censored stays coupled to latent staffing trajectories."""
+
+from __future__ import annotations
+
+import json
+from datetime import datetime, timedelta
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import torch
+from numpy.typing import NDArray
+from scipy.special import expit  # type: ignore[import-untyped]
+from scipy.stats import binom, poisson  # type: ignore[import-untyped]
+
+from .contract import Move, path_tensors, physical
+from .model import STEPS, GraphWorld
+from .scenario_contract import ScenarioRequest, Stay
+
+Array = NDArray[np.float64]
+RESOURCES = ("waiting", "beds", "nursing_backlog")
+
+
+@lru_cache(maxsize=1)
+def heads() -> dict[str, Any]:
+    result: dict[str, Any] = json.loads(
+        Path(__file__).with_name("flow_stay_weights.json").read_text()
+    )
+    return result
+
+
+def arrivals_design(req: ScenarioRequest) -> tuple[Array, Array]:
+    x = []
+    rate = []
+    for w in req.origin.wards:
+        b = req.context[w.id]
+        past = np.mean([f.wards[w.id].arrivals for f in req.origin.history[-3:]])
+        recent = np.log((past + 0.5) / (0.5 * w.arrivals_per_hour + 0.5))
+        x.append(
+            [
+                [1.0, recent, *vals]
+                for vals in zip(
+                    b.programmed_activity, b.weather_anomaly, b.gathering_activity, strict=True
+                )
+            ]
+        )
+        rate.append(max(0.01, w.arrivals_per_hour / 2))
+    return np.swapaxes(np.array(x), 0, 1), np.array(rate)
+
+
+def expected_arrivals(req: ScenarioRequest, weights: Array) -> Array:
+    x, offset = arrivals_design(req)
+    return np.asarray(offset * np.exp(np.clip(x @ weights, -5, 5)))
+
+
+def stay_parameters(s: Stay | None, coeff: Array) -> tuple[float, float]:
+    x = np.array(
+        [
+            1.0,
+            float(s.planned if s else False),
+            float(s.complex_discharge_at_admission if s else False),
+        ]
+    )
+    return float(np.exp(x @ coeff[:3])), float(np.exp(coeff[3]))
+
+
+def remaining_quantile(age: float, scale: float, shape: float, p: Array | float) -> Array:
+    # Invert S(age+t)/S(age); use log1p and expm1 to preserve precision for long stays.
+    e = -np.log1p(-np.asarray(p))
+    if age == 0:
+        return np.asarray(scale * e ** (1 / shape))
+    return np.asarray(age * np.expm1(np.log1p(e / (age / scale) ** shape) / shape))
+
+
+def stay_forecasts(
+    req: ScenarioRequest, coef: Array, margins: dict[str, float] | None = None
+) -> list[dict[str, Any]]:
+    result = []
+    for s in req.stays:
+        age = (req.origin.at - s.admitted_at).total_seconds() / 3600
+        scale, k = stay_parameters(s, coef)
+        q = remaining_quantile(age, scale, k, np.array([0.1, 0.5, 0.9]))
+        margin = (margins or {}).get("admission" if age == 0 else "current", 0.0)
+        interval = [max(0.0, float(q[0] - margin)), float(q[2] + margin)]
+        age_at_measure = (req.origin.observed_at - s.admitted_at).total_seconds() / 3600
+        # A roster received late establishes presence at measurement only. The
+        # remaining stay at issue is conditional on the patient still being present.
+        present = np.exp(-((age / scale) ** k - (age_at_measure / scale) ** k))
+        result.append(
+            {
+                "probability_still_present": float(present),
+                "remaining_interval80_hours": interval,
+                "total_interval80_hours": [age + t for t in interval],
+                "id": s.id,
+                "unit_id": s.unit_id,
+                "elapsed_hours": age,
+                "remaining_p10_p50_p90_hours": q.tolist(),
+                "total_p10_p50_p90_hours": (q + age).tolist(),
+                "exit_within_24h": float(
+                    -np.expm1(-(((age + 24) / scale) ** k - (age / scale) ** k))
+                ),
+            }
+        )
+    return result
+
+
+def endpoints(req: ScenarioRequest) -> tuple[float, ...]:
+    """Half-hour bridge steps, one fractional remainder at decision, eight future steps."""
+    lag = req.origin.lag_minutes
+    bridge = tuple(float(v) for v in np.arange(30.0, lag, 30.0))
+    if lag:
+        bridge += (lag,)
+    return bridge + tuple(lag + 30 * (h + 1) for h in range(STEPS))
+
+
+def initial_state(req: ScenarioRequest) -> Array:
+    return np.array(
+        [
+            [
+                getattr(req.origin.history[-1].wards[w.id], k)
+                for k in ("waiting", "occupied", "nursing_backlog_minutes")
+            ]
+            for w in req.origin.wards
+        ]
+    )
+
+
+def latent_path(model: GraphWorld, req: ScenarioRequest, moves: tuple[Move, ...]) -> Array:
+    x, ends = path_tensors(req.origin, moves, endpoints(req))
+    with torch.inference_mode():
+        beds = torch.tensor([[w.beds for w in req.origin.wards]])
+        return physical(model(*x, ends), beds)[0].numpy().astype(float)
+
+
+def available_staff(req: ScenarioRequest, moves: tuple[Move, ...]) -> Array:
+    names = {w.id: i for i, w in enumerate(req.origin.wards)}
+    stop = np.asarray(endpoints(req))
+    start = np.r_[0.0, stop[:-1]]
+    staff = np.tile([w.nurses for w in req.origin.wards], (len(stop), 1))
+    lag = req.origin.lag_minutes
+    windows = req.origin.inherited_windows() + [
+        (m.source, m.target, lag + m.start_min, lag + m.end_min, m.fte) for m in moves
+    ]
+    for source, target, lo, hi, fte in windows:
+        minutes = np.maximum(0.0, np.minimum(stop, hi) - np.maximum(start, lo))
+        net = fte * minutes / (stop - start)
+        staff[:, names[source]] -= net
+        staff[:, names[target]] += net
+    return staff
+
+
+def transfer_features(staff: Array, work: Array, beds: Array, latent: Array) -> Array:
+    ones = np.ones_like(work, dtype=float)
+    return np.stack(
+        np.broadcast_arrays(ones, staff * 4 / beds, work / (30 * beds), latent / (30 * beds)),
+        axis=-1,
+    )
+
+
+def work_features(
+    prev: Array, occ: Array, queue: Array, admit: Array, staff: Array, beds: Array, latent: Array
+) -> Array:
+    return np.stack(
+        np.broadcast_arrays(
+            np.ones_like(prev),
+            prev / beds,
+            occ / beds,
+            queue / beds,
+            admit / beds,
+            staff / beds,
+            latent / beds,
+        ),
+        axis=-1,
+    )
+
+
+def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, ...]:
+    rng = np.random.default_rng(req.seed)
+    n = req.samples
+    u = len(req.origin.wards)
+    stop = np.asarray(endpoints(req))
+    steps = len(stop)
+    rates = expected_arrivals(req, np.asarray(weights["arrivals"]))
+    bridge_steps = steps - STEPS
+    future_arrival_u = rng.random((STEPS, n, u))
+    arrival_u = future_arrival_u
+    if bridge_steps:
+        # No retrospective bulletin is in the public contract. Keep the local
+        # historical arrival rate and recent observed demand; standardized
+        # external and programmed-activity anomalies are neutral over the gap.
+        design, offset = arrivals_design(req)
+        neutral = offset * np.exp(
+            np.clip(design[0, :, :2] @ np.asarray(weights["arrivals"])[:2], -5, 5)
+        )
+        dt = np.diff(stop[:bridge_steps], prepend=0.0)
+        rates = np.concatenate((dt[:, None] / 30 * neutral, rates))
+        gap_arrival = np.random.default_rng([req.seed, 1]).random((bridge_steps, n, u))
+        arrival_u = np.concatenate((gap_arrival, future_arrival_u))
+    inbound = poisson.ppf(arrival_u.clip(1e-12, 1 - 1e-12), rates[:, None, :])
+    exits = np.zeros_like(inbound)
+    uid = {w.id: i for i, w in enumerate(req.origin.wards)}
+    for s in sorted(req.stays, key=lambda s: s.id):
+        age = (req.origin.observed_at - s.admitted_at).total_seconds() / 3600
+        scale, k = stay_parameters(s, np.asarray(weights["stay"]))
+        delay = remaining_quantile(age, scale, k, rng.random(n))
+        step = np.searchsorted(stop, delay * 60, side="right")
+        mask = step < steps
+        np.add.at(exits, (step[mask], np.flatnonzero(mask), np.full(mask.sum(), uid[s.unit_id])), 1)
+    # Preserve the synchronous future draws exactly for every receipt lag. Gap
+    # draws have separate streams. A fractional cell appearing at a 30-minute
+    # boundary must not reshuffle subsequent admissions, exits, or work noise.
+    future_admit = rng.random((STEPS, n, u))
+    future_exit = rng.random((STEPS, STEPS, n, u))
+    future_noise = rng.normal(size=(STEPS, n, u))
+    if not bridge_steps:
+        return inbound, exits, future_admit, future_exit, future_noise
+
+    shape = (bridge_steps, n, u)
+    admit = np.concatenate((np.random.default_rng([req.seed, 2]).random(shape), future_admit))
+    noise = np.concatenate((np.random.default_rng([req.seed, 3]).normal(size=shape), future_noise))
+    cohort_exit = np.zeros((steps, steps, n, u))
+    cohort_exit[bridge_steps:, bridge_steps:] = future_exit
+    # Stream per exit interval; column j is the jth earlier physical cohort.
+    # Extending the bridge leaves all draws for previously existing cohorts intact.
+    for h in range(bridge_steps):
+        cohort_exit[h, :h] = np.random.default_rng([req.seed, 4, h]).random((h, n, u))
+    for h in range(STEPS):
+        cohort_exit[bridge_steps + h, :bridge_steps] = np.random.default_rng(
+            [req.seed, 5, h]
+        ).random(shape)
+    return inbound, exits, admit, cohort_exit, noise
+
+
+def simulate(
+    req: ScenarioRequest,
+    model: GraphWorld,
+    moves: tuple[Move, ...],
+    weights: dict[str, Any],
+    tape: tuple[Array, ...],
+) -> Array:
+    """Samples by half-hour, scenario, unit, then queue/occupied/work/arrivals/admitted/exited."""
+    inflow, old_exits, admit_u, exit_u, noise = tape
+    beds = np.array([w.beds for w in req.origin.wards])
+    staff = available_staff(req, moves)
+    latent = latent_path(model, req, moves)
+    now = [req.origin.history[-1].wards[w.id] for w in req.origin.wards]
+    n = req.samples
+    q, occ, work = [
+        np.tile([getattr(r, k) for r in now], (n, 1))
+        for k in ("waiting", "occupied", "nursing_backlog_minutes")
+    ]
+    output = []
+    cohorts: list[Array] = []
+    scale, shape = stay_parameters(None, np.asarray(weights["stay"]))
+    stop = np.asarray(endpoints(req))
+    start = np.r_[0.0, stop[:-1]]
+    for h, span in enumerate(stop - start):
+        fraction = span / 30
+        exits = old_exits[h].copy()
+        for j, group in enumerate(cohorts):
+            age = (start[h] - stop[j]) / 60
+            p = -np.expm1(-(((age + span / 60) / scale) ** shape - (age / scale) ** shape))
+            left = binom.ppf(np.clip(exit_u[h, j], 1e-12, 1 - 1e-12), group, p)
+            group -= left
+            exits += left
+        occ = occ - exits
+        q = q + inflow[h]
+        feasible = np.minimum(beds - occ, q)
+        xf = transfer_features(staff[h], work, beds, latent[h, :, 2])
+        logit = xf @ np.asarray(weights["admit"])
+        p = expit(logit) if fraction == 1 else -np.expm1(-fraction * np.logaddexp(0, logit))
+        admitted = binom.ppf(np.clip(admit_u[h], 1e-12, 1 - 1e-12), feasible, p)
+        cohorts.append(admitted.copy())
+        occ += admitted
+        q -= admitted
+        # For the fractional bridge cell interpolate the learned half-hour drift
+        # in expectation, with noise scaled by sqrt(dt/30). Full cells use the
+        # original update exactly. This interpolation has no sub-slot calibration.
+        xw = work_features(work, occ, q, admitted / fraction, staff[h], beds, latent[h, :, 2])
+        target = beds * (xw @ np.asarray(weights["work"]))
+        drift = target if fraction == 1 else work + fraction * (target - work)
+        work = np.maximum(0, drift + np.sqrt(fraction) * noise[h] * weights["noise"])
+        output.append(np.stack((q, occ, work, inflow[h], admitted, exits), axis=-1))
+    return np.stack(output)
+
+
+def events(req: ScenarioRequest, path: Array) -> NDArray[np.bool_]:
+    limits = np.array(
+        [
+            [t.queue_patients, t.occupied_fraction * w.beds, t.outstanding_nursing_minutes]
+            for w in req.origin.wards
+            for t in [req.thresholds[w.id]]
+        ]
+    )
+    return path[..., :3] >= limits
+
+
+def first_incident(
+    req: ScenarioRequest, path: Array, initial: Array | None = None
+) -> tuple[Array, float]:
+    """First rising cell relative to each sampled state at the actual decision."""
+    above = events(req, path)
+    if initial is None:
+        initial = initial_state(req)
+    previous = np.broadcast_to(events(req, initial), (1, *above.shape[1:]))
+    onsets = above & ~np.concatenate((previous, above[:-1]), axis=0)
+    any_event = onsets.any(axis=(2, 3))
+    first = onsets & ((any_event.cumsum(axis=0) == 1) & any_event)[:, :, None, None]
+    total = first.sum(axis=(0, 2, 3))
+    mass = (first / np.maximum(total, 1)[None, :, None, None]).mean(axis=1)
+    return mass, float(np.mean(total == 0))
+
+
+def cost(req: ScenarioRequest, path: Array, initial: Array | None = None) -> Array:
+    queues = (initial_state(req) if initial is None else initial)[..., 0].sum(axis=-1)
+    q = path[..., 0].sum(axis=-1)
+    return np.asarray(30 * q.sum(axis=0) + 15 * (queues - q[-1]))
+
+
+def propose(req: ScenarioRequest, baseline: Array) -> list[tuple[str, tuple[Move, ...]]]:
+    """Construct two decision windows from baseline queue and nursing demand per staffed bed."""
+    wards = req.origin.wards
+    ids = {w.id: i for i, w in enumerate(wards)}
+    beds = np.array([w.beds for w in wards])
+    pressure = (baseline[..., 0] + baseline[..., 2] / 30) / beds
+    choices: list[tuple[str, tuple[Move, ...]]] = []
+    best_windows = []
+    for k, (start, end) in enumerate(((0, 120), (120, 240))):
+        score = pressure[start // 30 : end // 30].mean(axis=(0, 1))
+        ranked = sorted(
+            req.origin.edges,
+            key=lambda e: (-float(score[ids[e.target]] - score[ids[e.source]]), e.source, e.target),
+        )
+        best = None
+        for edge in ranked:
+            if score[ids[edge.target]] <= score[ids[edge.source]]:
+                break
+            options = []
+            for dose in (0.5, 1.0):
+                m = Move(
+                    source=edge.source,
+                    target=edge.target,
+                    fte=dose,
+                    start_min=float(start),
+                    end_min=float(end),
+                )
+                try:
+                    req.check_plan((m,))
+                except ValueError:
+                    continue
+                options.append(m)
+            if options:
+                choices.extend((f"auto-{k}-{m.fte}", (m,)) for m in options)
+                best = options[-1]
+                break
+        best_windows.append(best)
+    if all(m is not None for m in best_windows):
+        sequence = tuple(m for m in best_windows if m is not None)
+        req.check_plan(sequence)
+        choices.append(("auto-sequence", sequence))
+    return choices
+
+
+def explore(
+    req: ScenarioRequest,
+    model: GraphWorld,
+    version: int,
+    weights: dict[str, Any] | None = None,
+    *,
+    next_action_minute: float | None = None,
+) -> dict[str, Any]:
+    weights = heads() if weights is None else weights
+    if req.origin.at < datetime.fromisoformat(weights["available_from"]):
+        raise ValueError("Origin precedes the contextual model calibration")
+    tape = common_tape(req, weights)
+    baseline = simulate(req, model, (), weights, tape)
+    bridge = len(baseline) - STEPS
+    observed = initial_state(req)
+    initial = (
+        baseline[bridge - 1, :, :, :3]
+        if bridge
+        else np.broadcast_to(observed, (req.samples, *observed.shape))
+    )
+    times = [(req.origin.at + timedelta(minutes=30 * (h + 1))).isoformat() for h in range(STEPS)]
+    estimated = [
+        {
+            "at": (req.origin.observed_at + timedelta(minutes=minute)).isoformat(),
+            "mean": rows.mean(axis=0).tolist(),
+            "risks": events(req, rows).mean(axis=0).tolist(),
+            "examples": rows[:3].tolist(),
+        }
+        for minute, rows in zip(endpoints(req)[:bridge], baseline[:bridge], strict=True)
+    ]
+    declared = [(p.id, p.moves_at(req.origin.at)) for p in req.plans]
+    active = [(pid, moves) for pid, moves in declared if moves is not None]
+    automatic = propose(req, baseline[bridge:]) if req.generate_plans else []
+    if automatic and next_action_minute is not None and 0 < next_action_minute <= 30:
+        # Permit a feasible start at the next clock slot when a calculated H0
+        # start has passed by delivery. Keep absolute planned end times.
+        seen = {moves for _, moves in active} | {moves for _, moves in automatic}
+        deferred = []
+        for pid, moves in automatic:
+            if not any(m.start_min == 0 for m in moves):
+                continue
+            shifted = tuple(
+                m.model_copy(update={"start_min": next_action_minute}) if m.start_min == 0 else m
+                for m in moves
+            )
+            if shifted in seen:
+                continue
+            req.check_plan(shifted)
+            seen.add(shifted)
+            deferred.append((f"{pid}-next-slot", shifted))
+        automatic.extend(deferred)
+    plans = [("no_op", ()), *active, *automatic]
+    # Stable tie break: keep existing commitments first, then plan identifier.
+    plans = [plans[0], *sorted(plans[1:])]
+    runs = []
+    costs = []
+    for pid, moves in plans:
+        arr = simulate(req, model, moves, weights, tape) if moves else baseline
+        arr = arr[bridge:]
+        losses = cost(req, arr, initial)
+        costs.append(losses)
+        risks = events(req, arr).mean(axis=1)
+        onset, none = first_incident(req, arr, initial)
+        alerts = [
+            {
+                "unit_id": w.id,
+                "resource": name,
+                "at": times[h],
+                "probability": float(risks[h, i, k]),
+            }
+            for h in range(STEPS)
+            for i, w in enumerate(req.origin.wards)
+            for k, name in enumerate(RESOURCES)
+            if risks[h, i, k] >= req.alert_probability
+        ]
+        runs.append(
+            {
+                "id": pid,
+                "moves": [m.model_dump(mode="json") for m in moves],
+                "expected_wait_patient_minutes": float(losses.mean()),
+                "gain_vs_no_op": float((costs[0] - losses).mean()),
+                "probability_worse": float((losses > costs[0]).mean()),
+                "first_incident_mass": onset.tolist(),
+                "no_new_incident_probability": none,
+                "mean": arr.mean(1).tolist(),
+                "risks": risks.tolist(),
+                "alerts": alerts,
+                "examples": arr[:, : min(3, req.samples)].transpose(1, 0, 2, 3).tolist(),
+            }
+        )
+    winner = int(np.argmin([c.mean() for c in costs]))
+    return {
+        "elapsed_candidate_ids": [pid for pid, moves in declared if moves is None],
+        "origin": req.origin.at.isoformat(),
+        "observed_at": req.origin.observed_at.isoformat(),
+        "target_times": times,
+        "observed_state": observed.tolist(),
+        "decision_state_mean": initial.mean(axis=0).tolist(),
+        "decision_state_examples": initial[:3].tolist(),
+        "observed_tensions": [
+            {
+                "unit_id": req.origin.wards[u].id,
+                "resource": RESOURCES[k],
+                "observed_at": req.origin.observed_at.isoformat(),
+                "available_at": req.origin.history[-1].available_at.isoformat(),
+            }
+            for u, k in np.argwhere(events(req, observed))
+        ],
+        "retrospective": estimated,
+        "bridge_context": "historical_rate_and_recent_arrivals_neutral_anomalies"
+        if bridge
+        else None,
+        "unit_ids": [w.id for w in req.origin.wards],
+        "model_version": version,
+        "seed": req.seed,
+        "samples": req.samples,
+        "step_minutes": 30,
+        "targets": [
+            "waiting",
+            "occupied",
+            "nursing_backlog_minutes",
+            "arrivals",
+            "admitted",
+            "exited",
+        ],
+        "risk_resources": RESOURCES,
+        "selected_plan": runs[winner]["id"],
+        "plans": runs,
+        "arrival_expectations": expected_arrivals(req, np.asarray(weights["arrivals"])).tolist(),
+        "stays": stay_forecasts(req, np.asarray(weights["stay"]), weights.get("interval_margins")),
+    }

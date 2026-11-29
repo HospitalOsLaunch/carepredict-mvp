@@ -1,0 +1,140 @@
+{
+  "all_absent_history_checks": 6,
+  "by_attendance": {
+    "false": {
+      "gain": 0.0,
+      "n": 16,
+      "regret": 0.0
+    },
+    "true": {
+      "gain": 30.34375,
+      "n": 32,
+      "regret": 24.21875
+    }
+  },
+  "by_site": [
+    {
+      "gain": 0.0,
+      "policy": [
+        "no_op"
+      ],
+      "recipient_gain": -4.25,
+      "recipient_policy": [
+        "B"
+      ],
+      "regret": 22.0,
+      "site": 0
+    },
+    {
+      "gain": 20.25,
+      "policy": [
+        "B"
+      ],
+      "recipient_gain": 20.25,
+      "recipient_policy": [
+        "B"
+      ],
+      "regret": 23.625,
+      "site": 1
+    },
+    {
+      "gain": 77.375,
+      "policy": [
+        "C"
+      ],
+      "recipient_gain": 77.375,
+      "recipient_policy": [
+        "C"
+      ],
+      "regret": 5.75,
+      "site": 2
+    },
+    {
+      "gain": 0.0,
+      "policy": [
+        "no_op"
+      ],
+      "recipient_gain": -30.625,
+      "recipient_policy": [
+        "B"
+      ],
+      "regret": 16.125,
+      "site": 3
+    },
+    {
+      "gain": 17.125,
+      "policy": [
+        "B"
+      ],
+      "recipient_gain": 17.125,
+      "recipient_policy": [
+        "B"
+      ],
+      "regret": 0.0,
+      "site": 4
+    },
+    {
+      "gain": 6.625,
+      "policy": [
+        "C"
+      ],
+      "recipient_gain": 6.625,
+      "recipient_policy": [
+        "C"
+      ],
+      "regret": 29.375,
+      "site": 5
+    }
+  ],
+  "decisions": 48,
+  "design": {
+    "endpoint": "POST /hybrid/dynamics/shadow",
+    "history_days_per_site": 12,
+    "holdout_days_per_site": 8,
+    "holdout_from": "2026-02-01T08:00:00+00:00",
+    "hours": 2,
+    "independence": "Six independently simulated hospitals; each hospital repeats one allocation decision across eight new shifts with fixed history and equivalent public origins.",
+    "interval": "Exploratory 95% paired site bootstrap (six synthetic sites).",
+    "physical_scope": "empty beds at origin, synchronized load and attendance; zero travel",
+    "plans": [
+      "no_op",
+      "B",
+      "C"
+    ],
+    "regret_comparator": "best of three actions after observing that shift",
+    "seed_test": "49000+site",
+    "seed_train": "83000+site",
+    "sites": 6,
+    "train_from": "2026-01-01T08:00:00+00:00",
+    "units": [
+      "donor",
+      "B",
+      "C"
+    ],
+    "units_of_measure": "uncovered IDE and AS person-minutes"
+  },
+  "gain_intervals": {
+    "gain": [
+      20.229167,
+      3.958333,
+      44.395833
+    ],
+    "gain_vs_recipient": [
+      5.8125,
+      0.0,
+      16.020833
+    ]
+  },
+  "observed_mean": {
+    "actual_minutes": 254.79167,
+    "donor_harm": 24.97917,
+    "expected_gain": 19.22222,
+    "gain": 20.22917,
+    "gain_vs_recipient": 5.8125,
+    "keep_regret": 36.375,
+    "no_op_minutes": 275.02083,
+    "recipient_gain": 14.41667,
+    "recipient_regret": 21.95833,
+    "regret": 16.14583
+  }
+}

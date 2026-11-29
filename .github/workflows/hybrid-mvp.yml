@@ -4,6 +4,9 @@ on:
   pull_request:
     paths:
       - 'src/hospitalos/hybrid/**'
+      - 'src/hospitalos/latent_world/**'
+      - 'scripts/*latent*py'
+      - 'services/api/latent_routes.py'
       - 'src/hospitalos/operational/contract.py'
       - 'services/api/hybrid_app.py'
       - 'tests/hybrid/**'
@@ -12,6 +15,9 @@ on:
     branches: ['main']
     paths:
       - 'src/hospitalos/hybrid/**'
+      - 'src/hospitalos/latent_world/**'
+      - 'scripts/*latent*py'
+      - 'services/api/latent_routes.py'
       - 'src/hospitalos/operational/contract.py'
       - 'services/api/hybrid_app.py'
       - 'tests/hybrid/**'
@@ -33,12 +39,14 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --require-hashes -r requirements.lock
           python -m pip install --no-deps -e .
+      - name: Prepare local synthetic graph from source
+        run: PYTHONPATH=src:. python -m scripts.evaluate_latent_world --prepare-cockpit
       - name: Lint and format
         run: |
-          ruff check src/hospitalos/hybrid services/api/hybrid_app.py tests/hybrid
-          ruff format --check src/hospitalos/hybrid services/api/hybrid_app.py tests/hybrid
+          ruff check src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py tests/hybrid
+          ruff format --check src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py tests/hybrid
       - name: Type check
-        run: PYTHONPATH=src:. mypy --strict src/hospitalos/hybrid services/api/hybrid_app.py tests/hybrid
+        run: PYTHONPATH=src:. mypy --strict src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py tests/hybrid
       - name: Tests
         run: PYTHONPATH=src:. pytest -q tests/hybrid
       - name: Demonstrator

@@ -1,0 +1,269 @@
+{
+  "source": "5627c1c5119faacb2f6c094dedf148c7d5c3013c",
+  "train": "4eeba24d6e88ad5f5f5dcbc8792243ed2ac7073b",
+  "model": "conditional_hourly_reference",
+  "full_cockpit_real_origins_scored": 0,
+  "source_fields": [
+    "ts_local",
+    "facility_id",
+    "facility_name",
+    "region_code",
+    "region_name",
+    "slug",
+    "stretcher_occupancy_pct",
+    "waiting",
+    "present"
+  ],
+  "unavailable_in_source": [
+    "half_hour_internal_units",
+    "nursing_staff_and_work",
+    "as_of_stays",
+    "dated_actions",
+    "arrivals_per_half_hour",
+    "issued_context_bulletins"
+  ],
+  "issued": 2140,
+  "scored": 2122,
+  "sites": 107,
+  "candidates": 2400,
+  "incident": 216,
+  "quiet": 993,
+  "lag_counts": {
+    "1": 214,
+    "2": 1903,
+    "3": 5,
+    "4": 0
+  },
+  "comparator": {
+    "brier": 0.08093641217129496,
+    "alerts": 1,
+    "true_alerts": 1,
+    "false_alerts": 0,
+    "missed": 215,
+    "precision": 1.0,
+    "recall": 0.004629629629629629,
+    "false_alerts_per_window": 0.0,
+    "false_alerts_in_entirely_quiet": 0,
+    "first_observed_lead_hours_median": 1.0
+  },
+  "site_rate": {
+    "brier": 0.08648878500218962,
+    "alerts": 0,
+    "true_alerts": 0,
+    "false_alerts": 0,
+    "missed": 216,
+    "precision": null,
+    "recall": 0.0,
+    "false_alerts_per_window": 0.0,
+    "false_alerts_in_entirely_quiet": 0,
+    "first_observed_lead_hours_median": null
+  },
+  "no_crossing": {
+    "brier": 0.10179076343072573,
+    "alerts": 0,
+    "true_alerts": 0,
+    "false_alerts": 0,
+    "missed": 216,
+    "precision": null,
+    "recall": 0.0,
+    "false_alerts_per_window": 0.0,
+    "false_alerts_in_entirely_quiet": 0,
+    "first_observed_lead_hours_median": null
+  },
+  "region": {
+    "eligible": 265,
+    "incident": 143,
+    "correct_unit": 57,
+    "correct_unit_hour": 19,
+    "missing": 16,
+    "singleton": 19
+  },
+  "delta_brier": -0.005552372830894636,
+  "delta_interval95": [
+    -0.007732306931123783,
+    -0.003331908909191518
+  ],
+  "training_labels": 145358,
+  "dates": [
+    {
+      "issue": "2026-11-08T17:00:00+00:00",
+      "revision": "2ccc6dedadd2ef5d8c2dbdb287f3180dace0251b",
+      "commit": "2026-11-08T16:01:28+00:00",
+      "published_at": "2026-11-08T16:01:32+00:00",
+      "public_activity_id": 49469949474,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-09T20:00:00+00:00",
+      "revision": "ca1162eb9a5df4f9e36679f407cd96d64e73a768",
+      "commit": "2026-11-09T19:52:41+00:00",
+      "published_at": "2026-11-09T19:52:46+00:00",
+      "public_activity_id": 49617068114,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-10T18:00:00+00:00",
+      "revision": "49c273a1ba99d5be0640ea743971735867bd0516",
+      "commit": "2026-11-10T17:06:03+00:00",
+      "published_at": "2026-11-10T17:06:07+00:00",
+      "public_activity_id": 49742307856,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-11T18:00:00+00:00",
+      "revision": "d1d276f09ba57a53d1faa653f48ce907257cf6a4",
+      "commit": "2026-11-11T17:13:46+00:00",
+      "published_at": "2026-11-11T17:13:50+00:00",
+      "public_activity_id": 49890481415,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-12T18:00:00+00:00",
+      "revision": "f9b2c7a5c9d64ceaf24b4fa03704cfc7b866c74c",
+      "commit": "2026-11-12T17:37:51+00:00",
+      "published_at": "2026-11-12T17:37:55+00:00",
+      "public_activity_id": 50044629132,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-13T18:00:00+00:00",
+      "revision": "c9471614529c1f5af8367bab40435e4a3f416b3e",
+      "commit": "2026-11-13T17:15:06+00:00",
+      "published_at": "2026-11-13T17:15:10+00:00",
+      "public_activity_id": 50189018958,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-14T16:00:00+00:00",
+      "revision": "481d5629075dec2a4cc509e26cff5b19ce66dcd4",
+      "commit": "2026-11-14T15:51:55+00:00",
+      "published_at": "2026-11-14T15:51:58+00:00",
+      "public_activity_id": 50300870766,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-15T17:00:00+00:00",
+      "revision": "166b4adb7ad5ab975bf6d4049a4ce0ff21ce4638",
+      "commit": "2026-11-15T16:24:51+00:00",
+      "published_at": "2026-11-15T16:24:56+00:00",
+      "public_activity_id": 50411795891,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-16T20:00:00+00:00",
+      "revision": "f2526271acc73a54d23e115be79c6d6739196460",
+      "commit": "2026-11-16T19:39:50+00:00",
+      "published_at": "2026-11-16T19:39:54+00:00",
+      "public_activity_id": 50574022168,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-17T19:00:00+00:00",
+      "revision": "af120cef1ce012d11f6ada7a00c5cc5ed5fe09ec",
+      "commit": "2026-11-17T18:37:26+00:00",
+      "published_at": "2026-11-17T18:37:30+00:00",
+      "public_activity_id": 50724829790,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-18T19:00:00+00:00",
+      "revision": "0ad17acabff39a28a8fb385d5a60a435a0b39b96",
+      "commit": "2026-11-18T18:09:00+00:00",
+      "published_at": "2026-11-18T18:09:04+00:00",
+      "public_activity_id": 50879505174,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-19T19:00:00+00:00",
+      "revision": "0628a8f876bab64d854ed16553058da6252ff281",
+      "commit": "2026-11-19T18:20:53+00:00",
+      "published_at": "2026-11-19T18:20:57+00:00",
+      "public_activity_id": 51036514421,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-20T18:00:00+00:00",
+      "revision": "f4278be347e1f8fb0ba997fec55c82f6df964aa9",
+      "commit": "2026-11-20T17:51:49+00:00",
+      "published_at": "2026-11-20T17:51:53+00:00",
+      "public_activity_id": 51180059119,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-21T17:00:00+00:00",
+      "revision": "77dcfc41de0c400d00b85782d74a283d5d9e5b34",
+      "commit": "2026-11-21T16:49:19+00:00",
+      "published_at": "2026-11-21T16:49:23+00:00",
+      "public_activity_id": 51290142780,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-22T18:00:00+00:00",
+      "revision": "4508ab9ccd3af38e4de1830cf51f450194512b42",
+      "commit": "2026-11-22T17:12:38+00:00",
+      "published_at": "2026-11-22T17:12:42+00:00",
+      "public_activity_id": 51399079810,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-23T22:00:00+00:00",
+      "revision": "774954bd816b976b92e7de195f129999ea481b57",
+      "commit": "2026-11-23T21:29:40+00:00",
+      "published_at": "2026-11-23T21:29:45+00:00",
+      "public_activity_id": 51569844435,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-24T21:00:00+00:00",
+      "revision": "1313ee7e8fb90034835ef1af6b79d731c5012f64",
+      "commit": "2026-11-24T20:12:19+00:00",
+      "published_at": "2026-11-24T20:12:23+00:00",
+      "public_activity_id": 51719001892,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-25T20:00:00+00:00",
+      "revision": "66ad085a4e0ebe70b45614e090b02b834d2d8405",
+      "commit": "2026-11-25T19:22:21+00:00",
+      "published_at": "2026-11-25T19:22:25+00:00",
+      "public_activity_id": 51869906231,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-26T20:00:00+00:00",
+      "revision": "2696e1f1d039cba433908f5cce64d83548d4a013",
+      "commit": "2026-11-26T19:05:29+00:00",
+      "published_at": "2026-11-26T19:05:34+00:00",
+      "public_activity_id": 52019326739,
+      "facilities": 120,
+      "forecasts": 107
+    },
+    {
+      "issue": "2026-11-27T20:00:00+00:00",
+      "revision": "87e61ba309ee0bc055fcc116fc177a9fd3743203",
+      "commit": "2026-11-27T19:01:48+00:00",
+      "published_at": "2026-11-27T19:01:53+00:00",
+      "public_activity_id": 52158850043,
+      "facilities": 120,
+      "forecasts": 107
+    }
+  ]
+}

@@ -59,6 +59,7 @@ artifacts/
 *.pkl
 *.pt
 *.ckpt
+src/hospitalos/latent_world/flow_stay_weights.json
 
 # Local pyproject backups (kept outside git)
 pyproject.toml.backup

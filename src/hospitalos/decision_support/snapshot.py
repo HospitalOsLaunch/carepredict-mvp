@@ -13,7 +13,7 @@ import json
 from collections.abc import Iterable, Mapping
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from .clock import utc
 from .contracts import (
@@ -38,7 +38,7 @@ CONFIG_DIR = ROOT / "configs" / "decision_support"
 
 
 def load_json(path: Path | str) -> dict[str, Any]:
-    return json.loads(Path(path).read_text())
+    return cast(dict[str, Any], json.loads(Path(path).read_text()))
 
 
 def canonical(value: Any) -> str:

@@ -1,0 +1,242 @@
+{
+  "scope": "input qualification for internal bed queue and nursing loan",
+  "as_of": "2026-11-29",
+  "nantes": {
+    "site_owner_confirmation": "pending",
+    "clinical_window_denominator": null,
+    "availability": "no_authorized_site_extract_or_independent_shift_calendar_located",
+    "coverage": null,
+    "real_model_origins_run": 0
+  },
+  "public_archive": {
+    "provenance": "public_aggregate_quebec",
+    "rows": 248234,
+    "emergency_facilities": 120,
+    "rows_with_wait_for_first_assessment": 223375,
+    "scheduled_internal_shifts": null,
+    "coverage": null,
+    "full_model_inputs": 0,
+    "reason": "Hourly ED aggregate; no internal unit pair, ward-bed queue, staffing, commitments or stay census.",
+    "repository": "Arephan/quebec-er-wait-times",
+    "revision": "5627c1c5119faacb2f6c094dedf148c7d5c3013c",
+    "file": "data/er-hourly.csv",
+    "sha256": "af8339ddab352f050e6ab109dddefdce7ce95d749933cb28c3cd678c891a2659"
+  },
+  "synthetic_preflight": {
+    "provenance": "synthetic",
+    "scheduled": 3,
+    "received_captures": 2,
+    "valid_inputs": 1,
+    "coverage": 0.3333333333333333,
+    "admissible_declared_loans": 1,
+    "loan_exclusions_at_decision": {},
+    "replayable_with_observed_followup": 1,
+    "input_exclusions": {
+      "no_capture": 1,
+      "signal_incomplete": 1
+    },
+    "followup_for_valid_inputs": {
+      "matched": 1,
+      "receiver_queue_below_in_all_observations": 1
+    },
+    "signals": {
+      "waiting": {
+        "expected": 36,
+        "status": {
+          "available": 24,
+          "no_capture": 12
+        },
+        "measured_latency_n": 24,
+        "source_latency_min_p50_p95": [
+          5.0,
+          6.699999999999996
+        ]
+      },
+      "occupied": {
+        "expected": 36,
+        "status": {
+          "available": 24,
+          "no_capture": 12
+        },
+        "measured_latency_n": 24,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "nursing_backlog_minutes": {
+        "expected": 36,
+        "status": {
+          "available": 24,
+          "no_capture": 12
+        },
+        "measured_latency_n": 24,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "arrivals": {
+        "expected": 36,
+        "status": {
+          "available": 24,
+          "no_capture": 12
+        },
+        "measured_latency_n": 24,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "staffing_delta": {
+        "expected": 36,
+        "status": {
+          "available": 24,
+          "no_capture": 12
+        },
+        "measured_latency_n": 24,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "beds": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "nurses": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "arrivals_per_hour": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "thresholds": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "outgoing_edges": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "programmed_activity": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "weather_anomaly": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "gathering_activity": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          5.0,
+          5.0
+        ]
+      },
+      "stays": {
+        "expected": 6,
+        "status": {
+          "available": 4,
+          "no_capture": 2
+        },
+        "measured_latency_n": 4,
+        "source_latency_min_p50_p95": [
+          0.0,
+          0.0
+        ]
+      },
+      "commitments": {
+        "expected": 6,
+        "status": {
+          "available": 3,
+          "no_capture": 2,
+          "missing": 1
+        },
+        "measured_latency_n": 3,
+        "source_latency_min_p50_p95": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  },
+  "synthetic_pipeline_check": {
+    "issued": 1,
+    "matched_truth": 1,
+    "scored": 1,
+    "entirely_prospective_slots": 8
+  },
+  "synthetic_live_route_check": {
+    "http_status": 200,
+    "packet_decision_at": "2026-06-01T08:07:00+00:00",
+    "server_received_at": "2026-06-01T08:14:00+00:00",
+    "delivered_at": "2026-06-01T08:14:02+00:00",
+    "scheduled_start_at": "2026-06-01T09:00:00+00:00",
+    "validated_start_at": "2026-06-01T09:00:00+00:00",
+    "minutes_from_reception_to_start": 46.0,
+    "loan_available_at_delivery": true
+  }
+}

@@ -1,0 +1,496 @@
+{
+  "all_shifts": {
+    "answered": 120,
+    "donor_harm": 24.125,
+    "gain_vs_keep": 13.895833,
+    "gain_vs_recipient": 0.0,
+    "n": 144,
+    "regret": 0.0,
+    "selected": {
+      "B": 24,
+      "C": 24,
+      "no_op": 96
+    }
+  },
+  "by_actual_presence": {
+    "absent": {
+      "answered": 30,
+      "donor_harm": 0.0,
+      "gain_vs_keep": 0.0,
+      "gain_vs_recipient": 0.0,
+      "n": 36,
+      "regret": 0.0,
+      "selected": {
+        "B": 5,
+        "C": 4,
+        "no_op": 27
+      }
+    },
+    "present": {
+      "answered": 90,
+      "donor_harm": 32.166667,
+      "gain_vs_keep": 18.527778,
+      "gain_vs_recipient": 0.0,
+      "n": 108,
+      "regret": 0.0,
+      "selected": {
+        "B": 19,
+        "C": 20,
+        "no_op": 69
+      }
+    }
+  },
+  "by_availability": {
+    "answered": {
+      "answered": 120,
+      "donor_harm": 28.95,
+      "gain_vs_keep": 16.675,
+      "gain_vs_recipient": 0.0,
+      "n": 120,
+      "regret": 0.0,
+      "selected": {
+        "B": 24,
+        "C": 24,
+        "no_op": 72
+      }
+    },
+    "fallback": {
+      "answered": 0,
+      "donor_harm": 0.0,
+      "gain_vs_keep": 0.0,
+      "gain_vs_recipient": 0.0,
+      "n": 24,
+      "regret": 0.0,
+      "selected": {
+        "no_op": 24
+      }
+    },
+    "reasons": {
+      "attendance_feed_unavailable": 12,
+      "only_unattributed_totals_in_one_unit": 12
+    },
+    "reply_reasons": {
+      "conditioned_workload_history_required:C:AS": 12,
+      "conditioned_workload_history_required:C:IDE": 12,
+      "insufficient_aligned_history": 24,
+      "mobile_attendance_history_required:mobile": 12
+    }
+  },
+  "by_case": {
+    "donor_floor": {
+      "answered": 24,
+      "donor_harm": 0.0,
+      "gain_vs_keep": 0.0,
+      "gain_vs_recipient": 0.0,
+      "n": 24,
+      "regret": 0.0,
+      "selected": {
+        "no_op": 24
+      }
+    },
+    "early_B": {
+      "answered": 24,
+      "donor_harm": 69.375,
+      "gain_vs_keep": 39.666667,
+      "gain_vs_recipient": 0.0,
+      "n": 24,
+      "regret": 0.0,
+      "selected": {
+        "B": 24
+      }
+    },
+    "early_C": {
+      "answered": 24,
+      "donor_harm": 75.375,
+      "gain_vs_keep": 43.708333,
+      "gain_vs_recipient": 0.0,
+      "n": 24,
+      "regret": 0.0,
+      "selected": {
+        "C": 24
+      }
+    },
+    "incompatible": {
+      "answered": 12,
+      "donor_harm": 0.0,
+      "gain_vs_keep": 0.0,
+      "gain_vs_recipient": 0.0,
+      "n": 24,
+      "regret": 0.0,
+      "selected": {
+        "no_op": 24
+      }
+    },
+    "late_B": {
+      "answered": 24,
+      "donor_harm": 0.0,
+      "gain_vs_keep": 0.0,
+      "gain_vs_recipient": 0.0,
+      "n": 24,
+      "regret": 0.0,
+      "selected": {
+        "no_op": 24
+      }
+    },
+    "no_queue": {
+      "answered": 12,
+      "donor_harm": 0.0,
+      "gain_vs_keep": 0.0,
+      "gain_vs_recipient": 0.0,
+      "n": 24,
+      "regret": 0.0,
+      "selected": {
+        "no_op": 24
+      }
+    }
+  },
+  "by_site": [
+    {
+      "answered": 10,
+      "donor_harm": 20.166667,
+      "gain_vs_keep": 13.333333,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 0
+    },
+    {
+      "answered": 10,
+      "donor_harm": 26.916667,
+      "gain_vs_keep": 21.75,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 1
+    },
+    {
+      "answered": 10,
+      "donor_harm": 32.333333,
+      "gain_vs_keep": 11.333333,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 2
+    },
+    {
+      "answered": 10,
+      "donor_harm": 14.333333,
+      "gain_vs_keep": 9.833333,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 3
+    },
+    {
+      "answered": 10,
+      "donor_harm": 20.833333,
+      "gain_vs_keep": 13.083333,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 4
+    },
+    {
+      "answered": 10,
+      "donor_harm": 15.583333,
+      "gain_vs_keep": 5.25,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 5
+    },
+    {
+      "answered": 10,
+      "donor_harm": 16.333333,
+      "gain_vs_keep": 9.25,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 6
+    },
+    {
+      "answered": 10,
+      "donor_harm": 30.5,
+      "gain_vs_keep": 13.5,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 7
+    },
+    {
+      "answered": 10,
+      "donor_harm": 29.916667,
+      "gain_vs_keep": 18.416667,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 8
+    },
+    {
+      "answered": 10,
+      "donor_harm": 29.25,
+      "gain_vs_keep": 16.583333,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 9
+    },
+    {
+      "answered": 10,
+      "donor_harm": 28.416667,
+      "gain_vs_keep": 21.083333,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 10
+    },
+    {
+      "answered": 10,
+      "donor_harm": 24.916667,
+      "gain_vs_keep": 13.333333,
+      "gain_vs_recipient": 0.0,
+      "n": 12,
+      "regret": 0.0,
+      "selected": {
+        "B": 2,
+        "C": 2,
+        "no_op": 8
+      },
+      "site": 11
+    }
+  ],
+  "design": {
+    "endpoint": "POST /hybrid/dynamics/shadow",
+    "forecast": "Public cleaning ETA, non-informative with respect to actual forecast error given the regime; named patients carry observed synthetic care profiles; full-slot mobile attendance and background forecast from synchronous past blocks.",
+    "forecast_hours": 4,
+    "history_days_per_site": 72,
+    "history_start": "2026-01-01T08:00:00+00:00",
+    "holdout_start": "2026-03-15T08:00:00+00:00",
+    "intervals": "Mean and 95% percentile interval on paired site means, fixed 4000 site resamples; exploratory, unadjusted.",
+    "missing_data": "On two shifts per site the operator has incomplete historical attendance or only total (unattributed) workload in C; both use keep. Their frequency is imposed.",
+    "oracle": "Best of three after observing this shift, allowing no additional donor-floor breach relative to keep; the selected assignment spans the entire shift.",
+    "plans": [
+      "no_op",
+      "B",
+      "C"
+    ],
+    "policies": "Network minimises expected summed loss among admissible plans; recipient-only maximises the beneficiary's expected gain among those same plans. Keep is the incumbent on a tie. Both fall back to keep on abstention.",
+    "realism": "Six prespecified public regimes, one known waiting request at most, one active cleaning job, one available mobile, travel zero or one hour; full- shift attendance and fixed site schedules. Actual finishes differ from announced ETA.",
+    "shifts_per_site": 12,
+    "sites": 12,
+    "skills": [
+      "IDE",
+      "AS"
+    ],
+    "target": "All-unit uncovered person-minutes including outstanding care while waiting and one admission task.",
+    "test_random_seed": "931070 + site",
+    "training_random_seed": "173210 + site",
+    "units": [
+      "donor",
+      "B",
+      "C"
+    ]
+  },
+  "floor": {
+    "public_floor_restricts_loans": 24,
+    "selected_absolute_hours": 32,
+    "selected_additional_hours": 0
+  },
+  "forecast_diagnostics": {
+    "mean_absolute_wait_error_hours": 0.1875,
+    "mean_predicted_minus_observed_cost": 4.669329,
+    "mean_predicted_minus_observed_gain": 0.206944,
+    "population": "Cost and gain calibration on answered decisions only. Waiting error on compatible queues across all origins with an available native H24 forecast; this equals admission time capped at H4."
+  },
+  "paired_eta_probes": {
+    "no_queue": {
+      "choice_changes": 0,
+      "mean_late_minus_early_selected_cost": 0.0,
+      "sites": 12
+    },
+    "waiting_compatible": {
+      "choice_changes": 12,
+      "mean_late_minus_early_selected_cost": 87.226852,
+      "sites": 12
+    }
+  },
+  "paired_intervals": {
+    "actual_cost": [
+      244.368056,
+      231.770486,
+      256.660243
+    ],
+    "donor_harm": [
+      24.125,
+      20.499826,
+      27.437847
+    ],
+    "gain": [
+      13.895833,
+      11.256771,
+      16.410069
+    ],
+    "gain_vs_recipient": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "keep_cost": [
+      258.263889,
+      247.719965,
+      268.924653
+    ],
+    "keep_regret": [
+      13.895833,
+      11.256771,
+      16.410069
+    ],
+    "recipient_cost": [
+      244.368056,
+      231.770486,
+      256.660243
+    ],
+    "recipient_regret": [
+      0.0,
+      0.0,
+      0.0
+    ],
+    "regret": [
+      0.0,
+      0.0,
+      0.0
+    ]
+  },
+  "secondary_stress": {
+    "complete_attendance_mask": {
+      "all_fallback": true,
+      "by_case_lost_gain": {
+        "donor_floor": 0.0,
+        "early_B": 39.666667,
+        "early_C": 43.708333,
+        "incompatible": 0.0,
+        "late_B": 0.0,
+        "no_queue": 0.0
+      },
+      "donor_minutes_relieved": [
+        24.125,
+        20.499826,
+        27.437847
+      ],
+      "lost_network_gain": [
+        13.895833,
+        11.256771,
+        16.410069
+      ],
+      "n": 144
+    },
+    "design": "Exploratory paired perturbations specified after observing the primary replay. All 144 origins retain the same independent realized shifts. Mask the entire historical attendance feed and compare to fully informed choice. Separately increase donor prescribed IDE care by 15 or 30 minutes per hour in both the public profiles and the evaluation meter, preserving primary feed failures.",
+    "donor_pressure": {
+      "15": {
+        "answers": 120,
+        "choice_changes": 24,
+        "donor_harm": [
+          20.277778,
+          9.236111,
+          30.736806
+        ],
+        "gain": [
+          -0.979167,
+          -2.021007,
+          -0.034549
+        ],
+        "gain_vs_recipient": [
+          1.375,
+          0.02066,
+          3.243576
+        ],
+        "n": 144,
+        "regret": [
+          1.972222,
+          0.860938,
+          3.138889
+        ]
+      },
+      "30": {
+        "answers": 120,
+        "choice_changes": 48,
+        "donor_harm": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gain": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "gain_vs_recipient": [
+          18.583333,
+          15.444444,
+          21.666667
+        ],
+        "n": 144,
+        "regret": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    }
+  }
+}
