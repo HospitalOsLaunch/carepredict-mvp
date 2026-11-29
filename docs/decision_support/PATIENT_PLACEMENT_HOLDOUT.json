@@ -1,0 +1,1003 @@
+{
+  "protocol": {
+    "population": "10 new synthetic sites, 12 held-out H4 shifts per site; no clinical observations.",
+    "endpoint": "/hybrid/dynamics/shadow",
+    "cohorts": [
+      "no_known",
+      "one",
+      "incompatible",
+      "two_one_bed",
+      "two_two_beds",
+      "two_late_bed"
+    ],
+    "forecast_origin": "2026-08-01T08:00:00+00:00",
+    "training_freeze": "2026-05-26T08:00:00+00:00",
+    "seeds": "numpy.SeedSequence([783501,site,day]) held-out, fitted historical RNG 880030+site; native policy seeds per UNIT_PROFILE",
+    "comparison": "Same public future arrival hypothesis, care, dispatch priority, transport slot and admission constraints. Instant point law vs site-fitted transport/placement service clock. No refit on holdout.",
+    "inputs": "No identities of surprise patients or future clocks at issuance. One known cleaning ETA per shift, exact in this synthetic design. Closed beds never admit. No discharge among prevalent cohort.",
+    "estimands": "Known requests: normalized discrete RPS = mean_h(F(h)-1{T<=60h})^2, h=0..3. MAE of expected capped admission hour vs grid-ceiling capped at 4; MAE in minutes vs continuous T capped at 240. Include every known request incl. incompatible or still waiting.",
+    "grid": "H4 demand and admissions use next whole-hour grid (hours 0..3). Last-slot Brier is admission by 180 minutes, not by 240 minutes. Minute sensitivity integrates actual in-unit nursing minutes and books admission task at physical arrival.",
+    "cost": "Total all-ward hourly uncovered IDE and AS minutes plus pre-admission patient care and the remaining admission task of each actually-arrived patient pending at H4. All 3 choices satisfy the declared donor floor. Staffing changes coverage only.",
+    "uncertainty": "Equal weight per site, paired across 12 shifts. 95% percentile intervals from fixed-seed site bootstrap. Known patient estimands first average patients within each site. Four policy seeds per scenario; these intervals condition on those seeds. No adjustment for multiplicity.",
+    "fallback": "When a native response is missing, keep mobile, presume no admissions and persistence of origin resident workload; all known patients wait through H4. Report output support independently."
+  },
+  "counts": {
+    "sites": 10,
+    "shifts": 120,
+    "zero_known_shifts": 20,
+    "known_patients": 160,
+    "known_uninstalled_at_physical_H4": 85,
+    "surprises": 35,
+    "entered": 195,
+    "installed_physical": 96,
+    "installed_grid": 79
+  },
+  "support": {
+    "instant": {
+      "known_cdf": 160,
+      "network_patient_workload": 120,
+      "decisions": 120,
+      "reasons": {},
+      "choices": {
+        "B": 80,
+        "no_op": 40
+      }
+    },
+    "measured": {
+      "known_cdf": 160,
+      "network_patient_workload": 120,
+      "decisions": 120,
+      "reasons": {},
+      "choices": {
+        "B": 6,
+        "no_op": 114
+      }
+    }
+  },
+  "known_patients": {
+    "rps": {
+      "instant": [
+        0.266406,
+        0.247656,
+        0.289844
+      ],
+      "measured": [
+        0.099609,
+        0.082227,
+        0.116216
+      ],
+      "measured_minus_instant": [
+        -0.166797,
+        -0.206055,
+        -0.133984
+      ]
+    },
+    "mae_capped_h": {
+      "instant": [
+        1.1,
+        1.025,
+        1.19375
+      ],
+      "measured": [
+        0.48125,
+        0.409375,
+        0.55
+      ],
+      "measured_minus_instant": [
+        -0.61875,
+        -0.778125,
+        -0.484375
+      ]
+    },
+    "mae_capped_physical_min": {
+      "instant": [
+        48.65625,
+        43.40625,
+        55.15625
+      ],
+      "measured": [
+        43.59375,
+        37.875,
+        48.625
+      ],
+      "measured_minus_instant": [
+        -5.0625,
+        -17.0,
+        3.9375
+      ]
+    },
+    "brier_last_slot": {
+      "instant": [
+        0.189062,
+        0.160938,
+        0.223438
+      ],
+      "measured": [
+        0.144531,
+        0.114844,
+        0.174219
+      ],
+      "measured_minus_instant": [
+        -0.044531,
+        -0.092969,
+        -0.001563
+      ]
+    },
+    "bias_last_slot": {
+      "instant": [
+        0.2,
+        0.16875,
+        0.2375
+      ],
+      "measured": [
+        -0.128125,
+        -0.175,
+        -0.078125
+      ],
+      "measured_minus_instant": [
+        -0.328125,
+        -0.375,
+        -0.275
+      ]
+    }
+  },
+  "all_shifts_including_no_arrival": {
+    "admissions_mae": {
+      "instant": [
+        0.35,
+        0.329167,
+        0.371875
+      ],
+      "measured": [
+        0.179167,
+        0.160417,
+        0.196875
+      ],
+      "measured_minus_instant": [
+        -0.170833,
+        -0.19375,
+        -0.15
+      ]
+    },
+    "admissions_bias": {
+      "instant": [
+        0.064583,
+        0.05,
+        0.079167
+      ],
+      "measured": [
+        -0.071875,
+        -0.095833,
+        -0.044792
+      ],
+      "measured_minus_instant": [
+        -0.136458,
+        -0.15625,
+        -0.110417
+      ]
+    },
+    "IDE_mae": {
+      "instant": [
+        25.829167,
+        24.489531,
+        27.481589
+      ],
+      "measured": [
+        11.886458,
+        10.312292,
+        13.301068
+      ],
+      "measured_minus_instant": [
+        -13.942708,
+        -17.04375,
+        -11.29375
+      ]
+    },
+    "AS_mae": {
+      "instant": [
+        7.595833,
+        7.077031,
+        8.183333
+      ],
+      "measured": [
+        3.716667,
+        3.181198,
+        4.227083
+      ],
+      "measured_minus_instant": [
+        -3.879167,
+        -4.985417,
+        -2.924896
+      ]
+    },
+    "IDE_bias": {
+      "instant": [
+        19.385417,
+        17.702031,
+        21.358646
+      ],
+      "measured": [
+        -9.314583,
+        -11.548073,
+        -7.03526
+      ],
+      "measured_minus_instant": [
+        -28.7,
+        -30.304167,
+        -26.635417
+      ]
+    },
+    "AS_bias": {
+      "instant": [
+        7.154167,
+        6.570833,
+        7.829167
+      ],
+      "measured": [
+        -3.141667,
+        -3.808385,
+        -2.464479
+      ],
+      "measured_minus_instant": [
+        -10.295833,
+        -10.760417,
+        -9.689583
+      ]
+    },
+    "IDE_mae_physical": {
+      "instant": [
+        15.207292,
+        13.335668,
+        17.258681
+      ],
+      "measured": [
+        17.225347,
+        15.219757,
+        19.004514
+      ],
+      "measured_minus_instant": [
+        2.018056,
+        -1.85526,
+        5.436198
+      ]
+    },
+    "AS_mae_physical": {
+      "instant": [
+        5.473958,
+        4.858333,
+        6.151771
+      ],
+      "measured": [
+        5.755208,
+        5.04026,
+        6.419826
+      ],
+      "measured_minus_instant": [
+        0.28125,
+        -1.058663,
+        1.413333
+      ]
+    },
+    "waiting_mae": {
+      "instant": [
+        35.589583,
+        32.923828,
+        38.376198
+      ],
+      "measured": [
+        23.948958,
+        21.684323,
+        26.076302
+      ],
+      "measured_minus_instant": [
+        -11.640625,
+        -14.896927,
+        -8.466589
+      ]
+    },
+    "gain_vs_keep": {
+      "instant": [
+        -9.866667,
+        -15.350833,
+        -4.391458
+      ],
+      "measured": [
+        2.858333,
+        0.0,
+        6.075
+      ],
+      "measured_minus_instant": [
+        12.725,
+        7.683125,
+        17.766667
+      ]
+    },
+    "regret": {
+      "instant": [
+        17.575,
+        12.983333,
+        21.9
+      ],
+      "measured": [
+        4.85,
+        2.75,
+        7.025
+      ],
+      "measured_minus_instant": [
+        -12.725,
+        -17.766667,
+        -7.683125
+      ]
+    }
+  },
+  "post_primary_physical_decision_cost": {
+    "design": "Exploratory after the primary replay. Keep the same issued decisions and futures. Prorate care from actual minute in bed, integrate waiting up to actual installation, and book the task once on physical admission or at the horizon. Coverage and positive shortfall are still evaluated hourly.",
+    "physical_regret": {
+      "instant": [
+        10.366667,
+        6.211042,
+        14.691667
+      ],
+      "measured": [
+        10.088889,
+        7.099931,
+        13.219514
+      ],
+      "measured_minus_instant": [
+        -0.277778,
+        -5.725347,
+        5.227847
+      ]
+    },
+    "physical_gain_vs_keep": {
+      "instant": [
+        3.130556,
+        -2.763958,
+        9.425486
+      ],
+      "measured": [
+        3.408333,
+        0.0,
+        7.5675
+      ],
+      "measured_minus_instant": [
+        0.277778,
+        -5.227847,
+        5.725347
+      ]
+    }
+  },
+  "conditional_on_realized_surprise": {
+    "0": {
+      "shifts": 85,
+      "admissions_mae": {
+        "instant": [
+          0.331354,
+          0.306766,
+          0.354653
+        ],
+        "measured": [
+          0.178943,
+          0.153197,
+          0.205147
+        ],
+        "measured_minus_instant": [
+          -0.152411,
+          -0.172746,
+          -0.132568
+        ]
+      },
+      "IDE_mae": {
+        "instant": [
+          24.442302,
+          21.729345,
+          26.782992
+        ],
+        "measured": [
+          11.155407,
+          9.613966,
+          12.556448
+        ],
+        "measured_minus_instant": [
+          -13.286895,
+          -16.053544,
+          -10.46212
+        ]
+      },
+      "regret": {
+        "instant": [
+          15.026865,
+          9.978442,
+          20.268428
+        ],
+        "measured": [
+          3.968294,
+          1.450663,
+          6.939405
+        ],
+        "measured_minus_instant": [
+          -11.058571,
+          -18.190492,
+          -4.081329
+        ]
+      }
+    },
+    "1": {
+      "shifts": 35,
+      "admissions_mae": {
+        "instant": [
+          0.397292,
+          0.320206,
+          0.479698
+        ],
+        "measured": [
+          0.173125,
+          0.12875,
+          0.216667
+        ],
+        "measured_minus_instant": [
+          -0.224167,
+          -0.282813,
+          -0.173854
+        ]
+      },
+      "IDE_mae": {
+        "instant": [
+          28.453542,
+          22.977359,
+          34.460979
+        ],
+        "measured": [
+          13.197083,
+          9.74825,
+          16.606615
+        ],
+        "measured_minus_instant": [
+          -15.256458,
+          -21.018,
+          -10.418432
+        ]
+      },
+      "regret": {
+        "instant": [
+          23.463333,
+          12.976625,
+          35.567542
+        ],
+        "measured": [
+          6.6,
+          0.8,
+          13.1675
+        ],
+        "measured_minus_instant": [
+          -16.863333,
+          -28.021875,
+          -6.182708
+        ]
+      }
+    }
+  },
+  "by_regime": {
+    "no_known": {
+      "n": 20,
+      "rps": {},
+      "admissions_mae": {
+        "instant": [
+          0.08125,
+          0.0625,
+          0.10625
+        ],
+        "measured": [
+          0.03125,
+          0.0,
+          0.0625
+        ],
+        "measured_minus_instant": [
+          -0.05,
+          -0.0625,
+          -0.03125
+        ]
+      },
+      "regret": {
+        "instant": [
+          1.0,
+          0.0,
+          3.0
+        ],
+        "measured": [
+          1.0,
+          0.0,
+          3.0
+        ],
+        "measured_minus_instant": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "one": {
+      "n": 20,
+      "rps": {
+        "instant": [
+          0.4125,
+          0.325,
+          0.525
+        ],
+        "measured": [
+          0.207813,
+          0.154688,
+          0.262539
+        ],
+        "measured_minus_instant": [
+          -0.204687,
+          -0.354687,
+          -0.064062
+        ]
+      },
+      "admissions_mae": {
+        "instant": [
+          0.4875,
+          0.4625,
+          0.5
+        ],
+        "measured": [
+          0.28125,
+          0.225,
+          0.34375
+        ],
+        "measured_minus_instant": [
+          -0.20625,
+          -0.25625,
+          -0.15
+        ]
+      },
+      "regret": {
+        "instant": [
+          13.95,
+          5.34875,
+          25.80125
+        ],
+        "measured": [
+          4.2,
+          1.5,
+          7.35
+        ],
+        "measured_minus_instant": [
+          -9.75,
+          -22.85,
+          0.35125
+        ]
+      }
+    },
+    "incompatible": {
+      "n": 20,
+      "rps": {
+        "instant": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "measured": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "measured_minus_instant": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "admissions_mae": {
+        "instant": [
+          0.08125,
+          0.0625,
+          0.10625
+        ],
+        "measured": [
+          0.03125,
+          0.0,
+          0.0625
+        ],
+        "measured_minus_instant": [
+          -0.05,
+          -0.0625,
+          -0.03125
+        ]
+      },
+      "regret": {
+        "instant": [
+          0.9,
+          0.0,
+          2.7
+        ],
+        "measured": [
+          0.9,
+          0.0,
+          2.7
+        ],
+        "measured_minus_instant": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "two_one_bed": {
+      "n": 20,
+      "rps": {
+        "instant": [
+          0.24375,
+          0.19375,
+          0.3
+        ],
+        "measured": [
+          0.075781,
+          0.046094,
+          0.105488
+        ],
+        "measured_minus_instant": [
+          -0.167969,
+          -0.25,
+          -0.0875
+        ]
+      },
+      "admissions_mae": {
+        "instant": [
+          0.4375,
+          0.3875,
+          0.4875
+        ],
+        "measured": [
+          0.2125,
+          0.14375,
+          0.2875
+        ],
+        "measured_minus_instant": [
+          -0.225,
+          -0.275,
+          -0.175
+        ]
+      },
+      "regret": {
+        "instant": [
+          31.45,
+          14.7,
+          49.5025
+        ],
+        "measured": [
+          3.1,
+          0.55,
+          6.85125
+        ],
+        "measured_minus_instant": [
+          -28.35,
+          -48.50125,
+          -9.7
+        ]
+      }
+    },
+    "two_two_beds": {
+      "n": 20,
+      "rps": {
+        "instant": [
+          0.4875,
+          0.40625,
+          0.55625
+        ],
+        "measured": [
+          0.19375,
+          0.142969,
+          0.247656
+        ],
+        "measured_minus_instant": [
+          -0.29375,
+          -0.409375,
+          -0.167949
+        ]
+      },
+      "admissions_mae": {
+        "instant": [
+          0.6625,
+          0.5625,
+          0.7875
+        ],
+        "measured": [
+          0.41875,
+          0.3875,
+          0.4625
+        ],
+        "measured_minus_instant": [
+          -0.24375,
+          -0.36875,
+          -0.13125
+        ]
+      },
+      "regret": {
+        "instant": [
+          4.0,
+          0.0,
+          8.205
+        ],
+        "measured": [
+          19.9,
+          7.5,
+          32.95
+        ],
+        "measured_minus_instant": [
+          15.9,
+          1.34625,
+          30.60375
+        ]
+      }
+    },
+    "two_late_bed": {
+      "n": 20,
+      "rps": {
+        "instant": [
+          0.128125,
+          0.115625,
+          0.1375
+        ],
+        "measured": [
+          0.025,
+          0.00625,
+          0.05
+        ],
+        "measured_minus_instant": [
+          -0.103125,
+          -0.13125,
+          -0.065625
+        ]
+      },
+      "admissions_mae": {
+        "instant": [
+          0.35,
+          0.2875,
+          0.4125
+        ],
+        "measured": [
+          0.1,
+          0.0375,
+          0.1625
+        ],
+        "measured_minus_instant": [
+          -0.25,
+          -0.25,
+          -0.25
+        ]
+      },
+      "regret": {
+        "instant": [
+          54.15,
+          41.05,
+          68.4025
+        ],
+        "measured": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "measured_minus_instant": [
+          -54.15,
+          -68.4025,
+          -41.05
+        ]
+      }
+    }
+  },
+  "historical_fits": [
+    {
+      "site": 30,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.5,
+        0.2777777777777778,
+        0.15277777777777776,
+        0.06944444444444445
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 67.84722222222223,
+      "raw_restricted_mean_minutes": 121.79166666666664
+    },
+    {
+      "site": 31,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.375,
+        0.2777777777777778,
+        0.20833333333333331,
+        0.1388888888888889
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 87.36111111111111,
+      "raw_restricted_mean_minutes": 137.33333333333331
+    },
+    {
+      "site": 32,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.3333333333333333,
+        0.3333333333333333,
+        0.2916666666666667,
+        0.041666666666666664
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 82.70833333333333,
+      "raw_restricted_mean_minutes": 134.79166666666666
+    },
+    {
+      "site": 33,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.5694444444444444,
+        0.2777777777777778,
+        0.11111111111111112,
+        0.041666666666666664
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 57.708333333333336,
+      "raw_restricted_mean_minutes": 112.80555555555556
+    },
+    {
+      "site": 34,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.5277777777777778,
+        0.25,
+        0.18055555555555555,
+        0.041666666666666664
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 64.375,
+      "raw_restricted_mean_minutes": 112.2083333333333
+    },
+    {
+      "site": 35,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.375,
+        0.3611111111111111,
+        0.22222222222222224,
+        0.041666666666666664
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 76.04166666666667,
+      "raw_restricted_mean_minutes": 127.3611111111111
+    },
+    {
+      "site": 36,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.5972222222222222,
+        0.3194444444444445,
+        0.041666666666666664,
+        0.041666666666666664
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 51.875,
+      "raw_restricted_mean_minutes": 104.5
+    },
+    {
+      "site": 37,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.4305555555555556,
+        0.3611111111111111,
+        0.13888888888888887,
+        0.06944444444444443
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 71.18055555555556,
+      "raw_restricted_mean_minutes": 121.45833333333333
+    },
+    {
+      "site": 38,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.4027777777777778,
+        0.29166666666666663,
+        0.25,
+        0.05555555555555556
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 77.77777777777779,
+      "raw_restricted_mean_minutes": 126.04166666666666
+    },
+    {
+      "site": 39,
+      "support": [
+        20,
+        80,
+        140,
+        205
+      ],
+      "weights": [
+        0.5555555555555556,
+        0.25,
+        0.16666666666666666,
+        0.027777777777777773
+      ],
+      "cycles": 72,
+      "observed_installations": 72,
+      "horizon_minutes": 240,
+      "probability_still_waiting_at_horizon": 0.0,
+      "placement_restricted_mean_minutes": 60.138888888888886,
+      "raw_restricted_mean_minutes": 106.79166666666664
+    }
+  ],
+  "decisions_changed": 74
+}

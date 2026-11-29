@@ -20,9 +20,42 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install --require-hashes -r requirements.lock
           python -m pip install --no-deps -e .
+      - name: Prepare local synthetic graph from source
+        run: PYTHONPATH=src:. python -m scripts.evaluate_latent_world --prepare-cockpit
       - name: Check common contract and first model
         run: |
           python -m ruff check src/hospitalos/operational tests/operational
           python -m ruff format --check src/hospitalos/operational tests/operational
           python -m mypy --strict src/hospitalos/operational tests/operational
           python -m pytest -q tests/operational
+      - name: Exercise the shared cockpit origin and reproduce its synthetic experiments
+        env:
+          PYTHONPATH: src:.
+        run: |
+          files="scripts/evaluate_donor_uncertainty.py scripts/evaluate_patient_placement.py tests/decision_support/test_donor_uncertainty.py tests/decision_support/test_patient_placement_evaluation.py tests/hybrid/test_patient_placement.py"
+          python -m ruff check $files
+          python -m ruff format --check $files
+          python -m mypy --strict $files
+          python -m pytest -q tests/hybrid/test_integrated_dynamics.py tests/hybrid/test_dynamics_observation_journal.py tests/hybrid/test_patient_placement.py tests/hybrid/test_latent_world.py tests/decision_support
+          python scripts/evaluate_operational_dynamics.py --out "$RUNNER_TEMP/operational-dynamics.json"
+          python scripts/evaluate_shadow_staffing.py --out "$RUNNER_TEMP/shadow-staffing.json"
+          python scripts/evaluate_occupied_staffing.py --out "$RUNNER_TEMP/occupied-staffing.json"
+          python scripts/evaluate_donor_uncertainty.py --out "$RUNNER_TEMP/donor.json"
+          python scripts/evaluate_patient_placement.py --output "$RUNNER_TEMP/placement.json"
+          python - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+          outputs = Path(os.environ["RUNNER_TEMP"])
+          evidence = Path("docs/decision_support")
+          def read(path):
+              return json.loads(path.read_text(), parse_float=lambda n: round(float(n), 6))
+          for run, reference in [
+              ("operational-dynamics.json", "THREE_STAGE_SYNTHETIC_RESULTS.json"),
+              ("shadow-staffing.json", "SHADOW_STAFFING_HOLDOUT.json"),
+              ("occupied-staffing.json", "OCCUPIED_STAFFING_HOLDOUT.json"),
+              ("donor.json", "DONOR_UNCERTAINTY_HOLDOUT.json"),
+              ("placement.json", "PATIENT_PLACEMENT_HOLDOUT.json"),
+          ]:
+              assert read(outputs / run) == read(evidence / reference), reference
+          PY

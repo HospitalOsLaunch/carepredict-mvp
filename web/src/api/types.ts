@@ -334,3 +334,80 @@ export interface PairedTrace {
   baseline: { trajectory: { horizon_minutes: number; events: Transition[] }; score: TraceScore };
   selected: { trajectory: { horizon_minutes: number; events: Transition[] }; score: TraceScore };
 }
+
+/** Public, read-only monitoring view, stripped of resource identities and plan choices. */
+export interface ObservationOrigin {
+  episode_id: string;
+  hospital_id: string;
+  as_of: string;
+  recorded_at: string;
+  mode: string;
+  receipt_count: number;
+}
+export interface ObservedError {
+  query_id: string;
+  window_start: string | null;
+  window_end: string | null;
+  process_start: string | null;
+  skill: string | null;
+  target: string;
+  unit_id: string | null;
+  status: string;
+  absolute_error: number | null;
+  brier_score: number | null;
+}
+
+export interface OperationalScenarios {
+  origin: string;
+  forecast_id: string;
+  mode: "live" | "replay";
+  issued_at: string;
+  recorded_at: string;
+  knowledge_at: string;
+  decision_at: string;
+  action_reference_at: string;
+  recommendation_status: "ready" | "elapsed_horizon";
+  risk_resources: string[];
+  observed_at: string;
+  observations_available_at: string;
+  target_times: string[];
+  observed_state: number[][];
+  decision_state_mean: number[][];
+  observed_tensions: Array<{
+    unit_id: string;
+    resource: string;
+    observed_at: string;
+    available_at: string;
+  }>;
+  retrospective: Array<{ at: string; mean: number[][] }>;
+  thresholds: Record<string, {
+    queue_patients: number;
+    occupied_fraction: number;
+    outstanding_nursing_minutes: number;
+  }>;
+  unit_ids: string[];
+  selected_plan: string;
+  plans: Array<{
+    id: string;
+    moves: Array<{source:string; target:string; fte:number; start_min:number; end_min:number}>;
+    available_to_recommend: boolean;
+    expected_wait_patient_minutes: number;
+    gain_vs_no_op: number;
+    probability_worse: number;
+    mean: number[][][];
+    risks: number[][][];
+    first_incident_mass: number[][][];
+    no_new_incident_probability: number;
+    examples: number[][][][];
+  }>;
+  stays: Array<{
+    id: string;
+    unit_id: string;
+    elapsed_hours: number;
+    probability_still_present: number;
+    remaining_p10_p50_p90_hours: number[];
+    total_p10_p50_p90_hours: number[];
+    remaining_interval80_hours: number[];
+    exit_within_24h: number;
+  }>;
+}

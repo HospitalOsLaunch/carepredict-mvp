@@ -27,10 +27,16 @@ jobs:
       - name: Lint
         run: ruff check .
 
+      - name: Verify the frozen V6 engine and configuration before checking its callers
+        run: git diff --exit-code 856a57c65fb0d55190addf6c39a45c57913eac07 -- src/hospitalos/decision_support configs/decision_support
+
       - name: Type-check
         # Research tests (frozen campaigns) and tests/decision_support (open strict-typing gate, see
         # docs/ENVIRONMENT.md) are outside this scope; tests/synthetic is type-checked by its own workflow.
         run: mypy --strict services data tests/unit tests/integration tests/e2e tests/hybrid tests/operational tests/test_*.py
+
+      - name: Prepare synthetic weights for the cockpit API tests
+        run: PYTHONPATH=src:. python -m scripts.evaluate_latent_world --prepare-cockpit
 
       - name: Tests
         # The P5 runner tests need an approved-interpreter venv to exist (runner reads its pyvenv.cfg); P5_VENV

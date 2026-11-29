@@ -80,7 +80,7 @@ where = [".", "src"]
 include = ["services*", "orchestration*", "data*", "rs_jepa*", "hospitalos*"]
 
 [tool.setuptools.package-data]
-hospitalos = ["py.typed"]
+hospitalos = ["py.typed", "latent_world/synthetic_initial.pt", "latent_world/flow_stay_weights.json"]
 
 [tool.ruff]
 target-version = "py311"
@@ -110,6 +110,16 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 disallow_any_generics = true
 disallow_subclassing_any = true
+
+# Published V6 implementations are frozen. Preserve their signatures when checking
+# callers. Passing these modules directly to mypy still checks their internals.
+[[tool.mypy.overrides]]
+module = [
+  "hospitalos.decision_support.candidates", "hospitalos.decision_support.contracts",
+  "hospitalos.decision_support.reference_forecaster", "hospitalos.decision_support.resources",
+  "hospitalos.decision_support.snapshot",
+]
+follow_imports = "silent"
 
 [[tool.mypy.overrides]]
 module = ["hospitalos.synthetic.v041.*"]

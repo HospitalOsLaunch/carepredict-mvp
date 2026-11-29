@@ -1,0 +1,44 @@
+{
+  "holdout_144_reclassification": {
+    "0": {
+      "future_windows": 144,
+      "future_exact_prior_forecast": 59
+    },
+    "7": {
+      "future_windows": 86,
+      "future_exact_prior_forecast": 18,
+      "straddles_windows": 58,
+      "straddles_exact_prior_forecast": 41
+    },
+    "35": {
+      "straddles_windows": 43,
+      "straddles_exact_prior_forecast": 11,
+      "future_windows": 43,
+      "future_exact_prior_forecast": 7,
+      "already_ended_windows": 58,
+      "already_ended_exact_prior_forecast": 41
+    },
+    "65": {
+      "already_ended_windows": 101,
+      "already_ended_exact_prior_forecast": 52,
+      "future_windows": 22,
+      "future_exact_prior_forecast": 3,
+      "straddles_windows": 21,
+      "straddles_exact_prior_forecast": 4
+    }
+  },
+  "carried_relative_commitment": {
+    "same_commitment_id": "fixed-end",
+    "end_if_carried_at_first_origin": "2026-07-01T09:00:00+00:00",
+    "end_if_same_relative_record_carried_to_new_origin": "2026-07-01T09:07:00+00:00",
+    "numeric_control_equal": true
+  },
+  "observed_onset_before_origin": {
+    "last_two_queue_readings": [
+      3,
+      4
+    ],
+    "threshold": 4,
+    "unchanged_future_no_new_incident_probability": 1.0
+  }
+}

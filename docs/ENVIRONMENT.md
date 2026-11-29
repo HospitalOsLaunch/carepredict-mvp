@@ -60,6 +60,8 @@ où 3.11.18 a servi). Le verrou est compatible avec tout Python 3.11.
   `mypy --strict` (environ 365 erreurs, porte déjà ouverte dans le reçu de clôture v6) ; le code de
   recherche gelé n'est pas typé strictement.
 
+Le cockpit importe cinq modules du moteur V6 figé. Le contrôle global vérifie d’abord que le moteur et sa configuration correspondent au commit de référence `856a57c`. Mypy utilise les signatures de ces modules pour contrôler leurs appelants. Les diagnostics internes du V6 peuvent être reproduits en passant ses fichiers directement à mypy.
+
 ## État vérifié (23 novembre 2026, venv neuf créé depuis le verrou)
 
 | Contrôle | Résultat |

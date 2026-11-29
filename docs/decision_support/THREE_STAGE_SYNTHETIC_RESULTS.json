@@ -1,0 +1,554 @@
+{
+  "design": {
+    "bootstrap_sites": 4000,
+    "calibration_bins": "Episode-weighted diagnostics with left-inclusive probability bins and inclusive upper endpoint for the last bin.",
+    "fit_as_of": "2026-01-20T00:00:00+00:00",
+    "heldout_days_forecast": 3,
+    "holdout_sites": [
+      3100,
+      3123
+    ],
+    "intervals": "Lists of 3 numbers: equally weighted site mean, lower and upper 95% percentile paired site-bootstrap bounds; unadjusted across targets.",
+    "local_history_days": 8,
+    "scope": [
+      "Ledger: one capacity effect at five origins and matched 2h/48h expiry at H+4.",
+      "Events: strictly unseen hospitals abstain; scores after eight local history days.",
+      "Network: synthetic profiles known a priori; frequencies learned on 30 shifts.",
+      "Network oracle minimizes expected loss over three plans before realization.",
+      "Tests of proportional replication are algebraic, not real size extrapolation."
+    ],
+    "test_from": "2026-02-01T00:00:00+00:00",
+    "train_sites": [
+      2100,
+      2123
+    ],
+    "units": {
+      "brier": "squared probability",
+      "crps_and_median_mae": "original target units per hour",
+      "network_cost_regret": "uncovered care minutes"
+    }
+  },
+  "events": {
+    "arrivals": {
+      "brier_model": 0.18149594907407407,
+      "brier_model_minus_pooled_ci": [
+        -0.073206,
+        -0.101852,
+        -0.040702
+      ],
+      "brier_pooled_reset_clock": 0.2547019675925926,
+      "brier_pooled_train": 0.2547019675925926,
+      "cold_available": 0,
+      "crps_model": [
+        1.139323,
+        1.024439,
+        1.257236
+      ],
+      "crps_model_minus_pooled": [
+        -0.360147,
+        -0.457331,
+        -0.256846
+      ],
+      "crps_pooled_train": [
+        1.49947,
+        1.391057,
+        1.60928
+      ],
+      "eligible": 216,
+      "mean_probability_minus_outcome_ci": [
+        -0.028356,
+        -0.090278,
+        0.033001
+      ],
+      "median_mae_model": [
+        1.569444,
+        1.398148,
+        1.75
+      ],
+      "median_mae_model_minus_pooled": [
+        -0.62037,
+        -0.782407,
+        -0.449074
+      ],
+      "median_mae_pooled_train": [
+        2.189815,
+        2.041667,
+        2.328704
+      ],
+      "reliability_bins": [
+        {
+          "bounds": [
+            0.0,
+            0.25
+          ],
+          "count": 63,
+          "event_rate": 0.09523809523809523,
+          "mean_forecast": 0.047619047619047616
+        },
+        {
+          "bounds": [
+            0.25,
+            0.5
+          ],
+          "count": 36,
+          "event_rate": 0.3333333333333333,
+          "mean_forecast": 0.3333333333333333
+        },
+        {
+          "bounds": [
+            0.5,
+            0.75
+          ],
+          "count": 54,
+          "event_rate": 0.6851851851851852,
+          "mean_forecast": 0.5694444444444444
+        },
+        {
+          "bounds": [
+            0.75,
+            1.0
+          ],
+          "count": 63,
+          "event_rate": 0.7777777777777778,
+          "mean_forecast": 0.8273809523809523
+        }
+      ],
+      "scored": 216,
+      "sites_with_scores": 24
+    },
+    "cleaning": {
+      "brier_model": 0.2203186685590609,
+      "brier_model_minus_pooled_ci": [
+        -0.054869,
+        -0.097257,
+        -0.013436
+      ],
+      "brier_pooled_reset_clock": 0.2893435846560846,
+      "brier_pooled_train": 0.2751877034544656,
+      "cold_available": 0,
+      "eligible": 118,
+      "mean_probability_minus_outcome_ci": [
+        0.052626,
+        -0.053408,
+        0.157906
+      ],
+      "reliability_bins": [
+        {
+          "bounds": [
+            0.0,
+            0.25
+          ],
+          "count": 23,
+          "event_rate": 0.2608695652173913,
+          "mean_forecast": 0.0463768115942029
+        },
+        {
+          "bounds": [
+            0.25,
+            0.5
+          ],
+          "count": 19,
+          "event_rate": 0.3157894736842105,
+          "mean_forecast": 0.3329573934837093
+        },
+        {
+          "bounds": [
+            0.5,
+            0.75
+          ],
+          "count": 29,
+          "event_rate": 0.41379310344827586,
+          "mean_forecast": 0.5751231527093595
+        },
+        {
+          "bounds": [
+            0.75,
+            1.0
+          ],
+          "count": 47,
+          "event_rate": 0.7659574468085106,
+          "mean_forecast": 0.8862884160756502
+        }
+      ],
+      "scored": 118,
+      "sites_with_scores": 24
+    },
+    "downstream": {
+      "brier_model": 0.18062789351851852,
+      "brier_model_minus_pooled_ci": [
+        -0.063079,
+        -0.086807,
+        -0.04017
+      ],
+      "brier_pooled_reset_clock": 0.2437065972222222,
+      "brier_pooled_train": 0.2437065972222222,
+      "cold_available": 0,
+      "crps_model": [
+        0.180628,
+        0.157116,
+        0.204716
+      ],
+      "crps_model_minus_pooled": [
+        -0.063079,
+        -0.086807,
+        -0.04017
+      ],
+      "crps_pooled_train": [
+        0.243707,
+        0.228056,
+        0.25902
+      ],
+      "eligible": 216,
+      "mean_probability_minus_outcome_ci": [
+        -0.012153,
+        -0.070602,
+        0.048611
+      ],
+      "median_mae_model": [
+        0.263889,
+        0.217593,
+        0.310185
+      ],
+      "median_mae_model_minus_pooled": [
+        -0.171296,
+        -0.240741,
+        -0.101852
+      ],
+      "median_mae_pooled_train": [
+        0.435185,
+        0.37037,
+        0.49537
+      ],
+      "reliability_bins": [
+        {
+          "bounds": [
+            0.0,
+            0.25
+          ],
+          "count": 18,
+          "event_rate": 0.2777777777777778,
+          "mean_forecast": 0.08333333333333333
+        },
+        {
+          "bounds": [
+            0.25,
+            0.5
+          ],
+          "count": 63,
+          "event_rate": 0.3333333333333333,
+          "mean_forecast": 0.2976190476190476
+        },
+        {
+          "bounds": [
+            0.5,
+            0.75
+          ],
+          "count": 54,
+          "event_rate": 0.4444444444444444,
+          "mean_forecast": 0.5486111111111112
+        },
+        {
+          "bounds": [
+            0.75,
+            1.0
+          ],
+          "count": 81,
+          "event_rate": 0.9012345679012346,
+          "mean_forecast": 0.8703703703703703
+        }
+      ],
+      "scored": 216,
+      "sites_with_scores": 24
+    },
+    "reinforcement": {
+      "brier_model": 0.22591145833333334,
+      "brier_model_minus_pooled_ci": [
+        -0.022328,
+        -0.051892,
+        0.005885
+      ],
+      "brier_pooled_reset_clock": 0.24823977623456792,
+      "brier_pooled_train": 0.24823977623456792,
+      "cold_available": 0,
+      "crps_model": [
+        0.225911,
+        0.194151,
+        0.260201
+      ],
+      "crps_model_minus_pooled": [
+        -0.022328,
+        -0.051892,
+        0.005885
+      ],
+      "crps_pooled_train": [
+        0.24824,
+        0.231457,
+        0.267243
+      ],
+      "eligible": 216,
+      "mean_probability_minus_outcome_ci": [
+        0.010995,
+        -0.061921,
+        0.08912
+      ],
+      "median_mae_model": [
+        0.342593,
+        0.273148,
+        0.407407
+      ],
+      "median_mae_model_minus_pooled": [
+        -0.027778,
+        -0.12037,
+        0.060185
+      ],
+      "median_mae_pooled_train": [
+        0.37037,
+        0.314815,
+        0.430556
+      ],
+      "reliability_bins": [
+        {
+          "bounds": [
+            0.0,
+            0.25
+          ],
+          "count": 3,
+          "event_rate": 0.6666666666666666,
+          "mean_forecast": 0.125
+        },
+        {
+          "bounds": [
+            0.25,
+            0.5
+          ],
+          "count": 63,
+          "event_rate": 0.4126984126984127,
+          "mean_forecast": 0.3273809523809524
+        },
+        {
+          "bounds": [
+            0.5,
+            0.75
+          ],
+          "count": 51,
+          "event_rate": 0.6470588235294118,
+          "mean_forecast": 0.5661764705882353
+        },
+        {
+          "bounds": [
+            0.75,
+            1.0
+          ],
+          "count": 99,
+          "event_rate": 0.7575757575757576,
+          "mean_forecast": 0.8939393939393939
+        }
+      ],
+      "scored": 216,
+      "sites_with_scores": 24
+    },
+    "transport": {
+      "brier_model": 0.22331710404069036,
+      "brier_model_minus_pooled_ci": [
+        -0.0388,
+        -0.069383,
+        -0.005754
+      ],
+      "brier_pooled_reset_clock": 0.32117986662257497,
+      "brier_pooled_train": 0.26211704321408297,
+      "cold_available": 0,
+      "eligible": 149,
+      "mean_probability_minus_outcome_ci": [
+        0.009917,
+        -0.071158,
+        0.093921
+      ],
+      "reliability_bins": [
+        {
+          "bounds": [
+            0.0,
+            0.25
+          ],
+          "count": 26,
+          "event_rate": 0.3076923076923077,
+          "mean_forecast": 0.11410256410256411
+        },
+        {
+          "bounds": [
+            0.25,
+            0.5
+          ],
+          "count": 41,
+          "event_rate": 0.43902439024390244,
+          "mean_forecast": 0.34198606271777
+        },
+        {
+          "bounds": [
+            0.5,
+            0.75
+          ],
+          "count": 21,
+          "event_rate": 0.5714285714285714,
+          "mean_forecast": 0.6284580498866212
+        },
+        {
+          "bounds": [
+            0.75,
+            1.0
+          ],
+          "count": 61,
+          "event_rate": 0.7540983606557377,
+          "mean_forecast": 0.9087822014051522
+        }
+      ],
+      "scored": 149,
+      "sites_with_scores": 24
+    },
+    "workload": {
+      "brier_model": 0.08463541666666667,
+      "brier_model_minus_pooled_ci": [
+        -0.16059,
+        -0.182195,
+        -0.133341
+      ],
+      "brier_pooled_reset_clock": 0.24522569444444442,
+      "brier_pooled_train": 0.24522569444444442,
+      "cold_available": 0,
+      "crps_model": [
+        8.960142,
+        8.433914,
+        9.547899
+      ],
+      "crps_model_minus_pooled": [
+        -11.303289,
+        -12.336669,
+        -10.07224
+      ],
+      "crps_pooled_train": [
+        20.263431,
+        19.309429,
+        21.121964
+      ],
+      "eligible": 216,
+      "mean_probability_minus_outcome_ci": [
+        -0.009259,
+        -0.051505,
+        0.032407
+      ],
+      "median_mae_model": [
+        13.236111,
+        12.212963,
+        14.324074
+      ],
+      "median_mae_model_minus_pooled": [
+        -16.680556,
+        -18.342708,
+        -14.615625
+      ],
+      "median_mae_pooled_train": [
+        29.916667,
+        28.485995,
+        31.268519
+      ],
+      "reliability_bins": [
+        {
+          "bounds": [
+            0.0,
+            0.25
+          ],
+          "count": 96,
+          "event_rate": 0.0625,
+          "mean_forecast": 0.015625
+        },
+        {
+          "bounds": [
+            0.25,
+            0.5
+          ],
+          "count": 30,
+          "event_rate": 0.3,
+          "mean_forecast": 0.2625
+        },
+        {
+          "bounds": [
+            0.5,
+            0.75
+          ],
+          "count": 15,
+          "event_rate": 0.3333333333333333,
+          "mean_forecast": 0.575
+        },
+        {
+          "bounds": [
+            0.75,
+            1.0
+          ],
+          "count": 75,
+          "event_rate": 0.96,
+          "mean_forecast": 0.96
+        }
+      ],
+      "scored": 216,
+      "sites_with_scores": 24
+    }
+  },
+  "network": {
+    "decisions": 144,
+    "delta_network_minus_keep": [
+      -15.867756,
+      -19.259213,
+      -12.517347
+    ],
+    "delta_network_minus_recipient": [
+      -3.936663,
+      -5.443874,
+      -2.457883
+    ],
+    "donor_extra_minutes_network": [
+      24.563636,
+      20.344803,
+      28.83567
+    ],
+    "donor_extra_minutes_recipient": [
+      44.086467,
+      40.831703,
+      47.422462
+    ],
+    "move_rate_network": [
+      0.673611,
+      0.590278,
+      0.763889
+    ],
+    "move_rate_recipient": [
+      1.0,
+      1.0,
+      1.0
+    ],
+    "regret_keep": [
+      16.677864,
+      13.426306,
+      19.979887
+    ],
+    "regret_network": [
+      0.810109,
+      0.454439,
+      1.220504
+    ],
+    "regret_recipient_only": [
+      4.746772,
+      3.273422,
+      6.190073
+    ],
+    "scale_invariance_cases": 48,
+    "sites": 24,
+    "worlds_per_decision": 6
+  },
+  "state": {
+    "asof_mismatches": 0,
+    "cases": 120,
+    "duplicate_or_order_mismatches": 0,
+    "no_op_expiry_forecasts": 48,
+    "no_op_expiry_mae_beds": 0.0,
+    "stock_persistence_mae_beds": 0.5
+  }
+}

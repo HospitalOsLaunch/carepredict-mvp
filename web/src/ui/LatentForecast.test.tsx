@@ -1,0 +1,129 @@
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { api, ApiError } from "../api/client";
+import type { OperationalScenarios } from "../api/types";
+import origin from "../fixtures/latent-origin.json";
+import { LatentForecast } from "./LatentForecast";
+
+afterEach(() => vi.restoreAllMocks());
+
+function example(issuedAt: string): OperationalScenarios {
+  const at = (minutes: number) => new Date(Date.parse(issuedAt) + minutes * 60_000).toISOString();
+  const grid = Array.from({ length: 8 }, () => [[1, 2, 4, 3, 1, 1]]);
+  const risk = Array.from({ length: 8 }, () => [[.2, .3, .1]]);
+  return {
+    origin: issuedAt, forecast_id: `arch-${Date.parse(issuedAt)}`, mode: "replay",
+    issued_at: issuedAt, recorded_at: "2026-11-29T06:00:00Z", knowledge_at: issuedAt,
+    observed_at: origin.at, observations_available_at: issuedAt, decision_at: issuedAt, action_reference_at: issuedAt, unit_ids: ["U2"],
+    recommendation_status: "ready",
+    risk_resources: ["waiting", "beds", "nursing_backlog"],
+    observed_state: [[4, 8, 32]], decision_state_mean: [[3.5, 7.5, 28.5]],
+    retrospective: [], target_times: grid.map((_, i) => at((i + 1) * 30)),
+    thresholds: { U2: { queue_patients: 4, occupied_fraction: .9, outstanding_nursing_minutes: 65 } },
+    observed_tensions: [{ unit_id: "U2", resource: "waiting", observed_at: origin.at, available_at: issuedAt }],
+    selected_plan: "loan",
+    stays: [{ id: "study-1", unit_id: "U2", elapsed_hours: 2, probability_still_present: .9,
+      remaining_p10_p50_p90_hours: [2, 5, 7], remaining_interval80_hours: [1, 8],
+      total_p10_p50_p90_hours: [4, 7, 9], exit_within_24h: .75 }],
+    plans: [{ id: "loan", available_to_recommend: true, moves: [{ source: "U1", target: "U2", start_min: 0, end_min: 120, fte: 0.5 }],
+      expected_wait_patient_minutes: 15, gain_vs_no_op: 1, probability_worse: 0,
+      mean: grid, examples: [grid], risks: risk, first_incident_mass: risk, no_new_incident_probability: 0 }],
+  };
+}
+
+test("replays delayed receipts at decision time while preserving physical observations and inherited allocations", async () => {
+  const run = vi.spyOn(api, "replayLatentScenarios").mockImplementation(async raw => {
+    return example((raw as { origin: { at: string } }).origin.at);
+  });
+  const live = vi.spyOn(api, "latentScenarios");
+  render(<LatentForecast />);
+  await screen.findByText("Plan recommandé");
+
+  for (const delay of [7, 35]) {
+    fireEvent.change(screen.getByLabelText("Réception du dernier relevé"), { target: { value: String(delay) } });
+    const issued = new Date(Date.parse(origin.at) + delay * 60_000);
+    await waitFor(() => {
+      const data = run.mock.calls.at(-1)?.[0] as { origin: typeof origin };
+      expect(data.origin.at).toBe(issued.toISOString());
+      expect(data.origin.history.slice(0, -1)).toEqual(origin.history.slice(0, -1));
+      expect(data.origin.history.at(-1)).toEqual({ ...origin.history.at(-1), available_at: issued.toISOString() });
+      expect(data.origin.commitments).toEqual(origin.commitments);
+      const firstTarget = new Date(issued.getTime() + 30 * 60_000);
+      const table = screen.getByRole("columnheader", { name: "Arrivées / 30 min" }).closest("table")!;
+      expect(table.querySelector("tbody time")?.getAttribute("dateTime")).toBe(firstTarget.toISOString());
+    });
+    expect(screen.getByText(/Dernier relevé confirmé/)).toBeTruthy();
+    expect(screen.getByText(/Seuils atteints au relevé/)).toBeTruthy();
+    expect(screen.getByText(/Estimation à la décision/)).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ouvrir cette prévision archivée" }).getAttribute("href"))
+      .toBe(`#/latent/arch-${issued.getTime()}`);
+  }
+  expect(screen.getByText(/30 min\/h de 10:35 à 12:35/, { selector: "strong" })).toBeTruthy();
+  fireEvent.change(screen.getByRole("slider"), { target: { value: "35" } });
+  await waitFor(() => expect(run.mock.calls.at(-1)?.[0]).toMatchObject({ plans: expect.arrayContaining([
+    expect.objectContaining({ id: "custom", moves: [expect.objectContaining({ fte: 35 / 60 })] }),
+  ]) }));
+  fireEvent.change(screen.getByLabelText("Rassemblement local"), { target: { value: "1" } });
+  await waitFor(() => expect(run.mock.calls.length).toBe(5));
+  fireEvent.change(screen.getByLabelText("Trajectoire", { selector: "select" }), { target: { value: "0" } });
+  expect(screen.getByText("Premier franchissement futur")).toBeTruthy();
+  expect(live).not.toHaveBeenCalled();
+});
+
+test("a forecast archive link uses only GET and shows the server's timestamps and units", async () => {
+  const demo = vi.spyOn(api, "replayLatentScenarios");
+  const live = vi.spyOn(api, "latentScenarios");
+  const archived = example("2026-06-04T12:45:00Z");
+  archived.unit_ids = ["Aval"];
+  archived.thresholds = { Aval: { queue_patients: 9, occupied_fraction: .8, outstanding_nursing_minutes: 55 } };
+  archived.mode = "live";
+  archived.observed_at = "2026-06-04T12:38:00Z";
+  archived.observed_tensions = [];
+  archived.stays = [];
+  archived.plans[0]!.moves[0]!.start_min = 30;
+  archived.issued_at = "2026-06-04T12:49:00Z";
+  archived.target_times[0] = "2026-06-04T13:15:00Z";
+  const load = vi.spyOn(api, "archivedLatentScenarios").mockResolvedValue(archived);
+  render(<LatentForecast archiveId="archive-82"/>);
+  await screen.findByText("Trajectoire simulée de Aval");
+  expect(screen.queryByText(/Garde synthétique/)).toBeNull();
+  expect(screen.getByText(/Seuils de tension pour Aval/).textContent).toContain("9 patients");
+  expect(load).toHaveBeenCalledWith("archive-82");
+  expect(demo).not.toHaveBeenCalled();
+  expect(live).not.toHaveBeenCalled();
+  expect(screen.getByText(/30 min\/h de 15:15 à 16:45/, { selector: "strong" })).toBeTruthy();
+  expect(document.querySelector('time[datetime="2026-06-04T12:49:00Z"]')).toBeTruthy();
+  const col = screen.getByRole("columnheader", { name: "Fin du créneau" });
+  expect(within(col.closest("table")!).getByText("15:15").tagName).toBe("TIME");
+});
+
+test("missing archive is reported without substituting the synthetic shift", async () => {
+  const demo = vi.spyOn(api, "replayLatentScenarios");
+  vi.spyOn(api, "archivedLatentScenarios").mockRejectedValue(new ApiError(404, "unknown forecast"));
+  render(<LatentForecast archiveId="missing" />);
+  expect((await screen.findByRole("alert")).textContent).toContain("introuvable");
+  expect(screen.queryByText("Plan recommandé")).toBeNull();
+  expect(demo).not.toHaveBeenCalled();
+});
+
+test("live archive separates an elapsed action from an eligible plan, and suppresses recommendations after H4", async () => {
+  const result = example("2026-05-20T08:00:00Z");
+  result.mode = "live";
+  result.issued_at = "2026-05-20T08:35:00Z";
+  result.plans[0]!.available_to_recommend = false;
+  result.plans.push({ ...result.plans[0]!, id: "no_op", moves: [], available_to_recommend: true });
+  result.selected_plan = "no_op";
+  vi.spyOn(api, "archivedLatentScenarios").mockResolvedValueOnce(result).mockResolvedValueOnce({
+    ...result, issued_at: "2026-05-20T13:00:00Z", recommendation_status: "elapsed_horizon",
+  });
+  const { rerender } = render(<LatentForecast archiveId="partial" />);
+  await screen.findByText("Plan recommandé");
+  expect(screen.getByText("Maintenir les affectations", { selector: "strong" })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Plan affiché"), { target: { value: "loan" } });
+  expect(screen.getByText(/hypothèse rétrospective/)).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "Échu" })).toBeTruthy();
+  expect(screen.getByRole("cell", { name: "Entamé" })).toBeTruthy();
+  rerender(<LatentForecast archiveId="expired" />);
+  await screen.findByText("Recommandation indisponible");
+  expect(screen.queryByText("Plan recommandé")).toBeNull();
+  expect(screen.queryByRole("option", { name: "Recommandation" })).toBeNull();
+});

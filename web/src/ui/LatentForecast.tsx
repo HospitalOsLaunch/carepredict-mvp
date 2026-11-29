@@ -1,0 +1,257 @@
+import { useEffect, useState } from "react";
+import { api, ApiError } from "../api/client";
+import { clock, clockPlus } from "../domain/view";
+import type { OperationalScenarios } from "../api/types";
+import origin from "../fixtures/latent-origin.json";
+import operations from "../fixtures/latent-operations.json";
+
+const num = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const pct = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 0 });
+
+const dateTime = new Intl.DateTimeFormat("fr-FR", {
+  day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Paris",
+});
+const names: Record<string, string> = {
+  waiting: "File d’attente", beds: "Lits occupés", nursing_backlog: "Charge IDE",
+};
+
+const edge = operations.plans[0]!.moves[0]!;
+
+function minutesAfter(stamp: string, minutes: number) {
+  return new Date(Date.parse(stamp) + minutes * 60_000);
+}
+
+function planName(plan: OperationalScenarios["plans"][number], decisionAt: string) {
+  if (!plan.moves.length) return "Maintenir les affectations";
+  return plan.moves.map(move => {
+    const start = clockPlus(decisionAt, move.start_min);
+    const end = clockPlus(decisionAt, move.end_min);
+    return `${move.source} → ${move.target} · ${num.format(60 * move.fte)} min/h de ${start} à ${end}`;
+  }).join(" puis ");
+}
+
+function stateSummary(values: number[]) {
+  const [waiting, occupied, nursing] = values.map(value => num.format(value));
+  return `${waiting} en attente, ${occupied} lits occupés, ${nursing} min de soins en attente.`;
+}
+
+/** Re-window the demo's dated 30-minute bulletin at the decision, with neutral activity beyond H4. */
+function bulletinAtDecision(values: number[], delay: number, variation: number) {
+  return values.map((_, i) => {
+    const start = i + delay / 30;
+    const slot = Math.floor(start);
+    const next = start - slot;
+    const average = (values[slot] ?? 0) * (1 - next) + (values[slot + 1] ?? 0) * next;
+    return Math.max(-3, Math.min(3, average + variation));
+  });
+}
+
+function SyntheticShift() {
+  const [delay, setDelay] = useState(0);
+  const [dose, setDose] = useState(20);
+  const [duration, setDuration] = useState(120);
+  const [gathering, setGathering] = useState(0);
+  const [weather, setWeather] = useState(0);
+  const [activity, setActivity] = useState(0);
+  const [result, setResult] = useState<OperationalScenarios | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [pending, setPending] = useState(true);
+  useEffect(() => {
+    let active = true;
+    setFailed(false);
+    setPending(true);
+    if (__DEMO_ONLY__) return;
+    const decision = minutesAfter(origin.at, delay).toISOString();
+    const history = origin.history.map((frame, i) =>
+      i === origin.history.length - 1 ? { ...frame, available_at: decision } : frame,
+    );
+    const context = Object.fromEntries(Object.entries(operations.context).map(([id, b]) => [id, {
+      ...b,
+      ...(id === edge.target && (gathering || activity || weather) ? {
+        issued_at: decision, source: "synthetic-what-if",
+      } : {}),
+      gathering_activity: bulletinAtDecision(b.gathering_activity, delay, id === edge.target ? gathering : 0),
+      programmed_activity: bulletinAtDecision(b.programmed_activity, delay, id === edge.target ? activity : 0),
+      weather_anomaly: bulletinAtDecision(b.weather_anomaly, delay, id === edge.target ? weather : 0),
+    }]));
+    const custom = dose ? [{ id: "custom", moves: [{ ...edge, fte: dose / 60, end_min: duration }] }] : [];
+    const timer = setTimeout(() => {
+      void api.replayLatentScenarios({
+        ...operations, origin: { ...origin, at: decision, history }, context,
+        generate_plans: true, plans: [...operations.plans, ...custom],
+      }).then(
+        r => { if (active) { setResult(r); setPending(false); } },
+        () => { if (active) { setFailed(true); setPending(false); } },
+      );
+    }, 100);
+    return () => { active = false; clearTimeout(timer); };
+  }, [delay, dose, duration, gathering, weather, activity]);
+
+  return <>
+    <p>Garde synthétique · {origin.wards.length} unités · {operations.samples} futurs simulés par plan · heures de Paris</p>
+    <label>Réception du dernier relevé <select value={delay} onChange={e => setDelay(Number(e.target.value))}>
+      <option value={0}>Immédiate</option><option value={7}>Après 7 min</option><option value={35}>Après 35 min</option>
+    </select></label>
+    <h2>Simuler un changement pour {edge.target}</h2>
+    <label>Prêt depuis {edge.source} <input type="range" min="0" max="60" value={dose}
+      onChange={e => setDose(Number(e.target.value))} /> <output>{dose} min/h</output></label>{" "}
+    <label>Durée <select value={duration} onChange={e => setDuration(Number(e.target.value))}>
+      {[30,60,90,120,180,240].map(n => <option key={n} value={n}>{n} min</option>)}</select></label>
+    <div>{([
+      ["Programme interne", activity, setActivity], ["Anomalie météo", weather, setWeather],
+      ["Rassemblement local", gathering, setGathering],
+    ] as const).map(([name, value, update]) =>
+      <label key={name}>{name} <select value={value} onChange={e => update(Number(e.target.value))}>
+        <option value={0}>Bulletin initial</option><option value={1}>Indice +1</option><option value={-1}>Indice −1</option>
+      </select>{" "}</label>)}</div>
+    {delay > 0 && <p>Au-delà du bulletin initial, les indices de référence valent zéro. Les variations choisies s’appliquent aux quatre heures simulées.</p>}
+    {failed || __DEMO_ONLY__ ? <p role="status">Le rejeu nécessite l’API locale du world model.</p>
+      : pending && <p role="status">Calcul des trajectoires…</p>}
+    {result && <div hidden={pending || failed}><ScenarioResult result={result} preferredUnit={edge.target} /></div>}
+  </>;
+}
+
+function ArchivedForecast({ id }: { id: string }) {
+  const [result, setResult] = useState<OperationalScenarios | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    if (!__DEMO_ONLY__) {
+      void api.archivedLatentScenarios(id).then(
+        r => { if (active) setResult(r); },
+        e => {
+          if (active) setError(e instanceof ApiError && e.status === 404
+            ? "Cette prévision archivée est introuvable."
+            : "L’API locale n’a pas pu restituer la prévision archivée.");
+        },
+      );
+    }
+    return () => { active = false; };
+  }, [id]);
+  return <>
+    <p><a href="#/latent">Ouvrir la garde synthétique</a></p>
+    {__DEMO_ONLY__ ? <p role="status">La lecture des archives nécessite l’API locale du world model.</p>
+      : error ? <p role="alert">{error}</p>
+      : result ? <><p>{result.mode === "replay" ? "Rejeu archivé" : "Prévision archivée"} · enregistré le {dateTime.format(new Date(result.recorded_at))} · heures de Paris</p>
+          <ScenarioResult result={result} archived /></>
+      : <p role="status">Lecture de la prévision archivée…</p>}
+  </>;
+}
+
+function ScenarioResult({ result, preferredUnit, archived = false }: {
+  result: OperationalScenarios; preferredUnit?: string; archived?: boolean;
+}) {
+  const [unit, setUnit] = useState(preferredUnit && result.unit_ids.includes(preferredUnit) ? preferredUnit : result.unit_ids[0]!);
+  const [choice, setChoice] = useState("selected");
+  const [sample, setSample] = useState(-1);
+  const i = result.unit_ids.indexOf(unit);
+  const limits = result.thresholds[unit];
+  const selected = result.plans.find(p => p.id === result.selected_plan)!;
+  const shown = result.plans.find(p => p.id === choice) ?? selected;
+  const path = sample >= 0 ? shown.examples[sample]! : shown.mean;
+  const cell = shown.first_incident_mass.flatMap((rows, h) =>
+    rows.flatMap((wards, w) => wards.map((p, k) => ({ h, w, k, p })))).sort((a, b) => b.p - a.p)[0];
+  const confirmed = result.observed_tensions.filter(t => t.unit_id === unit);
+  const observed = result.observed_state[i]!;
+  const estimated = result.decision_state_mean[i]!;
+  const gap = Date.parse(result.observed_at) < Date.parse(result.decision_at);
+  const stays = result.stays.filter(s => s.unit_id === unit);
+  const elapsedHorizon = result.recommendation_status === "elapsed_horizon";
+  const issued = Date.parse(result.issued_at);
+  const delayedDelivery = issued > Date.parse(result.decision_at);
+  const eligible = result.plans.filter(p => p.available_to_recommend).length;
+  return <>
+    <p>Mesure le <time dateTime={result.observed_at}>{dateTime.format(new Date(result.observed_at))}</time>
+      {" · reçue le "}<time dateTime={result.observations_available_at}>{dateTime.format(new Date(result.observations_available_at))}</time>
+      {" · décision le "}<time dateTime={result.decision_at}>{dateTime.format(new Date(result.decision_at))}</time>
+      {result.mode === "live" && <>{" · prévision émise le "}<time dateTime={result.issued_at}>{dateTime.format(new Date(result.issued_at))}</time></>}.
+      {" "}{!archived && <a href={`#/latent/${encodeURIComponent(result.forecast_id)}`}>Ouvrir cette prévision archivée</a>}</p>
+    <label>Unité <select value={unit} onChange={e => setUnit(e.target.value)}>{result.unit_ids.map(u => <option key={u}>{u}</option>)}</select></label>
+    <h2>État de l’unité {unit}</h2>
+    <p>Dernier relevé confirmé · {stateSummary(observed)}</p>
+    <p>{confirmed.length ? `Seuils atteints au relevé : ${confirmed.map(t => names[t.resource] ?? t.resource).join(", ")}.` : "Aucun seuil atteint au dernier relevé."}</p>
+    {gap && <>
+      <p>Estimation à la décision · {stateSummary(estimated)}</p>
+      <p>La période sans relevé est simulée à partir des arrivées récentes, avec des indices d’activité, de météo et de rassemblement neutres.</p>
+      {result.retrospective.length > 1 && <details><summary>Estimations entre le relevé et la décision</summary>
+        <ul>{result.retrospective.map(point => <li key={point.at}><time dateTime={point.at}>{clock(point.at)}</time>
+          {" · "}{stateSummary(point.mean[i]!)}</li>)}</ul>
+      </details>}
+    </>}
+    {elapsedHorizon
+      ? <><h2>Recommandation indisponible</h2><p>Les quatre heures simulées étaient écoulées à l’émission de la prévision.</p></>
+      : <><h2>Plan recommandé</h2><p>
+          <strong>{planName(selected, result.action_reference_at)}</strong>
+          {eligible === 1 ? " est le seul plan réalisable à l’émission." :
+            ` minimise l’attente moyenne parmi les ${eligible} plans encore réalisables à l’émission.`}
+          {" "}{result.plans.length} {result.plans.length === 1 ? "plan simulé." : "plans simulés."}
+        </p></>}
+    <label>Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : "selected"}
+      onChange={e => setChoice(e.target.value)}>
+      <option value="selected">{elapsedHorizon ? "Référence" : "Recommandation"}</option>
+      {result.plans.map(p => <option key={p.id} value={p.id}>{planName(p, result.action_reference_at)}</option>)}
+    </select></label>
+    {!elapsedHorizon && !shown.available_to_recommend && <p>
+      Le début de ce plan précède l’émission. Son gain correspond à une hypothèse rétrospective.
+    </p>}
+    <p>{num.format(shown.expected_wait_patient_minutes)} patients·min d’attente simulée sur l’horizon · gain de {num.format(shown.gain_vs_no_op)} patients·min face au maintien · risque d’aggraver l’attente {pct.format(shown.probability_worse)}.</p>
+    <h2>{delayedDelivery ? "Premier franchissement dans l’horizon simulé" : "Premier franchissement futur"}</h2>
+    {cell && cell.p > 0 && <p>{names[result.risk_resources[cell.k]!] ?? result.risk_resources[cell.k]} · unité {result.unit_ids[cell.w]} · créneau se terminant à <time dateTime={result.target_times[cell.h]}>{clock(result.target_times[cell.h]!)}</time> · {pct.format(cell.p)} des futurs pour cette première localisation.</p>}
+    <p>Probabilité de traverser les quatre heures sans nouveau franchissement : {pct.format(shown.no_new_incident_probability)}.</p>
+    <h2>Trajectoire {delayedDelivery ? "simulée" : "future"} de {unit}</h2>
+    <label>Trajectoire <select value={sample} onChange={e => setSample(Number(e.target.value))}><option value={-1}>Moyenne</option>{shown.examples.map((_,j) => <option key={j} value={j}>Futur {j+1}</option>)}</select></label>
+    {limits && <p>Seuils de tension pour {unit} : {limits.queue_patients} patients en attente, {pct.format(limits.occupied_fraction)} de lits occupés ou {num.format(limits.outstanding_nursing_minutes)} minutes de soins IDE en attente.</p>}
+    <div className="table-wrap">
+      <table className="table">
+        <thead><tr>
+          <th>Fin du créneau</th>{delayedDelivery && <th>Créneau à l’émission</th>}<th>Arrivées / 30 min</th><th>En attente</th>
+          <th>Lits occupés</th><th>Soins en attente</th><th>Risque file / lits / IDE</th>
+        </tr></thead>
+        <tbody>{path.map((units, h) => {
+          const row = units[i]!;
+          const target = result.target_times[h]!;
+          const start = h === 0 ? result.decision_at : result.target_times[h - 1]!;
+          return <tr key={target}>
+            <th><time dateTime={target}>{clock(target)}</time></th>
+            {delayedDelivery && <td>{Date.parse(target) <= issued ? "Échu" : Date.parse(start) < issued ? "Entamé" : "À venir"}</td>}
+            <td>{num.format(row[3]!)}</td>
+            <td>{num.format(row[0]!)}</td>
+            <td>{num.format(row[1]!)}</td>
+            <td>{num.format(row[2]!)} min</td>
+            <td>{shown.risks[h]![i]!.map(x => pct.format(x)).join(" / ")}</td>
+          </tr>;
+        })}</tbody>
+      </table>
+    </div>
+    <details>
+      <summary>Durées de séjour · {unit}</summary>
+      {gap && <p>Ces séjours étaient confirmés au dernier relevé. Le temps restant et la probabilité de sortie
+        supposent que le patient est encore présent à la décision.</p>}
+      <div className="table-wrap">
+        <table className="table">
+          <thead><tr>
+            <th>Séjour</th>{gap && <th>Présence estimée à la décision</th>}
+            <th>Déjà écoulé</th><th>Restant médian</th><th>Intervalle restant à 80 %</th>
+            <th>Total médian</th><th>Sortie sous 24 h</th>
+          </tr></thead>
+          <tbody>{stays.map(s => <tr key={s.id}>
+            <th>{s.id}</th>
+            {gap && <td>{pct.format(s.probability_still_present)}</td>}
+            <td>{num.format(s.elapsed_hours)} h</td>
+            <td>{num.format(s.remaining_p10_p50_p90_hours[1]!)} h</td>
+            <td>{s.remaining_interval80_hours.map(v => num.format(v)).join("–")} h</td>
+            <td>{num.format(s.total_p10_p50_p90_hours[1]!)} h</td>
+            <td>{pct.format(s.exit_within_24h)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>
+    </details>
+  </>;
+}
+
+export function LatentForecast({ archiveId = null }: { archiveId?: string | null }) {
+  return <section className="section" aria-labelledby="latent-title">
+    <header className="page-head"><h1 id="latent-title">Tensions et trajectoires</h1></header>
+    {archiveId ? <ArchivedForecast key={archiveId} id={archiveId} /> : <SyntheticShift />}
+  </section>;
+}

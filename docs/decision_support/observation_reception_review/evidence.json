@@ -1,0 +1,157 @@
+{
+  "exact_origin": 200,
+  "http_by_delay_minutes": {
+    "1": {
+      "origin_at_measure": 422,
+      "origin_at_receipt": 422,
+      "regular_grid_ending_at_receipt": 200,
+      "stale_snapshot_without_new_report": 200,
+      "stale_output_equals_original": true,
+      "stale_already_ended_bins": 0,
+      "measure_anchor_error": "Value error, History requires consecutive half-hours, received by this origin",
+      "receipt_anchor_error": "Value error, History requires consecutive half-hours, received by this origin"
+    },
+    "7": {
+      "origin_at_measure": 422,
+      "origin_at_receipt": 422,
+      "regular_grid_ending_at_receipt": 200,
+      "stale_snapshot_without_new_report": 200,
+      "stale_output_equals_original": true,
+      "stale_already_ended_bins": 0,
+      "measure_anchor_error": "Value error, History requires consecutive half-hours, received by this origin",
+      "receipt_anchor_error": "Value error, History requires consecutive half-hours, received by this origin"
+    },
+    "29": {
+      "origin_at_measure": 422,
+      "origin_at_receipt": 422,
+      "regular_grid_ending_at_receipt": 200,
+      "stale_snapshot_without_new_report": 200,
+      "stale_output_equals_original": true,
+      "stale_already_ended_bins": 0,
+      "measure_anchor_error": "Value error, History requires consecutive half-hours, received by this origin",
+      "receipt_anchor_error": "Value error, History requires consecutive half-hours, received by this origin"
+    },
+    "30": {
+      "origin_at_measure": 422,
+      "origin_at_receipt": 422,
+      "regular_grid_ending_at_receipt": 200,
+      "stale_snapshot_without_new_report": 200,
+      "stale_output_equals_original": true,
+      "stale_already_ended_bins": 1,
+      "measure_anchor_error": "Value error, History requires consecutive half-hours, received by this origin",
+      "receipt_anchor_error": "Value error, History requires consecutive half-hours, received by this origin"
+    },
+    "35": {
+      "origin_at_measure": 422,
+      "origin_at_receipt": 422,
+      "regular_grid_ending_at_receipt": 200,
+      "stale_snapshot_without_new_report": 200,
+      "stale_output_equals_original": true,
+      "stale_already_ended_bins": 1,
+      "measure_anchor_error": "Value error, History requires consecutive half-hours, received by this origin",
+      "receipt_anchor_error": "Value error, History requires consecutive half-hours, received by this origin"
+    },
+    "65": {
+      "origin_at_measure": 422,
+      "origin_at_receipt": 422,
+      "regular_grid_ending_at_receipt": 200,
+      "stale_snapshot_without_new_report": 200,
+      "stale_output_equals_original": true,
+      "stale_already_ended_bins": 2,
+      "measure_anchor_error": "Value error, History requires consecutive half-hours, received by this origin",
+      "receipt_anchor_error": "Value error, History requires consecutive half-hours, received by this origin"
+    },
+    "241": {
+      "origin_at_measure": 422,
+      "origin_at_receipt": 422,
+      "regular_grid_ending_at_receipt": 200,
+      "stale_snapshot_without_new_report": 200,
+      "stale_output_equals_original": true,
+      "stale_already_ended_bins": 8,
+      "measure_anchor_error": "Value error, History requires consecutive half-hours, received by this origin",
+      "receipt_anchor_error": "Value error, History requires consecutive half-hours, received by this origin"
+    }
+  },
+  "earlier_frame_corrected_at_valid_origin": {
+    "code": 200,
+    "changed_arrival_distribution": true
+  },
+  "future_receipt_at_initial_issue_http": 422,
+  "retroactive_action": {
+    "past_slot_end": "2026-07-01T08:30:00+00:00",
+    "request_clock": "2026-07-01T08:35:00+00:00",
+    "plan_id": "U1-U2-1.0",
+    "move": [
+      {
+        "source": "U1",
+        "target": "U2",
+        "start_min": 0.0,
+        "end_min": 180.0,
+        "fte": 1.0
+      }
+    ],
+    "max_queue_difference_patients_in_past_bin": 0.3333333333333335
+  },
+  "learning_guard_after_first_target": {
+    "code": 422,
+    "detail": "A complete learning trajectory requires issuance before its first target"
+  },
+  "initial_result_after_learning": {
+    "training": {
+      "model_version": 1
+    },
+    "forecast_code": 200,
+    "forecast_bytes_semantically_identical": true,
+    "scenarios_code": 422,
+    "scenarios_detail": "Requested origin predates the available model version",
+    "scenario_has_issued_at": false,
+    "scenario_has_forecast_id": false
+  },
+  "same_values_earlier_frame_different_receipt_equal_output": true,
+  "synthetic_factual_crossings": {
+    "n_origins": 144,
+    "with_onset": 144,
+    "first_endpoint_histogram": {
+      "30": 58,
+      "60": 43,
+      "90": 21,
+      "120": 18,
+      "150": 3,
+      "210": 1
+    },
+    "if_issued_late": {
+      "0": {
+        "first_endpoint_already_observed_in_truth": 0,
+        "first_interval_straddles_issue": 0,
+        "first_interval_strictly_after_or_starts_at_issue": 144
+      },
+      "7": {
+        "first_endpoint_already_observed_in_truth": 0,
+        "first_interval_straddles_issue": 58,
+        "first_interval_strictly_after_or_starts_at_issue": 86
+      },
+      "35": {
+        "first_endpoint_already_observed_in_truth": 58,
+        "first_interval_straddles_issue": 43,
+        "first_interval_strictly_after_or_starts_at_issue": 43
+      },
+      "65": {
+        "first_endpoint_already_observed_in_truth": 101,
+        "first_interval_straddles_issue": 21,
+        "first_interval_strictly_after_or_starts_at_issue": 22
+      },
+      "241": {
+        "first_endpoint_already_observed_in_truth": 144,
+        "first_interval_straddles_issue": 0,
+        "first_interval_strictly_after_or_starts_at_issue": 0
+      }
+    }
+  },
+  "isolated_scoring_counterexample": {
+    "simulated_issue_offset": 35,
+    "first_target_offset": 30,
+    "reported_lead_minutes": 30.0,
+    "signed_time_to_target_at_issue_minutes": -5,
+    "true_alert_counter": 1
+  }
+}
