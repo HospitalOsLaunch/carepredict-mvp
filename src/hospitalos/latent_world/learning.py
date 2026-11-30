@@ -179,6 +179,10 @@ class OnlineWorld:
                 "CREATE TABLE IF NOT EXISTS factual_spans(family TEXT NOT NULL, "
                 "steps INTEGER NOT NULL, prefix_sha TEXT NOT NULL, PRIMARY KEY(family,steps))"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS factual_scope_units(origin_key TEXT NOT NULL, "
+                "unit_id TEXT NOT NULL, family TEXT NOT NULL, PRIMARY KEY(origin_key,unit_id))"
+            )
             initial = decode_blob(raw)
             db.execute(
                 "INSERT OR IGNORE INTO model VALUES(1,?,0,?,?)",
@@ -333,6 +337,47 @@ class OnlineWorld:
         matched = next((p for p in arms if OperationalControls.from_issued(p) == controls), None)
         return rows, controls, matched
 
+    @staticmethod
+    def factual_scope(db: sqlite3.Connection, origin: Origin) -> str:
+        """Claim physical units at this site and instant inside the receipt transaction."""
+        base = origin_family(origin)
+        units = {w.id for w in origin.wards}
+        existing = dict(
+            db.execute("SELECT unit_id,family FROM factual_scope_units WHERE origin_key=?", (base,))
+        )
+        if not existing:
+            # Older ledgers allowed only one scope per site and origin. Recover its
+            # actual wards from the immutable receipt without rewriting that receipt.
+            prior = db.execute(
+                "SELECT receipt FROM factual_receipts WHERE family=? UNION ALL "
+                "SELECT receipt FROM issued WHERE family=? AND receipt IS NOT NULL LIMIT 1",
+                (base, base),
+            ).fetchone()
+            if prior:
+                label = json.loads(prior[0])
+                old_units = (
+                    [w["id"] for w in label["executed"]["origin"]["wards"]]
+                    if "executed" in label
+                    else list(label["frames"][0]["wards"])
+                )
+                existing = dict.fromkeys(old_units, base)
+                db.executemany(
+                    "INSERT INTO factual_scope_units VALUES(?,?,?)",
+                    [(base, u, base) for u in old_units],
+                )
+        claimed = {existing[u] for u in units.intersection(existing)}
+        if claimed:
+            family = next(iter(claimed))
+            if len(claimed) == 1 and units == {u for u, f in existing.items() if f == family}:
+                return str(family)
+            raise ValueError("Partially overlapping ward scopes would reuse factual measurements")
+        family = hashlib.sha256(json.dumps([base, sorted(units)]).encode()).hexdigest()
+        db.executemany(
+            "INSERT INTO factual_scope_units VALUES(?,?,?)",
+            [(base, u, family) for u in sorted(units)],
+        )
+        return family
+
     @classmethod
     def register_span(
         cls,
@@ -344,7 +389,7 @@ class OnlineWorld:
     ) -> tuple[str, int]:
         # Different horizons can attest one trajectory. Fingerprint the measurements
         # and actual exposure shared by H4 and H8; an extension contributes only its tail.
-        family = origin_family(origin)
+        family = cls.factual_scope(db, origin)
         moves = sorted(
             (m.source, m.target, m.fte, m.start_min, min(240.0, m.end_min))
             for m in controls.moves
@@ -383,7 +428,23 @@ class OnlineWorld:
         ):
             raise ValueError("Conflicting historical outcome without a verified prefix")
         db.execute("INSERT INTO factual_spans VALUES(?,?,?)", (family, len(rows), fingerprint))
-        return (f"{family}:{len(rows)}", min(len(rows), int(known[0][0]))) if known else (family, 0)
+        return family, min(len(rows), int(known[0][0])) if known else 0
+
+    @staticmethod
+    def consumed_leads(db: sqlite3.Connection, family: str, channel: str) -> tuple[int, int]:
+        graph = calibration = 0
+        for raw, prior_channel in db.execute(
+            "SELECT result,channel FROM factual_receipts WHERE family IN (?,?,?)",
+            (family, f"{family}:8", f"{family}:16"),
+        ):
+            receipt = json.loads(raw)
+            steps = 2 * receipt["horizon_hours"]
+            # Older records used a single SGD update on their available suffix.
+            if receipt["graph_updated"]:
+                graph = max(graph, receipt.get("graph_through_lead", steps))
+            if receipt["intervals_updated"] and prior_channel == channel:
+                calibration = max(calibration, steps)
+        return graph, calibration
 
     def update(self, label: Realization | ScenarioOutcome, received: datetime) -> int:
         return int(self.ingest(label, received)["model_version"])
@@ -452,7 +513,8 @@ class OnlineWorld:
                 raise ValueError(
                     "A complete learning trajectory requires issuance before its first target"
                 )
-            receipt_key, covered = self.register_span(db, origin, controls, scenario, rows)
+            family, covered = self.register_span(db, origin, controls, scenario, rows)
+            graph_start, calibration_start = self.consumed_leads(db, family, channel)
             version, cutoff, blob = self.weights(db, origin.hospital_id)
             last_receipt = db.execute(
                 "SELECT MAX(received_at) FROM factual_receipts WHERE hospital_id=?",
@@ -471,28 +533,41 @@ class OnlineWorld:
             actual = np.asarray([[r[w.id] for w in wards] for r in rows])
             scales = np.asarray([[w.beds, w.beds, 30 * w.beds] for w in wards])
             errors = None
-            if estimate is not None and covered < len(rows):
+            if estimate is not None and calibration_start < len(rows):
                 residual = np.abs(np.asarray(estimate)[:, :, :3] - actual) / scales
                 errors = json.dumps(
                     {
                         "context": pressure_context(origin),
-                        "first_lead": covered,
-                        "errors": residual[covered:].tolist(),
+                        "first_lead": 0,
+                        "errors": residual.tolist(),
                     },
                     allow_nan=False,
                 )
-            train_graph = train_graph and covered < len(rows)
-            if train_graph:
-                y = torch.as_tensor(actual[covered:] / scales, dtype=torch.float32).unsqueeze(0)
-                grid = tuple(origin.lag_minutes + 30.0 * k for k in range(1, len(rows) + 1))
+            graph_end = len(rows) if train_graph else 0
+            if not train_graph and scenario is not None and len(rows) == 2 * STEPS:
+                non_nursing = OperationalControls(
+                    cleaning_priority=controls.cleaning_priority,
+                    departure_offer_ids=controls.departure_offer_ids,
+                )
+                if min(scenario.control_starts(non_nursing)) >= origin.at + timedelta(hours=4):
+                    graph_end = STEPS
+            # Use the same H4 batches in chronological order regardless of which
+            # envelope arrived first. A later non-nursing action cannot erase its prefix.
+            for start in range(graph_start, graph_end, STEPS):
+                stop = min(start + STEPS, graph_end)
+                if start != graph_start:
+                    version, cutoff, blob = self.weights(db, origin.hospital_id)
+                y = torch.as_tensor(actual[start:stop] / scales, dtype=torch.float32).unsqueeze(0)
+                grid = tuple(origin.lag_minutes + 30.0 * k for k in range(1, stop + 1))
                 x, bounds = path_tensors(origin, moves, grid)
                 self.adapt(
-                    db, origin.hospital_id, version, cutoff, blob, now, x, bounds[covered:], y
+                    db, origin.hospital_id, version, cutoff, blob, now, x, bounds[start:stop], y
                 )
                 version += 1
             result = {
                 "model_version": version,
-                "graph_updated": train_graph,
+                "graph_updated": graph_start < graph_end,
+                "graph_through_lead": max(graph_start, graph_end),
                 "intervals_updated": errors is not None,
                 "executed_arm": matched,
                 "forecast_id": label.forecast_id,
@@ -505,7 +580,7 @@ class OnlineWorld:
             db.execute(
                 "INSERT INTO factual_receipts VALUES(?,?,?,?,?,?,?,?)",
                 (
-                    receipt_key,
+                    f"{family}:{len(rows)}" if covered else family,
                     label.forecast_id,
                     origin.hospital_id,
                     now.isoformat(),
@@ -516,7 +591,10 @@ class OnlineWorld:
                 ),
             )
             if direct:
-                db.execute("UPDATE issued SET receipt=? WHERE id=?", (canonical, label.forecast_id))
+                db.execute(
+                    "UPDATE issued SET family=?,receipt=? WHERE id=?",
+                    (family, canonical, label.forecast_id),
+                )
             return result
 
     @staticmethod

@@ -192,7 +192,8 @@ def test_h8_actual_arm_support_clock_and_nonoverlapping_cohort(tmp_path: Path) -
         assert c.post(OUTCOME, json=rejected).status_code == 422
         valid = c.post(OUTCOME, json=reference)
         assert valid.status_code == 200, valid.text
-        assert valid.json()["intervals_updated"] and not valid.json()["graph_updated"]
+        assert valid.json()["intervals_updated"] and valid.json()["graph_updated"]
+        assert valid.json()["graph_through_lead"] == 8  # The transport is accepted after H4.
         assert valid.json()["horizon_hours"] == 8
         truth = {
             "hospital_id": req.origin.hospital_id,
@@ -289,7 +290,8 @@ def test_h8_graph_accepts_completed_factual_trajectory(tmp_path: Path) -> None:
         now += timedelta(hours=8)
         received = c.post(OUTCOME, json=receipt(req, archive["forecast_id"]))
         assert received.status_code == 200, received.text
-        assert received.json()["model_version"] == 1 and received.json()["graph_updated"]
+        assert received.json()["model_version"] == 2 and received.json()["graph_updated"]
+        assert received.json()["graph_through_lead"] == 16
 
 
 @pytest.mark.parametrize("long_first", [False, True])

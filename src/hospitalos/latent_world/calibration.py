@@ -28,28 +28,52 @@ def pressure_context(origin: Origin) -> list[float]:
 
 
 def residual_history(db: sqlite3.Connection, origin: Origin, channel: str) -> list[Array]:
-    rows = db.execute(
-        "SELECT errors FROM factual_receipts WHERE hospital_id=? AND channel=? AND received_at<=? "
-        "AND errors IS NOT NULL ORDER BY received_at DESC, rowid DESC LIMIT 32",
-        (origin.hospital_id, channel, origin.at.isoformat()),
+    at = origin.at.isoformat()
+    # Each physical origin can contribute at most two receipts (H4 and H8).
+    # Choose the 32 most recent origins, then fetch both parts even if widely separated.
+    keys = db.execute(
+        "SELECT family FROM factual_receipts WHERE hospital_id=? AND channel=? AND received_at<=? "
+        "AND errors IS NOT NULL ORDER BY received_at DESC, family LIMIT 64",
+        (origin.hospital_id, channel, at),
     )
-    cases = [json.loads(row[0]) for row in rows]
-    # Historical stores may contain the first, unconditional residual format.
-    with_context = [c for c in cases if isinstance(c, dict)]
-    if len(with_context) >= 8:
-        values = np.asarray([c["context"] for c in with_context])
+    families = list(dict.fromkeys(key.partition(":")[0] for (key,) in keys))[:32]
+    if not families:
+        return []
+    receipt_keys = [key for family in families for key in (family, f"{family}:8", f"{family}:16")]
+    placeholders = ",".join("?" for _ in receipt_keys)
+    rows = db.execute(
+        f"SELECT family,errors FROM factual_receipts WHERE family IN ({placeholders}) "
+        "AND hospital_id=? AND channel=? AND received_at<=? AND errors IS NOT NULL",
+        (*receipt_keys, origin.hospital_id, channel, at),
+    )
+    parts: dict[str, list[tuple[int, Array, list[float] | None]]] = {f: [] for f in families}
+    for key, raw in rows:
+        case = json.loads(raw)
+        if isinstance(case, dict):
+            part = (int(case.get("first_lead", 0)), np.asarray(case["errors"]), case["context"])
+        else:
+            part = (0, np.asarray(case), None)
+        parts[key.partition(":")[0]].append(part)
+    cases = []
+    for family in families:
+        ordered = sorted(parts[family], key=lambda p: p[0] + len(p[1]))
+        lead, errors, context = ordered[-1]
+        if lead:
+            # A legacy H8 extension stored only its tail. Keep any actually
+            # observed prefix and leave other leads missing.
+            combined = np.full((lead + len(errors), *errors.shape[1:]), np.nan)
+            for start, values, _ in ordered:
+                combined[start : start + len(values)] = values
+            errors = combined
+        cases.append((errors, context))
+    contextual = [(e, ctx) for e, ctx in cases if ctx is not None]
+    if len(contextual) >= 8:
+        values = np.asarray([ctx for _, ctx in contextual])
         median = np.median(values, axis=0)
         spread = np.maximum(np.median(np.abs(values - median), axis=0), 0.05)
         distance = np.abs((values - np.asarray(pressure_context(origin))) / spread).sum(axis=1)
-        cases = [with_context[i] for i in np.argsort(distance, kind="stable")]
-    residuals = []
-    for case in cases:
-        errors = np.asarray(case["errors"] if isinstance(case, dict) else case)
-        lead = case.get("first_lead", 0) if isinstance(case, dict) else 0
-        if lead:
-            errors = np.concatenate((np.full((lead, *errors.shape[1:]), np.nan), errors))
-        residuals.append(errors)
-    return residuals
+        return [contextual[i][0] for i in np.argsort(distance, kind="stable")]
+    return [errors for errors, _ in cases]
 
 
 def intervals(mean: Array, cold: Array, beds: Array, history: list[Array]) -> dict[str, Any]:

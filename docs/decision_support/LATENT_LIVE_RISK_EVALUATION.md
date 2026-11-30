@@ -47,3 +47,11 @@ Les deux configurations sous-estiment les épisodes de forte occupation dans ces
 Deux exécutions indépendantes de la commande ont reproduit octet pour octet les quatre fichiers d’entrée du scoreur, le registre et la synthèse. Les données scellées pour refaire le calcul sont dans [evidence.zip](LATENT_LIVE_RISK_RESULTS/evidence.zip). Les empreintes et la précision complète sont dans [summary.json](LATENT_LIVE_RISK_RESULTS/summary.json).
 
 Pour recalculer les scores directement à partir des archives publiées, extraire le ZIP puis utiliser la commande de score ci-dessus avec le répertoire extrait.
+
+## Réception des suivis H4 et H8
+
+Le journal distingue les mesures reçues, les demi-heures effectivement apprises par le graphe et celles utilisées pour calibrer chaque canal de prévision. Un suivi H8 peut fournir au graphe ses quatre premières heures lorsqu’un bionettoyage ou une offre de sortie commence après H4. Une trajectoire H8 intégralement admissible fournit deux lots H4 dans leur ordre physique. Le compteur local augmente à chaque lot appris. Les renvois du même suivi restent idempotents.
+
+Pour une même origine et un même canal, la calibration utilise une seule série de résidus par échéance. La série appariée la plus longue disponible à la décision fait référence. La lecture conserve les anciens suivis dont seule l’extension H4–H8 a été enregistrée. Les tests comparent les deux ordres de réception au moyen de l’empreinte de l’ensemble émis, des risques et des intervalles de la prévision suivante.
+
+Deux services du même hôpital peuvent transmettre au même instant si leurs ensembles d’unités sont disjoints. Un chevauchement partiel est signalé avant l’apprentissage pour éviter de compter deux fois les mesures communes. Les anciennes bases sont reconnues à partir des identifiants d’unité inscrits dans leurs reçus.
