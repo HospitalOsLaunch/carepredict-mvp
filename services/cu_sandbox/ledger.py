@@ -120,7 +120,9 @@ class Ledger:
                 "INSERT OR IGNORE INTO exercises(key,anchor) VALUES(?,?)",
                 (str(key), self.clock().isoformat()),
             )
-            row = db.execute("SELECT anchor,episode FROM exercises WHERE key=?", (str(key),)).fetchone()
+            row = db.execute(
+                "SELECT anchor,episode FROM exercises WHERE key=?", (str(key),)
+            ).fetchone()
             assert row is not None
             return moment(str(row["anchor"])), row["episode"]
 
@@ -232,7 +234,8 @@ class Ledger:
                 raise Refused("Le créneau ne permet plus une écriture.")
             token = secrets.token_hex(32)
             db.execute(
-                "UPDATE tasks SET phase='running',token=?,lease_until=?,reason=NULL WHERE episode=?",
+                "UPDATE tasks SET phase='running',token=?,lease_until=?,reason=NULL "
+                "WHERE episode=?",
                 (token, (now + LEASE).isoformat(), episode),
             )
             self.event(

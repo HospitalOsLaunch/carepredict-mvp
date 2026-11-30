@@ -127,10 +127,14 @@ class Desk:
         self.episode, self.token = episode, token
 
     def snapshot(self) -> Snapshot:
-        controls = ("priority-U0", "priority-U1") if not self.selected else (
-            "priority-U0",
-            "priority-U1",
-            "submit",
+        controls = (
+            ("priority-U0", "priority-U1")
+            if not self.selected
+            else (
+                "priority-U0",
+                "priority-U1",
+                "submit",
+            )
         )
         return Snapshot(("screen:" + self.selected).encode(), controls)
 
@@ -189,12 +193,8 @@ def test_routes_are_opt_in_and_desk_requires_worker_lease(tmp_path: Path) -> Non
     exercise = client.post("/hybrid/cu/exercises").json()
     assert exercise["model"] == "Qwen/Qwen3.5-27B"
     bodies["forecast-1"] = archive(exercise["site"])
-    task = client.post(
-        f"/hybrid/cu/exercises/{exercise['key']}/publish/forecast-1"
-    ).json()
-    approved = client.post(
-        "/hybrid/cu/tasks/forecast-1/approve", json={"digest": task["digest"]}
-    )
+    task = client.post(f"/hybrid/cu/exercises/{exercise['key']}/publish/forecast-1").json()
+    approved = client.post("/hybrid/cu/tasks/forecast-1/approve", json={"digest": task["digest"]})
     assert approved.status_code == 200 and approved.json()["phase"] == "approved"
     page = client.get("/hybrid/cu/desk/forecast-1")
     assert page.status_code == 200

@@ -24,17 +24,17 @@ afterEach(() => vi.restoreAllMocks());
 it("shows the archive-derived action and requires an explicit approval", async () => {
   vi.spyOn(api, "approveComputerUse").mockResolvedValue(task("approved"));
   render(<ComputerUse initial={task()} />);
-  expect(screen.getByText(/priorité de bionettoyage à/i)).toHaveTextContent("U1");
-  expect(screen.getByText(/empreinte à approuver/i)).toHaveTextContent("b".repeat(64));
+  expect(screen.getByText(/priorité de bionettoyage à/i).textContent).toContain("U1");
+  expect(screen.getByText(/empreinte à approuver/i).textContent).toContain("b".repeat(64));
   fireEvent.click(screen.getByRole("button", {name: /approuver cette demande exacte/i}));
   await waitFor(() => expect(api.approveComputerUse).toHaveBeenCalledWith(
     "forecast-1", "b".repeat(64),
   ));
-  expect(await screen.findByText(/en attente du worker Qwen/i)).toBeInTheDocument();
+  expect(await screen.findByText(/en attente du worker Qwen/i)).not.toBeNull();
 });
 
 it("never offers approval for a withheld action", () => {
   render(<ComputerUse initial={{...task("withheld"), intent: null, can_approve: false}} />);
-  expect(screen.queryByRole("button")).not.toBeInTheDocument();
-  expect(screen.getByText(/ne permettent pas de proposer/i)).toBeInTheDocument();
+  expect(screen.queryByRole("button")).toBeNull();
+  expect(screen.getByText(/ne permettent pas de proposer/i)).not.toBeNull();
 });
