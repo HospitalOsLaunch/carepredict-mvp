@@ -1,0 +1,1531 @@
+{
+  "scope": "Live HTTP decisions on synthetic shifts; no human arbitrations assumed executed",
+  "protocol_commit": "0e8e782",
+  "delivery_delay_seconds": 1,
+  "forecast_draws": 32,
+  "evaluation_draws": 4,
+  "site_bootstrap_draws": 3000,
+  "cohorts": {
+    "review": {
+      "sites": 32,
+      "shifts": 256,
+      "gain_over_immediate_release_patient_minutes": {
+        "mean": 2.7978515625,
+        "ci95": [
+          1.2158203125,
+          4.7314453125
+        ]
+      },
+      "gain_lower_bound_positive": true,
+      "graph_sha256": "c2a031135eb751ca0ac60399ac61e4704aa510fbf1e519291edcd123b3cc5d5e",
+      "heads_sha256": "71145cacd1f548ffe02d5aed5181be7a6a25c4148955bd9c9e1fc0ab13e67d06",
+      "policies": {
+        "cleaning_census": {
+          "automatic_action": 41,
+          "arbitrations": 207,
+          "late_selections": 0,
+          "unit_limit_violations": 0,
+          "realized_increase_in_any_unit": 5,
+          "gain_vs_hold_patient_minutes": {
+            "mean": 2.724609375,
+            "ci95": [
+              1.142578125,
+              4.6728515625
+            ]
+          }
+        },
+        "immediate_release": {
+          "automatic_action": 2,
+          "arbitrations": 149,
+          "late_selections": 0,
+          "unit_limit_violations": 0,
+          "realized_increase_in_any_unit": 2,
+          "gain_vs_hold_patient_minutes": {
+            "mean": -0.0732421875,
+            "ci95": [
+              -0.205078125,
+              0.0
+            ]
+          }
+        }
+      },
+      "site_results": [
+        {
+          "site": 2300,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2301,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 16.40625
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2302,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": 18.28125
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2303,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 2,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2304,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 3.28125
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 2,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2305,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": 5.625
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2306,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 2,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2307,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.9375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2308,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2309,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 1,
+              "arbitrations": 3,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": -1.875
+            }
+          }
+        },
+        {
+          "site": 2310,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": 6.09375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2311,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 2,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2312,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2313,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2314,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2315,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 3,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2316,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 1.40625
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2317,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2318,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2319,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": 2.34375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2320,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 3,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2321,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 4,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.9375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2322,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2323,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.9375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2324,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": -0.46875
+            }
+          }
+        },
+        {
+          "site": 2325,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 9.375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2326,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2327,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 9.375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2328,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": -0.9375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2329,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2330,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 2,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2331,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 13.125
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        }
+      ]
+    },
+    "new_sites": {
+      "sites": 32,
+      "shifts": 256,
+      "gain_over_immediate_release_patient_minutes": {
+        "mean": 4.6435546875,
+        "ci95": [
+          2.1383056640625,
+          7.529296875
+        ]
+      },
+      "gain_lower_bound_positive": true,
+      "graph_sha256": "c2a031135eb751ca0ac60399ac61e4704aa510fbf1e519291edcd123b3cc5d5e",
+      "heads_sha256": "71145cacd1f548ffe02d5aed5181be7a6a25c4148955bd9c9e1fc0ab13e67d06",
+      "policies": {
+        "cleaning_census": {
+          "automatic_action": 52,
+          "arbitrations": 204,
+          "late_selections": 0,
+          "unit_limit_violations": 0,
+          "realized_increase_in_any_unit": 5,
+          "gain_vs_hold_patient_minutes": {
+            "mean": 4.4970703125,
+            "ci95": [
+              1.9775390625,
+              7.353881835937502
+            ]
+          }
+        },
+        "immediate_release": {
+          "automatic_action": 3,
+          "arbitrations": 145,
+          "late_selections": 0,
+          "unit_limit_violations": 0,
+          "realized_increase_in_any_unit": 2,
+          "gain_vs_hold_patient_minutes": {
+            "mean": -0.146484375,
+            "ci95": [
+              -0.380859375,
+              0.0
+            ]
+          }
+        }
+      },
+      "site_results": [
+        {
+          "site": 2700,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2701,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 10.3125
+            },
+            "immediate_release": {
+              "automatic_action": 1,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": -1.875
+            }
+          }
+        },
+        {
+          "site": 2702,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 10.3125
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2703,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 3,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2704,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 13.125
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2705,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 3,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2706,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 15.46875
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2707,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 1,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2708,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2709,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2710,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 9.84375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 1,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2711,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 4,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": -2.8125
+            },
+            "immediate_release": {
+              "automatic_action": 2,
+              "arbitrations": 3,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": -2.8125
+            }
+          }
+        },
+        {
+          "site": 2712,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2713,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 3.75
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2714,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 2,
+              "gain_vs_hold": -0.9375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2715,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2716,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2717,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2718,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": 16.875
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2719,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2720,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.9375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2721,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 1,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2722,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 1,
+              "gain_vs_hold": 3.75
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2723,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 21.09375
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 3,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2724,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2725,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 8,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2726,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 4.6875
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2727,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 2,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 7.96875
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2728,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 29.53125
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2729,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 3,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 5,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2730,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 4,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        },
+        {
+          "site": 2731,
+          "shifts": 8,
+          "arms": {
+            "cleaning_census": {
+              "automatic_action": 1,
+              "arbitrations": 7,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            },
+            "immediate_release": {
+              "automatic_action": 0,
+              "arbitrations": 6,
+              "late_selections": 0,
+              "unit_limit_violations": 0,
+              "realized_increase_in_any_unit": 0,
+              "gain_vs_hold": 0.0
+            }
+          }
+        }
+      ]
+    }
+  },
+  "review_case": {
+    "site": 2319,
+    "shift_index": 2,
+    "forecast_id": "2c26c0cd60b212b596930f36254f813b56f98158e3becb94dbf9970d1cdc7690",
+    "selected_plan": "no_op",
+    "review_plan": "auto-clean-0-30",
+    "review_unit_effects": {
+      "U0": {
+        "expected_added_patient_minutes": -295.78125,
+        "probability_above_limit": 0.0,
+        "probability_worse": 0.0,
+        "requires_review": false
+      },
+      "U1": {
+        "expected_added_patient_minutes": 275.625,
+        "probability_above_limit": 1.0,
+        "probability_worse": 1.0,
+        "requires_review": true
+      }
+    }
+  }
+}

@@ -26,3 +26,24 @@ python -m scripts.evaluate_latent_issued_plans --workers 4 --output /tmp/issued-
 ```
 
 L’option `--archive-dir` conserve les bases SQLite des émissions dans un nouveau sous-dossier. Les essais historiques d’ablation du modèle conservent leur menu fixé au temps de décision.
+
+## Résultats du moteur corrigé
+
+Moteur évalué à la révision `eaa74db`. Chaque cohorte compte 32 sites et 256 gardes. Le tableau porte sur les plans applicables à l’émission. Les actions humaines ultérieures restent inconnues.
+
+| Mesure sur la garde | Cohorte de la revue | Nouveaux sites |
+| --- | ---: | ---: |
+| Action applicable avec inventaire de nettoyage | 41 / 256 | 52 / 256 |
+| Alternative soumise à arbitrage | 207 / 256 | 204 / 256 |
+| Émissions avec action hors délai ou dépassement d’une limite prévisionnelle parmi les plans retenus, deux moteurs | 0 / 512 | 0 / 512 |
+| Gardes avec surcroît d’attente dans une unité, moyenne sur les quatre futurs d’évaluation du plan applicable avec inventaire | 5 / 256 | 5 / 256 |
+| Attente évitée face au maintien, en minutes-patients par garde, IC 95 % | 2,72 [1,14 à 4,67] | 4,50 [1,98 à 7,35] |
+| Attente évitée face au menu automatique à disponibilité immédiate, avec les mêmes protections, IC 95 % | 2,80 [1,22 à 4,73] | 4,64 [2,14 à 7,53] |
+
+Une action applicable et une alternative à arbitrer peuvent coexister. Sur les nouveaux sites, 25 gardes ont les deux, 27 ont seulement une action applicable, 179 gardent les affectations en attendant un arbitrage et 25 gardent les affectations sans alternative à arbitrer. Les quatre futurs indépendants d’évaluation par garde donnent une estimation bruitée de l’effet local. Le seuil par défaut est un réglage du prototype que chaque établissement peut paramétrer.
+
+Sur la garde 2 du site 2319, la priorité U0 passe en arbitrage. Son effet moyen prévu est de −295,78 minutes-patients en U0 et de +275,63 en U1. U1 dépasse sa tolérance dans les 32 projections. Le plan applicable est le maintien. Le cas a été vérifié dans le navigateur en ouvrant son archive puis la comparaison par unité.
+
+Une comparaison rétrospective complémentaire reprend les 256 choix automatiques consignés lors de la revue avant correction. Chaque identifiant correspond au minimum d’attente totale parmi les plans encore exécutables du même menu. Sur les mêmes quatre futurs d’évaluation par garde et face au maintien, le nombre de gardes où une unité subit une hausse moyenne passe de 130 à 5. Les hausses d’au moins 30 minutes-patients passent de 70 à 0. Le gain total moyen face au maintien passe de 27,03 à 2,72 minutes-patients par garde. Cela chiffre le coût de la protection stricte sur cette cohorte.
+
+Les 1 024 réponses ont été relues par leur identifiant. Un second passage complet a reproduit le fichier de résultats à l’octet près. Les deux cohortes passent les critères synthétiques fixés dans le protocole. L’effet hospitalier reste à mesurer. [Résultats par site, empreintes des poids et cas reproduit](LATENT_ISSUED_PLANS_RESULTS.json)
