@@ -85,9 +85,9 @@ def fit_stay(rows: tuple[Array, ...], conditional: bool) -> Array:
     return np.asarray(result.x)
 
 
-def make_requests(site: int, n: int, stream: int) -> list[ScenarioRequest]:
+def make_requests(site: int, n: int, stream: int, *, nodes: int = 4) -> list[ScenarioRequest]:
     rng = np.random.default_rng([site, stream, 903])
-    batch = simulate_site(site, n, stream=stream)
+    batch = simulate_site(site, n, stream=stream, nodes=nodes)
     out = []
     for i in range(n):
         at = START + timedelta(days=site, hours=5 * i)
