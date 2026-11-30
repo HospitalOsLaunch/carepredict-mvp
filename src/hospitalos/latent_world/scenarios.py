@@ -16,6 +16,7 @@ from scipy.special import expit  # type: ignore[import-untyped]
 from scipy.stats import binom, poisson  # type: ignore[import-untyped]
 
 from .action_flow import ActionFlowPaths
+from .calibration import intervals
 from .contract import Move, path_tensors, physical
 from .model import STEPS, GraphWorld
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
@@ -80,6 +81,7 @@ def stay_forecasts(
     req: ScenarioRequest, coef: Array, margins: dict[str, float] | None = None
 ) -> list[dict[str, Any]]:
     result = []
+    bookings = {b.stay_id: b for b in req.departure_bookings}
     for s in req.stays:
         age = (req.origin.at - s.admitted_at).total_seconds() / 3600
         scale, k = stay_parameters(s, coef)
@@ -90,6 +92,18 @@ def stay_forecasts(
         # A roster received late establishes presence at measurement only. The
         # remaining stay at issue is conditional on the patient still being present.
         present = np.exp(-((age / scale) ** k - (age_at_measure / scale) ** k))
+        exit_24 = float(-np.expm1(-(((age + 24) / scale) ** k - (age / scale) ** k)))
+        booking = bookings.get(s.id)
+        if booking is not None:
+            # Dedicated slots are opening times, not observed discharges. Conditional on
+            # still being present, the exponential handoff has a memoryless residual.
+            opens = max(req.origin.observed_at, booking.opens_at())
+            wait = max(0.0, (opens - req.origin.at).total_seconds() / 3600)
+            scale_h = booking.handoff_median_minutes / (60 * np.log(2))
+            q = wait - scale_h * np.log1p(-np.array([0.1, 0.5, 0.9]))
+            interval = [float(q[0]), float(q[2])]
+            present = np.exp(-max(0.0, (req.origin.at-opens).total_seconds()/3600) / scale_h)
+            exit_24 = float(-np.expm1(-max(0.0, 24-wait)/scale_h))
         result.append(
             {
                 "probability_still_present": float(present),
@@ -100,9 +114,8 @@ def stay_forecasts(
                 "elapsed_hours": age,
                 "remaining_p10_p50_p90_hours": q.tolist(),
                 "total_p10_p50_p90_hours": (q + age).tolist(),
-                "exit_within_24h": float(
-                    -np.expm1(-(((age + 24) / scale) ** k - (age / scale) ** k))
-                ),
+                "exit_within_24h": exit_24,
+                "departure_basis": "dedicated_slots_and_handoff" if booking else "fitted_stay",
             }
         )
     return result
@@ -235,10 +248,16 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
     inbound = poisson.ppf(arrival_u.clip(1e-12, 1 - 1e-12), rates[:, None, :])
     exits = np.zeros_like(inbound)
     uid = {w.id: i for i, w in enumerate(req.origin.wards)}
+    bookings = {b.stay_id: b for b in req.departure_bookings}
+    handoffs = {}
     for s in sorted(req.stays, key=lambda s: s.id):
         age = (req.origin.observed_at - s.admitted_at).total_seconds() / 3600
         scale, k = stay_parameters(s, np.asarray(weights["stay"]))
-        delay = remaining_quantile(age, scale, k, rng.random(n))
+        draw = rng.random(n)
+        if s.id in bookings:
+            handoffs[s.id] = -np.log1p(-draw) * bookings[s.id].handoff_median_minutes / np.log(2)
+            continue
+        delay = remaining_quantile(age, scale, k, draw)
         step = np.searchsorted(stop, delay * 60, side="right")
         mask = step < steps
         np.add.at(exits, (step[mask], np.flatnonzero(mask), np.full(mask.sum(), uid[s.unit_id])), 1)
@@ -255,8 +274,9 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
         extended_exit[STEPS:] = tail.random((extra, future_steps, n, u))
         future_exit = extended_exit
         future_noise = np.concatenate((future_noise, tail.normal(size=(extra, n, u))))
+    booked = (np.stack([handoffs[b.stay_id] for b in req.departure_bookings]),) if handoffs else ()
     if not bridge_steps:
-        return inbound, exits, future_admit, future_exit, future_noise
+        return inbound, exits, future_admit, future_exit, future_noise, *booked
 
     shape = (bridge_steps, n, u)
     admit = np.concatenate((np.random.default_rng([req.seed, 2]).random(shape), future_admit))
@@ -271,7 +291,7 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
         cohort_exit[bridge_steps + h, :bridge_steps] = np.random.default_rng(
             [req.seed, 5, h]
         ).random(shape)
-    return inbound, exits, admit, cohort_exit, noise
+    return inbound, exits, admit, cohort_exit, noise, *booked
 
 
 def simulate(
@@ -281,9 +301,20 @@ def simulate(
     weights: dict[str, Any],
     tape: tuple[Array, ...],
     cleaning_priority: CleaningPriority | None = None,
+    departure_offer_ids: tuple[str, ...] = (),
 ) -> Array:
     """Samples by half-hour, scenario, unit, then queue/occupied/work/arrivals/admitted/exited."""
-    inflow, old_exits, admit_u, exit_u, noise = tape
+    inflow, old_exits, admit_u, exit_u, noise = tape[:5]
+    if req.departure_bookings:
+        old_exits = old_exits.copy()
+        units = {w.id: i for i, w in enumerate(req.origin.wards)}
+        stay_units = {s.id: units[s.unit_id] for s in req.stays}
+        grid = np.array(endpoints(req))
+        for b, residual in zip(req.departure_bookings, tape[5], strict=True):
+            opens = max(0.0, (b.opens_at(departure_offer_ids)-req.origin.observed_at).total_seconds()/60)
+            step = np.searchsorted(grid, opens + residual, side="right")
+            valid = np.flatnonzero(step < len(grid))
+            np.add.at(old_exits, (step[valid], valid, stay_units[b.stay_id]), 1)
     beds = np.array([w.beds for w in req.origin.wards])
     staff = available_staff(req, moves)
     mode = effective_readout(req, weights)
@@ -486,6 +517,7 @@ def explore(
     weights: dict[str, Any] | None = None,
     *,
     next_action_minute: float | None = None,
+    residuals: list[Array] | None = None,
 ) -> dict[str, Any]:
     weights = heads() if weights is None else weights
     if req.origin.at < datetime.fromisoformat(weights["available_from"]):
@@ -513,6 +545,11 @@ def explore(
     ]
     declared = [(p.id, p.moves_at(req.origin.at)) for p in req.plans]
     cleaning_actions = {p.id: p.cleaning_at(req.origin.at) for p in req.plans}
+    offers = {o.id: o for b in req.departure_bookings for o in b.offers}
+    departure_actions = {p.id: p.departure_offer_ids for p in req.plans}
+    declared = [(pid, None if any(offers[k].accept_at < req.origin.at
+                                   for k in departure_actions[pid]) else moves)
+                for pid, moves in declared]
     active = [(pid, moves) for pid, moves in declared if moves is not None]
     automatic = propose(req, baseline[bridge:]) if req.generate_plans else []
     if automatic and next_action_minute is not None and 0 < next_action_minute <= 30:
@@ -556,6 +593,36 @@ def explore(
                     continue
                 cleaning_actions[pid] = generated_priority
                 automatic.append((pid, ()))
+    if req.generate_plans and req.planning_policy == "verified_short_actions":
+        # Preserve full-length alternatives. Offer shorter, feasible commitments at
+        # decision boundaries and mid-window; a bounded menu keeps latency predictable.
+        short = []
+        for pid, moves in automatic:
+            if len(moves) == 1 and moves[0].fte == 0.5 and not pid.endswith("-next-slot"):
+                move = moves[0]
+                for offset in (30, 60):
+                    start = move.start_min + offset
+                    shorter = move.model_copy(update={"start_min": start, "end_min": start + 30})
+                    req.check_plan((shorter,))
+                    short.append((f"{pid}-short-{offset}", (shorter,)))
+            priority = cleaning_actions.get(pid)
+            if priority and priority.start_min > 0:
+                for duration in (30, 60):
+                    name = f"{pid}-short-{duration}"
+                    cleaning_actions[name] = priority.model_copy(
+                        update={"end_min": priority.start_min + duration})
+                    short.append((name, ()))
+        automatic.extend(short)
+    if req.generate_plans:
+        horizon_end = req.origin.at + timedelta(hours=req.horizon_hours)
+        offered = sorted((o for o in offers.values() if req.origin.at <= o.accept_at < horizon_end
+                          and o.slot_at < horizon_end), key=lambda o: (o.slot_at, o.id))
+        for i, offer in enumerate(offered[:4]):
+            if (offer.id,) in departure_actions.values():
+                continue
+            pid = f"auto-departure-{i}"
+            departure_actions[pid] = (offer.id,)
+            automatic.append((pid, ()))
     plans = [("no_op", ()), *active, *automatic]
     # Stable tie break: keep existing commitments first, then plan identifier.
     plans = [plans[0], *sorted(plans[1:])]
@@ -563,9 +630,9 @@ def explore(
     reference_wait = wait_by_unit(req, baseline[bridge:], initial)
     for pid, moves in plans:
         priority = cleaning_actions.get(pid)
-        arr = (
-            simulate(req, model, moves, weights, tape, priority) if moves or priority else baseline
-        )
+        accepted = departure_actions.get(pid, ())
+        arr = (simulate(req, model, moves, weights, tape, priority, accepted)
+               if moves or priority or accepted else baseline)
         arr = arr[bridge:]
         wait = wait_by_unit(req, arr, initial)
         delta = wait - reference_wait
@@ -585,11 +652,21 @@ def explore(
             for k, name in enumerate(RESOURCES)
             if risks[h, i, k] >= req.alert_probability
         ]
+        mean = arr.mean(axis=1)
+        cold_width = np.quantile(np.abs(arr[:,:,:,:3] - mean[:,None,:,:3]), .9, axis=1)
+        bounds = intervals(mean[:,:,:3], cold_width, np.asarray([w.beds for w in req.origin.wards]), residuals or [])
         runs.append(
             {
+                **bounds,
                 "id": pid,
                 "moves": [m.model_dump(mode="json") for m in moves],
                 "cleaning_priority": priority.model_dump(mode="json") if priority else None,
+                "departure_offers": [
+                    {"id": key, "resource": offers[key].resource, "accept_at": offers[key].accept_at.isoformat(),
+                     "slot_at": offers[key].slot_at.isoformat(),
+                     "stay_id": next(b.stay_id for b in req.departure_bookings if offers[key] in b.offers)}
+                    for key in accepted
+                ],
                 "cleaning_block_probability": (
                     ((arr[..., 0] > 0) & (arr[..., 6] > 0) & (arr[..., 7] == 0))
                     .mean(axis=1)
@@ -604,12 +681,34 @@ def explore(
                 "requires_unit_review": any(e["requires_review"] for e in unit_effects.values()),
                 "first_incident_mass": onset.tolist(),
                 "no_new_incident_probability": none,
-                "mean": arr.mean(1).tolist(),
+                "mean": mean.tolist(),
                 "risks": risks.tolist(),
                 "alerts": alerts,
                 "examples": arr[:, : min(3, req.samples)].transpose(1, 0, 2, 3).tolist(),
             }
         )
+    if req.planning_policy == "verified_short_actions":
+        candidates = [r for r in runs if r["gain_vs_no_op"] > 0 and not r["requires_unit_review"]]
+        if candidates:
+            # A second random tape is independent of proposal and ranking. Reuse it
+            # across controls, and use its own propagated decision state in both arms.
+            audit_seed = int(np.random.SeedSequence([req.seed, 31661]).generate_state(1)[0]) % 2147483648
+            audit = req.model_copy(update={"seed": audit_seed})
+            check_tape = common_tape(audit, weights)
+            held = simulate(audit, model, (), weights, check_tape)
+            initial_check = held[bridge - 1, :, :, :3] if bridge else initial
+            check_wait = wait_by_unit(audit, held[bridge:], initial_check)
+            controls = dict(plans)
+            for run in candidates:
+                name = run["id"]
+                candidate = simulate(audit, model, controls[name], weights, check_tape,
+                                     cleaning_actions.get(name), departure_actions.get(name, ()))
+                delta_check = wait_by_unit(audit, candidate[bridge:], initial_check) - check_wait
+                evidence = unit_wait_effects(audit, delta_check)
+                run["verification"] = {"seed": audit_seed, "samples": audit.samples,
+                                       "unit_wait_effects": evidence,
+                                       "gain_vs_no_op": -float(delta_check.sum(axis=1).mean())}
+                run["requires_unit_review"] = any(e["requires_review"] for e in evidence.values())
     selected, review_id = select_plans(runs)
     stock = None
     if req.bed_turnover is not None:
@@ -619,6 +718,8 @@ def explore(
             for i, w in enumerate(req.origin.wards)
         }
     return {
+        "planning_policy": req.planning_policy,
+        "interval_source": "local_factual_residuals" if residuals else "scenario_draws",
         "elapsed_candidate_ids": [pid for pid, moves in declared if moves is None],
         "origin": req.origin.at.isoformat(),
         "observed_at": req.origin.observed_at.isoformat(),

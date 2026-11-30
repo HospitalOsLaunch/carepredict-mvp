@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from hospitalos.latent_world import learning
 from hospitalos.latent_world.contract import ForecastRequest
 from hospitalos.latent_world.learning import OnlineWorld, Realization
+from hospitalos.latent_world.outcomes import ScenarioOutcome
 from hospitalos.latent_world.scenario_archive import (
     RetryConflict,
     get_issue,
@@ -104,8 +105,8 @@ def register_latent_routes(
         return archived
 
     @app.post("/hybrid/latent/outcome")
-    def receive(request: Realization) -> dict[str, int]:
+    def receive(request: Realization | ScenarioOutcome) -> dict[str, Any]:
         try:
-            return {"model_version": world().update(request, clock())}
+            return world().ingest(request, clock())
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error

@@ -157,6 +157,7 @@ def meter(
     moves: tuple[Move, ...],
     seed: int,
     cleaning_census: Callable[[int, Array], Array] | None = None,
+    departure_offer_ids: tuple[str, ...] = (),
 ) -> tuple[Array, Array]:
     """One independent future at half-hour resolution. Every arm consumes the same random tape."""
     from scipy.stats import binom  # type: ignore[import-untyped]
@@ -185,9 +186,26 @@ def meter(
     arrivals = rng.poisson(rate)
     old_exit = np.zeros_like(arrivals)
     residual = []
+    bookings = {b.stay_id: b for b in req.departure_bookings}
     for s in req.stays:
         age = (req.origin.at - s.admitted_at).total_seconds() / 3600
         t = float(quantile(s.planned, s.complex_discharge_at_admission, age, rng.random(1))[0])
+        if s.id in bookings:
+            b = bookings[s.id]
+            transport, downstream = b.transport_at, b.smr_at
+            for o in b.offers:
+                if o.id in departure_offer_ids:
+                    if o.resource == "transport":
+                        transport = o.slot_at
+                    else:
+                        downstream = o.slot_at
+            opens = max(req.origin.at, b.ready_at, transport, downstream)
+            # Independent meter: bounded service jitter and a common shift delay.
+            # Per-stay draws are keyed separately, regardless of the compared action.
+            serial = int.from_bytes(s.id.encode(), "little") % (2**32)
+            noise_rng = np.random.default_rng([seed, serial, 991])
+            delay = b.handoff_median_minutes * noise_rng.uniform(0.5, 1.7)
+            t = (opens-req.origin.at).total_seconds()/3600 + delay/60
         residual.append(t)
         if t < req.horizon_hours:
             old_exit[int(t * 2), next(j for j, w in enumerate(wards) if w.id == s.unit_id)] += 1
@@ -196,11 +214,12 @@ def meter(
     noise = rng.normal(0, 3, (req.steps, u))
     cohorts: list[Array] = []
     out = []
+    inherited = req.origin.decision_commitments(req.horizon_hours * 60)
     for h in range(req.steps):
         lo = 30 * h
         hi = lo + 30
         staff = np.array([w.nurses for w in wards])
-        for m in req.origin.commitments + moves:
+        for m in inherited + moves:
             amount = m.fte * max(0, min(hi, m.end_min) - max(lo, m.start_min)) / 30
             for k, w in enumerate(wards):
                 if w.id == m.source:

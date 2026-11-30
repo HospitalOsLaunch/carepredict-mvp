@@ -18,8 +18,11 @@ from torch import Tensor
 
 from hospitalos.operational.contract import Closed, Identifier, instant
 
-from .contract import ForecastRequest, physical, tensors
+from .calibration import intervals, residual_history
+from .contract import ForecastRequest, Move, Origin, path_tensors, physical, tensors
 from .model import STEPS, GraphWorld
+from .outcomes import ScenarioOutcome, check_grid
+from .scenario_contract import ScenarioRequest
 
 BOUNDS = tuple(range(1, 16, 2))
 Pack = tuple[Tensor, ...]
@@ -65,6 +68,36 @@ def conformity(pred: Tensor, target: Tensor) -> Tensor:
     errs = (pred - target).abs()[:, :, 0]
     rank = min(len(errs), int(np.ceil((len(errs) + 1) * 0.9)))
     return errs.sort(dim=0).values[rank - 1]
+
+
+def origin_family(origin: Origin) -> str:
+    return hashlib.sha256(f"{origin.hospital_id}|{origin.at.isoformat()}".encode()).hexdigest()
+
+
+def scenario_channel(req: ScenarioRequest) -> str:
+    return f"scenario:{bool(req.bed_turnover)}:{bool(req.departure_bookings)}:{req.flow_readout or 'default'}"
+
+
+def retain_initial_regime(net: GraphWorld, initial: dict[str, Any], payload: dict[str, Any]) -> float:
+    # The second half of each offline anchor batch is held out from local SGD.
+    retained = [(tuple(v[2:] for v in x), y[2:]) for x, y in initial["anchors"]]
+    x = tuple(torch.cat(z) for z in zip(*(p[0] for p in retained), strict=True))
+    y = torch.cat([p[1] for p in retained])
+    with torch.no_grad():
+        baseline = payload.get("retention_mae")
+        if baseline is None:
+            base = load_net(initial["weights"])
+            baseline = (base(*x, BOUNDS)-y).abs().mean((0,1,2))
+            payload["retention_mae"] = baseline
+        proposed = {k:v.clone() for k,v in net.state_dict().items()}
+        for fraction in (1., 0.75, 0.5, 0.25):
+            if fraction < 1:
+                net.load_state_dict({k:torch.lerp(initial["weights"][k], v, fraction)
+                                     for k,v in proposed.items()})
+            if torch.all((net(*x, BOUNDS)-y).abs().mean((0,1,2)) <= 1.20*baseline+0.002):
+                return fraction
+        net.load_state_dict(initial["weights"])
+        return 0.
 
 
 class Realization(Closed):
@@ -128,6 +161,12 @@ class OnlineWorld:
                 "CREATE TABLE IF NOT EXISTS previous_graphs(hospital_id TEXT, version INTEGER, "
                 "cutoff TEXT NOT NULL, weights BLOB NOT NULL, PRIMARY KEY(hospital_id,version))"
             )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS factual_receipts(family TEXT PRIMARY KEY, "
+                "forecast_id TEXT UNIQUE NOT NULL, hospital_id TEXT NOT NULL, received_at TEXT NOT NULL, "
+                "receipt TEXT NOT NULL, result TEXT NOT NULL, channel TEXT NOT NULL, errors TEXT)"
+            )
+            db.execute("CREATE INDEX IF NOT EXISTS site_residuals ON factual_receipts(hospital_id,channel,received_at)")
             initial = decode_blob(raw)
             db.execute(
                 "INSERT OR IGNORE INTO model VALUES(1,?,0,?,?)",
@@ -169,9 +208,7 @@ class OnlineWorld:
         if issued_at < req.origin.at:
             raise ValueError("Origin is in the future")
         key = self.canonical(req)
-        family = hashlib.sha256(
-            f"{req.origin.hospital_id}|{req.origin.at.isoformat()}".encode()
-        ).hexdigest()
+        family = origin_family(req.origin)
         fid = hashlib.sha256(key.encode()).hexdigest()
         with closing(self.db()) as db, db:
             db.execute("BEGIN IMMEDIATE")
@@ -187,25 +224,23 @@ class OnlineWorld:
             x, bounds = tensors(req)
             with torch.no_grad():
                 estimate = net(*x, bounds)
-                intervals = payload["bands"][None, :, None, :]
                 beds = torch.tensor([[w.beds for w in req.origin.wards]])
                 pred = physical(estimate, beds)[0]
-                lo = physical((estimate - intervals).clamp_min(0), beds)[0]
-                hi = physical(estimate + intervals, beds)[0]
-                hi[:, :, 1] = torch.minimum(hi[:, :, 1], beds)
-            if not all(torch.isfinite(t).all() for t in (pred, lo, hi)):
+                cold = physical(payload["bands"][None,:,None,:], beds)[0]
+            if not all(torch.isfinite(t).all() for t in (pred, cold)):
                 raise ValueError("Scale of input is outside the numeric domain of the model")
+            history = residual_history(db, req.origin.hospital_id, "direct", req.origin.at)
+            bands = intervals(pred.numpy(), cold.numpy(), beds[0].numpy(), history)
             result = {
                 "forecast_id": fid,
                 "issued_at": issued_at.isoformat(),
                 "model_version": version,
-                "interval_source": "initial_synthetic_validation",
+                "interval_source": "local_factual_residuals" if history else "initial_synthetic_validation",
                 "unit_ids": [w.id for w in req.origin.wards],
                 "minutes": list(range(30, 241, 30)),
                 "targets": ["waiting", "occupied", "nursing_backlog_minutes"],
                 "mean": pred.tolist(),
-                "lower90": lo.tolist(),
-                "upper90": hi.tolist(),
+                **bands,
             }
             db.execute(
                 "INSERT INTO issued VALUES(?,?,?,?,?,NULL)",
@@ -213,84 +248,143 @@ class OnlineWorld:
             )
             return result
 
-    def update(self, label: Realization, received: datetime) -> int:
+    def update(self, label: Realization | ScenarioOutcome, received: datetime) -> int:
+        return int(self.ingest(label, received)["model_version"])
+
+    def ingest(self, label: Realization | ScenarioOutcome, received: datetime) -> dict[str, Any]:
         now = instant(received)
-        if label.available_at > now:
+        if instant(label.available_at) > now:
             raise ValueError("Outcome unavailable at receipt time")
         canonical = self.canonical(label)
         with closing(self.db()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            row = db.execute(
-                "SELECT request,receipt,family,result FROM issued WHERE id=?", (label.forecast_id,)
-            ).fetchone()
-            if not row:
-                raise ValueError("Unknown forecast identifier")
-            issued_request = ForecastRequest.model_validate_json(row[0])
-            if self.canonical(issued_request.origin) != self.canonical(label.executed.origin):
-                raise ValueError("Executed trajectory belongs to another origin")
-            # Store what was actually delivered. A partial or cancelled loan can train
-            # the transition, even though the originally issued plan is kept immutable.
-            version, cutoff, blob = self.weights(db, label.executed.origin.hospital_id)
-            issued = datetime.fromisoformat(json.loads(row[3])["issued_at"])
-            if issued >= label.executed.origin.at + timedelta(minutes=30) or now < issued:
-                raise ValueError(
-                    "A complete learning trajectory requires issuance before its first target"
-                )
-            if row[1] == canonical:
-                return int(version)
-            if (
-                row[1]
-                or db.execute(
-                    "SELECT 1 FROM issued WHERE family=? AND receipt IS NOT NULL", (row[2],)
-                ).fetchone()
-            ):
+            prior = db.execute("SELECT receipt,result FROM factual_receipts WHERE forecast_id=?",
+                               (label.forecast_id,)).fetchone()
+            if prior:
+                if prior[0] != canonical:
+                    raise ValueError("Conflicting outcome for the same forecast")
+                saved: dict[str, Any] = json.loads(prior[1])
+                return saved
+            direct = db.execute("SELECT request,receipt,family,result FROM issued WHERE id=?",
+                                (label.forecast_id,)).fetchone()
+            matched: str | None = None
+            estimate = None
+            train_graph = True
+            if direct:
+                if not isinstance(label, Realization):
+                    raise ValueError("Direct forecasts require the executed nursing exposure")
+                issued_request = ForecastRequest.model_validate_json(direct[0])
+                origin = label.executed.origin
+                if self.canonical(issued_request.origin) != self.canonical(origin):
+                    raise ValueError("Executed trajectory belongs to another origin")
+                if direct[1] == canonical:  # Receipt created before the general factual ledger.
+                    return {"model_version": self.weights(db, origin.hospital_id)[0]}
+                frozen = json.loads(direct[3])
+                issued_at = datetime.fromisoformat(frozen["issued_at"])
+                moves = label.executed.action
+                rows = label.trajectory
+                channel = "direct"
+                if issued_request.action == moves:
+                    estimate, matched = frozen["mean"], label.forecast_id
+            else:
+                sc = db.execute("SELECT effective_request,result FROM scenario_issues WHERE id=?",
+                                (label.forecast_id,)).fetchone()
+                if sc is None:
+                    raise ValueError("Unknown forecast identifier")
+                req = ScenarioRequest.model_validate_json(sc[0])
+                origin = req.origin
+                archive = json.loads(sc[1])
+                if archive["mode"] != "live":
+                    raise ValueError("Only a live issued decision can supply a factual outcome")
+                issued_at = datetime.fromisoformat(archive["delivered_at"])
+                arms = [p for p in archive["plans"] if p.get("executable_at_issue",p["available_to_recommend"])]
+                if isinstance(label, ScenarioOutcome):
+                    if label.hospital_id != origin.hospital_id:
+                        raise ValueError("Execution belongs to another hospital")
+                    check_grid(origin.at, label.frames)
+                    if [f.at for f in label.frames] != [datetime.fromisoformat(v) for v in archive["target_times"]]:
+                        raise ValueError("Observations do not match the sealed forecast horizon")
+                    arm = next((p for p in arms if p["id"] == label.executed_plan_id),None)
+                    rows = tuple({u:(float(r.waiting),float(r.occupied),r.nursing_backlog_minutes)
+                                  for u,r in f.wards.items()} for f in label.frames)
+                else:
+                    if req.horizon_hours != 4 or self.canonical(ScenarioRequest.canonical_origin(label.executed.origin)) != self.canonical(origin):
+                        raise ValueError("Executed trajectory belongs to another origin or horizon")
+                    # Legacy exposure encodes nursing only. Never infer a cleaning order or a booking.
+                    arm = next((p for p in arms if not p.get("cleaning_priority") and not p.get("departure_offers")
+                                and tuple(Move.model_validate(m) for m in p["moves"]) == label.executed.action),None)
+                    rows = label.trajectory
+                if arm is None:
+                    raise ValueError("Executed plan must identify a feasible arm delivered before its start")
+                moves = tuple(Move.model_validate(m) for m in arm["moves"])
+                matched, estimate = arm["id"], arm["mean"]
+                train_graph = not (arm.get("cleaning_priority") or arm.get("departure_offers"))
+                channel = scenario_channel(req)
+            family = origin_family(origin)
+            if issued_at >= origin.at + timedelta(minutes=30) or now < issued_at:
+                raise ValueError("A complete learning trajectory requires issuance before its first target")
+            if db.execute("SELECT 1 FROM issued WHERE family=? AND receipt IS NOT NULL", (family,)).fetchone() or db.execute(
+                    "SELECT 1 FROM factual_receipts WHERE family=?", (family,)).fetchone():
                 raise ValueError("Conflicting outcome for the same hospital and origin")
+            version, cutoff, blob = self.weights(db, origin.hospital_id)
             if now < datetime.fromisoformat(cutoff):
                 raise ValueError("Receipt processing clock regressed")
-            payload = decode_blob(blob)
-            x, bounds = tensors(label.executed)
-            wards = label.executed.origin.wards
-            y = torch.tensor(
-                [[[r[w.id] for w in wards] for r in label.trajectory]], dtype=torch.float32
-            )
-            y = y / torch.tensor([[[[w.beds, w.beds, w.beds * 30] for w in wards]]])
-            net = load_net(payload["weights"])
-            opt = torch.optim.Adam(net.parameters(), lr=0.0004)
-            if "optimizer" in payload:
-                opt.load_state_dict(payload["optimizer"])
-            # Replay old observed trajectories plus a fixed offline anchor after every new one.
-            replay = payload.get("replay", [])
-            anchors = payload["anchors"]
-            for _ in range(2):
-                train_batch(net, opt, x, y, bounds)
-                if replay:
-                    rx, ry, rb = replay[version % len(replay)]
-                    train_batch(net, opt, rx, ry, rb)
-                ax, ay = anchors[version % len(anchors)]
-                train_batch(net, opt, ax, ay)
-            payload["replay"] = (replay + [(x, y, bounds)])[-32:]
+            wards = origin.wards
+            if any(set(row) != {w.id for w in wards} or any(row[w.id][1]>w.beds for w in wards)
+                   for row in rows):
+                raise ValueError("Require one physical observation within capacity for every ward")
+            actual = np.asarray([[r[w.id] for w in wards] for r in rows])
+            scales = np.asarray([[w.beds,w.beds,30*w.beds] for w in wards])
+            errors = None
+            if estimate is not None:
+                residual = np.abs(np.asarray(estimate)[:,:,:3] - actual) / scales
+                errors = json.dumps(residual.tolist(), allow_nan=False)
+            if train_graph:
+                y = torch.as_tensor(actual/scales,dtype=torch.float32).unsqueeze(0)
+                grid = tuple(origin.lag_minutes+30.*k for k in range(1,len(rows)+1))
+                x,bounds = path_tensors(origin,moves,grid)
+                self.adapt(db, origin.hospital_id, version, cutoff, blob, now, x, bounds, y)
+                version += 1
+            result = {"model_version":version, "graph_updated":train_graph,
+                      "intervals_updated":errors is not None, "executed_arm":matched,
+                      "forecast_id":label.forecast_id, "horizon_hours":len(rows)//2}
+            db.execute("INSERT INTO factual_receipts VALUES(?,?,?,?,?,?,?,?)",
+                       (family,label.forecast_id,origin.hospital_id,now.isoformat(),canonical,
+                        json.dumps(result),channel,errors))
+            if direct:
+                db.execute("UPDATE issued SET receipt=? WHERE id=?", (canonical, label.forecast_id))
+            return result
+
+    @staticmethod
+    def adapt(db: sqlite3.Connection, site: str, version: int, cutoff: str, blob: bytes,
+              now: datetime, x: Pack, bounds: tuple[int,...], y: Tensor) -> None:
+        payload = decode_blob(blob)
+        initial = decode_blob(db.execute("SELECT data FROM model WHERE id=1").fetchone()[0])
+        net = load_net(payload["weights"])
+        opt = torch.optim.Adam(net.parameters(), lr=0.0004)
+        if "optimizer" in payload:
+            opt.load_state_dict(payload["optimizer"])
+        replay = payload.get("replay", [])
+        anchors = payload["anchors"]
+        for _ in range(2):
+            train_batch(net, opt, x, y, bounds)
+            if replay:
+                rx, ry, rb = replay[version % len(replay)]
+                train_batch(net, opt, rx, ry, rb)
+            ax, ay = anchors[version % len(anchors)]
+            train_batch(net, opt, tuple(v[:2] for v in ax), ay[:2])
+        if any(not torch.isfinite(w).all() for w in net.parameters()):
+            raise ValueError("Invalid numeric model update")
+        fraction = retain_initial_regime(net, initial, payload)
+        if fraction == 1.:
             payload["optimizer"] = opt.state_dict()
-            if any(not torch.isfinite(w).all() for w in net.parameters()):
-                raise ValueError("Invalid update; prior weights and training ledger are intact")
-            db.execute(
-                "INSERT OR IGNORE INTO previous_graphs VALUES(?,?,?,?)",
-                (
-                    label.executed.origin.hospital_id,
-                    version,
-                    cutoff,
-                    encode_blob(payload["weights"]),
-                ),
-            )
-            payload["weights"] = net.state_dict()
-            db.execute(
-                "INSERT INTO local_models VALUES(?,?,?,?) ON CONFLICT(hospital_id) DO UPDATE "
-                "SET version=excluded.version,cutoff=excluded.cutoff,data=excluded.data",
-                (
-                    label.executed.origin.hospital_id,
-                    version + 1,
-                    now.isoformat(),
-                    encode_blob(payload),
-                ),
-            )
-            db.execute("UPDATE issued SET receipt=? WHERE id=?", (canonical, label.forecast_id))
-            return int(version + 1)
+        else:
+            payload.pop("optimizer",None)
+        payload["retention_fraction"] = fraction
+        payload["replay"] = (replay + [(x, y, bounds)])[-32:]
+        db.execute("INSERT OR IGNORE INTO previous_graphs VALUES(?,?,?,?)",
+                   (site,version,cutoff,encode_blob(payload["weights"])))
+        payload["weights"] = net.state_dict()
+        db.execute("INSERT INTO local_models VALUES(?,?,?,?) ON CONFLICT(hospital_id) DO UPDATE "
+                   "SET version=excluded.version,cutoff=excluded.cutoff,data=excluded.data",
+                   (site,version+1,now.isoformat(),encode_blob(payload)))

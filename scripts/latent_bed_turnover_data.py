@@ -151,6 +151,10 @@ class CleaningMeter:
         units = tuple(w.id for w in req.origin.wards)
         self.preferred = units.index(priority.unit_id) if priority else -1
         self.start, self.end = (priority.start_min, priority.end_min) if priority else (0.0, 0.0)
+        confirmed = t.confirmed_priority
+        self.inherited = (units.index(confirmed.unit_id),
+                          (confirmed.start_at - req.origin.at).total_seconds()/60,
+                          (confirmed.end_at - req.origin.at).total_seconds()/60) if confirmed else (-1,0.,0.)
         self.rng = [np.random.default_rng([seed, j, 935]) for j in range(len(units))]
         self.service = [t.service_minutes[u] for u in units]
         self.pending: list[tuple[float, int, float]] = []
@@ -184,10 +188,12 @@ class CleaningMeter:
             if at >= hi:
                 break
             eligible = [i for i, x in enumerate(self.pending) if x[0] <= at]
+            prior, first, last = self.inherited
+            preferred = self.preferred if self.start <= at < self.end else (prior if first <= at < last else -1)
             next_job = min(
                 eligible,
                 key=lambda i: (
-                    self.start <= at < self.end and self.pending[i][1] != self.preferred,
+                    preferred >= 0 and self.pending[i][1] != preferred,
                     self.pending[i][0],
                     self.pending[i][1],
                 ),
@@ -210,6 +216,7 @@ def realized(req: ScenarioRequest, plan: Candidate | None, seed: int) -> Array:
         plan.moves if plan else (),
         seed,
         CleaningMeter(req, plan.cleaning_priority if plan else None, seed),
+        plan.departure_offer_ids if plan else (),
     )[0]
 
 

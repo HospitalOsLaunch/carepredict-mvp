@@ -12,7 +12,8 @@ from typing import Any, Literal
 
 from hospitalos.operational.contract import instant
 
-from .learning import OnlineWorld, decode_blob, encode_blob, load_net
+from .calibration import residual_history
+from .learning import OnlineWorld, decode_blob, encode_blob, load_net, scenario_channel
 from .scenario_contract import ScenarioRequest
 from .scenarios import explore, heads, select_plans
 
@@ -138,6 +139,7 @@ def issue(
         cached = _cached(db, fid, packet_hash)
         if cached is not None:
             return cached
+        residuals = residual_history(db, req.origin.hospital_id, scenario_channel(req), cutoff) if mode == "live" else []
         if mode == "live":
             version, trained_at, state = world.weights(db, req.origin.hospital_id)
         else:
@@ -168,6 +170,7 @@ def issue(
         load_net(weight_map),
         version,
         coefficients,
+        residuals=residuals,
         next_action_minute=(next_slot - cutoff).total_seconds() / 60 if mode == "live" else None,
     )
     head_bytes = _json(coefficients).encode()
@@ -191,6 +194,9 @@ def issue(
                 actions.append(plan["cleaning_priority"])
             executable = issued_at < last_target and all(
                 cutoff + timedelta(minutes=m["start_min"]) >= issued_at for m in actions
+            )
+            executable = executable and all(
+                datetime.fromisoformat(o["accept_at"]) >= issued_at for o in plan.get("departure_offers", [])
             )
             plan["executable_at_issue"] = executable
             plan["available_to_recommend"] = executable and not plan["requires_unit_review"]

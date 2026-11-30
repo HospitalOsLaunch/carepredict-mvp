@@ -69,6 +69,7 @@ def evaluate_arm(
     late = delivery >= datetime.fromisoformat(archive["target_times"][-1]) or any(
         decision + timedelta(minutes=m["start_min"]) < delivery for m in controls
     )
+    late = late or any(datetime.fromisoformat(o["accept_at"]) < delivery for o in plan.get("departure_offers", []))
     breaches = [
         uid
         for uid, effect in plan["unit_wait_effects"].items()
@@ -81,7 +82,8 @@ def evaluate_arm(
     active = plan["id"] != "no_op"
     if active:
         chosen = Candidate(
-            id=plan["id"], moves=plan["moves"], cleaning_priority=plan["cleaning_priority"]
+            id=plan["id"], moves=plan["moves"], cleaning_priority=plan["cleaning_priority"],
+            departure_offer_ids=tuple(o["id"] for o in plan.get("departure_offers", []))
         )
         added = outcome(req, chosen, seed) - hold
     else:

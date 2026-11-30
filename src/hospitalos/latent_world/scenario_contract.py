@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import ceil
 from typing import Annotated, Literal, Self
 
@@ -46,6 +46,51 @@ class Stay(Closed):
     @classmethod
     def utc(cls, value: datetime) -> datetime:
         return instant(value)
+
+
+class DepartureOffer(Closed):
+    """A dedicated earlier slot offered to this stay, exercisable at a known appointment."""
+
+    id: Identifier
+    resource: Literal["transport", "smr"]
+    available_at: datetime
+    accept_at: datetime
+    slot_at: datetime
+
+    @field_validator("available_at", "accept_at", "slot_at")
+    @classmethod
+    def utc(cls, value: datetime) -> datetime:
+        return instant(value)
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if not self.available_at <= self.accept_at <= self.slot_at:
+            raise ValueError("An offered slot must follow its disclosure and acceptance appointment")
+        return self
+
+
+class DepartureBooking(Closed):
+    """A ready stay with dedicated transport and an accepted downstream bed, both on standby."""
+
+    stay_id: Identifier
+    available_at: datetime
+    ready_at: datetime
+    transport_at: datetime
+    smr_at: datetime
+    handoff_median_minutes: Annotated[Positive, Field(le=480)]
+    offers: Annotated[tuple[DepartureOffer, ...], Field(max_length=4)] = ()
+
+    @field_validator("available_at", "ready_at", "transport_at", "smr_at")
+    @classmethod
+    def utc(cls, value: datetime) -> datetime:
+        return instant(value)
+
+    def opens_at(self, accepted: tuple[str, ...] = ()) -> datetime:
+        slots = {"transport": self.transport_at, "smr": self.smr_at}
+        for offer in self.offers:
+            if offer.id in accepted:
+                slots[offer.resource] = offer.slot_at
+        return max(self.ready_at, *slots.values())
 
 
 class Thresholds(Closed):
@@ -140,6 +185,7 @@ class Candidate(Closed):
     id: Identifier
     moves: Annotated[tuple[Move, ...], Field(max_length=12)] = ()
     cleaning_priority: CleaningPriority | None = None
+    departure_offer_ids: Annotated[tuple[Identifier, ...], Field(max_length=2)] = ()
     reference_at: datetime | None = None
 
     @field_validator("reference_at")
@@ -149,8 +195,8 @@ class Candidate(Closed):
 
     @model_validator(mode="after")
     def has_action(self) -> Self:
-        if not self.moves and self.cleaning_priority is None:
-            raise ValueError("A candidate requires a nursing loan or a cleaning priority")
+        if not (self.moves or self.cleaning_priority or self.departure_offer_ids):
+            raise ValueError("A candidate requires an operational action")
         return self
 
     def cleaning_at(self, decision: datetime) -> CleaningPriority | None:
@@ -198,6 +244,8 @@ class ScenarioRequest(Closed):
     horizon_hours: Literal[4, 8] = 4
     bed_turnover: BedTurnover | None = None
     flow_readout: Readout | None = None
+    departure_bookings: Annotated[tuple[DepartureBooking, ...], Field(max_length=64)] = ()
+    planning_policy: Literal["standard", "verified_short_actions"] = "standard"
 
     @property
     def steps(self) -> int:
@@ -258,6 +306,20 @@ class ScenarioRequest(Closed):
             for s in self.stays
         ):
             raise ValueError("Stay identity or receipt time inconsistent with origin")
+        bookings = {b.stay_id for b in self.departure_bookings}
+        if len(bookings) != len(self.departure_bookings) or bookings - used:
+            raise ValueError("A departure booking requires one unique stay in the observed census")
+        offers = {}
+        by_stay = {s.id: s for s in self.stays}
+        for b in self.departure_bookings:
+            if not (by_stay[b.stay_id].admitted_at <= b.ready_at <= self.origin.observed_at
+                    and b.ready_at <= b.available_at <= self.origin.at):
+                raise ValueError("Departure readiness must already be observed and available")
+            for offer in b.offers:
+                original = b.transport_at if offer.resource == "transport" else b.smr_at
+                if offer.id in offers or offer.slot_at >= original or offer.available_at > self.origin.at:
+                    raise ValueError("Require a unique, already offered, earlier dedicated slot")
+                offers[offer.id] = (b.stay_id, offer.resource)
         counts = Counter(s.unit_id for s in self.stays)
         for u, r in self.origin.history[-1].wards.items():
             if counts[u] != r.occupied or not float(r.waiting).is_integer():
@@ -267,6 +329,12 @@ class ScenarioRequest(Closed):
         ):
             raise ValueError("Distinct plan identifiers required; no_op is implicit")
         for p in self.plans:
+            accepted = p.departure_offer_ids
+            if any(key not in offers for key in accepted) or len({offers[key] for key in accepted}) != len(accepted):
+                raise ValueError("Unknown or conflicting dedicated departure offer")
+            if any(o.accept_at > self.origin.at + timedelta(hours=self.horizon_hours)
+                   for b in self.departure_bookings for o in b.offers if o.id in accepted):
+                raise ValueError("Acceptance appointment extends beyond the forecast")
             priority = p.cleaning_at(self.origin.at)
             if p.cleaning_priority is not None and (
                 self.bed_turnover is None or p.cleaning_priority.unit_id not in ids
