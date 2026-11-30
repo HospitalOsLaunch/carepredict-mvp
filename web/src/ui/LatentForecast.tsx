@@ -178,7 +178,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
   result: OperationalScenarios; preferredUnit?: string; archived?: boolean;
 }) {
   const [unit, setUnit] = useState(preferredUnit && result.unit_ids.includes(preferredUnit) ? preferredUnit : result.unit_ids[0]!);
-  const [choice, setChoice] = useState("selected");
+  const [choice, setChoice] = useState("");
   const [sample, setSample] = useState(-1);
   const i = result.unit_ids.indexOf(unit);
   const limits = result.thresholds[unit];
@@ -199,6 +199,8 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
   const eligible = result.plans.filter(p => p.available_to_recommend).length;
   const olderArchive = archived && !selected.unit_wait_effects;
   const planHeading = olderArchive ? "Choix archivé" : "Plan recommandé";
+  const scope = selected.unit_wait_effects ? "exécutables à l’émission qui respectent les tolérances de chaque unité" : "encore réalisables à l’émission";
+  const onlyPlan = selected.unit_wait_effects ? " est le seul plan exécutable à l’émission qui respecte les tolérances de chaque unité." : " est le seul plan réalisable à l’émission.";
   return <>
     <p>Mesure le <time dateTime={result.observed_at}>{dateTime.format(new Date(result.observed_at))}</time>
       {" · reçue le "}<time dateTime={result.observations_available_at}>{dateTime.format(new Date(result.observations_available_at))}</time>
@@ -232,17 +234,13 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
       </section>}
         <h2>{review ? "Plan applicable en attendant l’arbitrage" : planHeading}</h2><p>
           <strong>{planName(selected, result.action_reference_at)}</strong>
-          {selected.unit_wait_effects
-            ? eligible === 1 ? " est le seul plan exécutable à l’émission qui respecte les tolérances de chaque unité." :
-              ` minimise l’attente moyenne parmi les ${eligible} plans exécutables à l’émission qui respectent les tolérances de chaque unité.`
-            : eligible === 1 ? " est le seul plan réalisable à l’émission." :
-            ` minimise l’attente moyenne parmi les ${eligible} plans encore réalisables à l’émission.`}
+          {eligible === 1 ? onlyPlan : ` minimise l’attente moyenne parmi les ${eligible} plans ${scope}.`}
           {" "}{result.plans.length} {result.plans.length === 1 ? "plan simulé." : "plans simulés."}
         </p></>}
     {olderArchive && <p>Cette émission a été archivée avant l’introduction du contrôle d’attente par unité.</p>}
-    <label>Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : "selected"}
+    <label>Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : ""}
       onChange={e => setChoice(e.target.value)}>
-      <option value="selected">{elapsedHorizon ? "Référence" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
+      <option value="">{elapsedHorizon ? "Référence" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
       {result.plans.map(p => <option key={p.id} value={p.id}>{planName(p, result.action_reference_at)}</option>)}
     </select></label>
     {!elapsedHorizon && !(shown.executable_at_issue ?? shown.available_to_recommend) && <p>

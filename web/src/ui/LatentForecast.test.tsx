@@ -138,7 +138,7 @@ test("identifies the disadvantaged unit and keeps the arbitration separate from 
   result.mode = "live";
   result.recommendation_status = "review_required";
   result.selected_plan = "no_op";
-  result.review_plan_id = "priority";
+  result.review_plan_id = "selected";
   result.unit_ids = ["U2", "U1"];
   const limits = { ...result.thresholds.U2!, max_added_wait_patient_minutes: 0, max_wait_exceedance_probability: 0 };
   result.thresholds = { U2: limits, U1: limits };
@@ -146,7 +146,7 @@ test("identifies the disadvantaged unit and keeps the arbitration separate from 
   const template = result.plans[0]!;
   const hold = { ...template, id: "no_op", moves: [], executable_at_issue: true,
     requires_unit_review: false, unit_wait_effects: { U2: zero, U1: zero } };
-  result.plans = [hold, { ...hold, id: "priority", available_to_recommend: false, requires_unit_review: true,
+  result.plans = [hold, { ...hold, id: "selected", available_to_recommend: false, requires_unit_review: true,
     cleaning_priority: { unit_id: "U2", start_min: 30, end_min: 150 },
     unit_wait_effects: { U2: { ...zero, expected_added_patient_minutes: -296 },
       U1: { expected_added_patient_minutes: 276, probability_worse: 1, probability_above_limit: 1, requires_review: true } } }];
@@ -156,6 +156,7 @@ test("identifies the disadvantaged unit and keeps the arbitration separate from 
   expect(screen.queryByRole("heading", { name: "Plan recommandé" })).toBeNull();
   expect(screen.getByRole("heading", { name: "Plan applicable en attendant l’arbitrage" })).toBeTruthy();
   expect(screen.getByText(/U1 · \+276 patients·min en moyenne/)).toBeTruthy();
+  expect(screen.queryByRole("cell", { name: "Arbitrage requis" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "Comparer le plan à arbitrer" }));
   const table = screen.getByRole("table", { name: /Effet du plan affiché/ });
   expect(within(table).getByRole("row", { name: /U1.*\+276.*Arbitrage requis/ })).toBeTruthy();
