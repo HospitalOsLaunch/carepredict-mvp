@@ -1,5 +1,7 @@
 # Cockpit H4 · observations retardées et début du pilote
 
+Les travaux suivants ajoutent la disponibilité des lits après bionettoyage, comparent les sorties neuronales utilisées pour les décisions et étendent le rejeu à huit heures. [Résultats sur deux cohortes synthétiques et mode d’emploi](LATENT_BED_TURNOVER_REVIEW.md)
+
 Le cockpit accepte une photographie datée de 10 h reçue à 10 h 07. Il conserve la photographie, estime l’évolution entre mesure et décision, puis calcule huit échéances futures, de 10 h 37 à 14 h 07. L’estimation de 10 h 07 et les événements supposés s’être produits entre les deux horloges conservent leur statut d’estimations.
 
 ## Préparer le graphe sur la machine locale

@@ -6,6 +6,34 @@ import { LatentForecast } from "./LatentForecast";
 
 afterEach(() => vi.restoreAllMocks());
 
+test("replays cleaning dispatch and an eight-hour bulletin from the cockpit", async () => {
+  const run = vi.spyOn(api, "replayLatentScenarios").mockImplementation(async raw => {
+    const input = raw as { origin:{at:string}; horizon_hours:4|8 };
+    const r = example(input.origin.at);
+    r.horizon_hours = input.horizon_hours;
+    r.bed_availability = "clean_after_discharge";
+    r.observed_bed_availability = { U2: {unavailable:2, ready:2} };
+    r.plans[0]!.cleaning_priority = {unit_id:"U2",start_min:0,end_min:120};
+    r.plans[0]!.moves = [];
+    for (const frame of r.plans[0]!.mean) frame[0]!.push(1,3);
+    return r;
+  });
+  render(<LatentForecast />);
+  await screen.findByRole("columnheader", {name:"Lits prêts"});
+  expect(screen.getByText(/Bionettoyage prioritaire en U2/, {selector:"strong"})).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Horizon des scénarios"), { target:{value:"8"}});
+  fireEvent.change(screen.getByLabelText("Priorité de bionettoyage à comparer"), {target:{value:"U2"}});
+  fireEvent.change(screen.getByLabelText("Sorties du réseau utilisées pour les flux"), {target:{value:"action_state"}});
+  await waitFor(() => {
+    expect(run.mock.calls.at(-1)?.[0]).toMatchObject({
+      horizon_hours:8, flow_readout:"action_state", bed_turnover:{teams:1},
+      plans:expect.arrayContaining([{id:"custom-clean",cleaning_priority:{unit_id:"U2",start_min:0,end_min:120}}]),
+    });
+    const body=run.mock.calls.at(-1)?.[0] as {context:Record<string,{programmed_activity:number[]}>};
+    expect(Object.values(body.context).every(b=>b.programmed_activity.length===16)).toBe(true);
+  });
+});
+
 function example(issuedAt: string): OperationalScenarios {
   const at = (minutes: number) => new Date(Date.parse(issuedAt) + minutes * 60_000).toISOString();
   const grid = Array.from({ length: 8 }, () => [[1, 2, 4, 3, 1, 1]]);

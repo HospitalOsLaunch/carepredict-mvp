@@ -1,0 +1,1925 @@
+{
+  "scope": "Independent synthetic evaluation; no hospital outcomes",
+  "base_main": "36c1f6abde7d29a3294e212bc403d3606ee952cf",
+  "protocol": "aec85f3",
+  "sites": 32,
+  "shifts": 256,
+  "forecast_draws": 32,
+  "evaluation_draws": 4,
+  "gates": {
+    "default_action_state": false
+  },
+  "weights_sha256": {
+    "synthetic_initial.pt": "0fc46b91ff0e6d60d555c1eef1b91dbcea3b3ef89b4fa17c424955c2e8790e27",
+    "flow_stay_weights.json": "c9ca1fe02c04645e10df8d3a16f2a09b621a06ff7220d592f03b57baba33f5f6"
+  },
+  "metrics": {
+    "work_only/ready_mae": {
+      "mean": 0.67626953125,
+      "ci95": [
+        0.611685848236084,
+        0.7390280723571777
+      ]
+    },
+    "work_only/queue_mae": {
+      "mean": 2.1171417236328125,
+      "ci95": [
+        1.9933185577392578,
+        2.2423236846923826
+      ]
+    },
+    "work_only/effect_mae": {
+      "mean": 23.1500244140625,
+      "ci95": [
+        20.44214630126953,
+        25.914104461669922
+      ]
+    },
+    "work_only/chosen_wait_vs_hold": {
+      "mean": -28.5498046875,
+      "ci95": [
+        -37.2235107421875,
+        -20.3023681640625
+      ]
+    },
+    "work_only/regret": {
+      "mean": 7.763671875,
+      "ci95": [
+        5.7861328125,
+        9.8291015625
+      ]
+    },
+    "full_state/ready_mae": {
+      "mean": 0.6748046875,
+      "ci95": [
+        0.6094056129455566,
+        0.738015079498291
+      ]
+    },
+    "full_state/queue_mae": {
+      "mean": 2.1171340942382812,
+      "ci95": [
+        1.9928943634033203,
+        2.2423015594482423
+      ]
+    },
+    "full_state/effect_mae": {
+      "mean": 23.360595703125,
+      "ci95": [
+        20.6253662109375,
+        26.122478485107422
+      ]
+    },
+    "full_state/chosen_wait_vs_hold": {
+      "mean": -28.623046875,
+      "ci95": [
+        -37.3095703125,
+        -20.419921875
+      ]
+    },
+    "full_state/regret": {
+      "mean": 7.6904296875,
+      "ci95": [
+        5.7271728515625,
+        9.712280273437502
+      ]
+    },
+    "action_observed/ready_mae": {
+      "mean": 0.68389892578125,
+      "ci95": [
+        0.6189268112182618,
+        0.7466484069824219
+      ]
+    },
+    "action_observed/queue_mae": {
+      "mean": 2.1224594116210938,
+      "ci95": [
+        1.998590850830078,
+        2.2469794273376467
+      ]
+    },
+    "action_observed/effect_mae": {
+      "mean": 23.2745361328125,
+      "ci95": [
+        20.83154296875,
+        25.875354766845707
+      ]
+    },
+    "action_observed/chosen_wait_vs_hold": {
+      "mean": -28.59375,
+      "ci95": [
+        -37.4857177734375,
+        -20.345947265624996
+      ]
+    },
+    "action_observed/regret": {
+      "mean": 7.7197265625,
+      "ci95": [
+        5.80078125,
+        9.66796875
+      ]
+    },
+    "action_state/ready_mae": {
+      "mean": 0.6878166198730469,
+      "ci95": [
+        0.6237076759338379,
+        0.7492660522460938
+      ]
+    },
+    "action_state/queue_mae": {
+      "mean": 2.1187667846679688,
+      "ci95": [
+        1.9948841094970704,
+        2.2442748069763185
+      ]
+    },
+    "action_state/effect_mae": {
+      "mean": 23.07586669921875,
+      "ci95": [
+        20.60826873779297,
+        25.6812744140625
+      ]
+    },
+    "action_state/chosen_wait_vs_hold": {
+      "mean": -29.208984375,
+      "ci95": [
+        -38.0430908203125,
+        -21.0205078125
+      ]
+    },
+    "action_state/regret": {
+      "mean": 7.1044921875,
+      "ci95": [
+        5.2584228515625,
+        9.053100585937502
+      ]
+    },
+    "full_choice_changed": {
+      "mean": 0.05078125,
+      "ci95": [
+        0.0234375,
+        0.08203125
+      ]
+    },
+    "action_choice_changed": {
+      "mean": 0.12109375,
+      "ci95": [
+        0.078125,
+        0.1640625
+      ]
+    },
+    "graph_choice_changed": {
+      "mean": 0.11328125,
+      "ci95": [
+        0.0703125,
+        0.16025390625000036
+      ]
+    }
+  },
+  "paired": {
+    "effect_graph_vs_mask": {
+      "mean": -0.19866943359375,
+      "ci95": [
+        -0.6807403564453125,
+        0.24995040893554693
+      ]
+    },
+    "effect_graph_vs_reference": {
+      "mean": -0.07415771484375,
+      "ci95": [
+        -0.8249473571777344,
+        0.6820907592773439
+      ]
+    },
+    "chosen_wait_graph_vs_reference": {
+      "mean": -0.6591796875,
+      "ci95": [
+        -1.5234375,
+        0.1025390625
+      ]
+    },
+    "chosen_wait_graph_vs_mask": {
+      "mean": -0.615234375,
+      "ci95": [
+        -1.4501953125,
+        0.1904296875
+      ]
+    }
+  },
+  "decisions": {
+    "work_only": {
+      "clean-U0": 69,
+      "nurse": 20,
+      "combined": 34,
+      "no_op": 49,
+      "clean-U1": 84
+    },
+    "full_state": {
+      "clean-U0": 68,
+      "nurse": 21,
+      "combined": 35,
+      "no_op": 48,
+      "clean-U1": 84
+    },
+    "action_observed": {
+      "clean-U0": 68,
+      "nurse": 18,
+      "combined": 30,
+      "no_op": 47,
+      "clean-U1": 93
+    },
+    "action_state": {
+      "clean-U0": 68,
+      "nurse": 18,
+      "combined": 33,
+      "no_op": 49,
+      "clean-U1": 88
+    }
+  },
+  "site_rows": [
+    {
+      "site": 2600,
+      "metrics": {
+        "work_only/ready_mae": 0.61474609375,
+        "work_only/queue_mae": 1.5633544921875,
+        "work_only/effect_mae": 27.861328125,
+        "work_only/chosen_wait_vs_hold": -14.53125,
+        "work_only/regret": 7.03125,
+        "full_state/ready_mae": 0.6160888671875,
+        "full_state/queue_mae": 1.564208984375,
+        "full_state/effect_mae": 28.388671875,
+        "full_state/chosen_wait_vs_hold": -14.53125,
+        "full_state/regret": 7.03125,
+        "action_observed/ready_mae": 0.6162109375,
+        "action_observed/queue_mae": 1.57568359375,
+        "action_observed/effect_mae": 27.041015625,
+        "action_observed/chosen_wait_vs_hold": -14.53125,
+        "action_observed/regret": 7.03125,
+        "action_state/ready_mae": 0.624755859375,
+        "action_state/queue_mae": 1.578369140625,
+        "action_state/effect_mae": 25.9423828125,
+        "action_state/chosen_wait_vs_hold": -14.53125,
+        "action_state/regret": 7.03125,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 3,
+          "nurse": 2,
+          "combined": 2,
+          "no_op": 1
+        },
+        "full_state": {
+          "clean-U0": 3,
+          "nurse": 2,
+          "combined": 2,
+          "no_op": 1
+        },
+        "action_observed": {
+          "clean-U0": 3,
+          "nurse": 2,
+          "combined": 2,
+          "no_op": 1
+        },
+        "action_state": {
+          "clean-U0": 3,
+          "nurse": 2,
+          "combined": 2,
+          "no_op": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2601,
+      "metrics": {
+        "work_only/ready_mae": 0.6925048828125,
+        "work_only/queue_mae": 1.76708984375,
+        "work_only/effect_mae": 21.474609375,
+        "work_only/chosen_wait_vs_hold": -88.125,
+        "work_only/regret": 7.5,
+        "full_state/ready_mae": 0.69189453125,
+        "full_state/queue_mae": 1.766845703125,
+        "full_state/effect_mae": 22.1337890625,
+        "full_state/chosen_wait_vs_hold": -88.125,
+        "full_state/regret": 7.5,
+        "action_observed/ready_mae": 0.7088623046875,
+        "action_observed/queue_mae": 1.7568359375,
+        "action_observed/effect_mae": 21.650390625,
+        "action_observed/chosen_wait_vs_hold": -88.125,
+        "action_observed/regret": 7.5,
+        "action_state/ready_mae": 0.712646484375,
+        "action_state/queue_mae": 1.7506103515625,
+        "action_state/effect_mae": 20.361328125,
+        "action_state/chosen_wait_vs_hold": -88.125,
+        "action_state/regret": 7.5,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "combined": 1,
+          "clean-U1": 6,
+          "nurse": 1
+        },
+        "full_state": {
+          "combined": 1,
+          "clean-U1": 6,
+          "nurse": 1
+        },
+        "action_observed": {
+          "combined": 1,
+          "clean-U1": 6,
+          "nurse": 1
+        },
+        "action_state": {
+          "combined": 1,
+          "clean-U1": 6,
+          "nurse": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2602,
+      "metrics": {
+        "work_only/ready_mae": 0.8157958984375,
+        "work_only/queue_mae": 1.812255859375,
+        "work_only/effect_mae": 35.2001953125,
+        "work_only/chosen_wait_vs_hold": -19.21875,
+        "work_only/regret": 15.9375,
+        "full_state/ready_mae": 0.8115234375,
+        "full_state/queue_mae": 1.81298828125,
+        "full_state/effect_mae": 35.0244140625,
+        "full_state/chosen_wait_vs_hold": -19.21875,
+        "full_state/regret": 15.9375,
+        "action_observed/ready_mae": 0.808837890625,
+        "action_observed/queue_mae": 1.8184814453125,
+        "action_observed/effect_mae": 30.6591796875,
+        "action_observed/chosen_wait_vs_hold": -31.40625,
+        "action_observed/regret": 3.75,
+        "action_state/ready_mae": 0.811279296875,
+        "action_state/queue_mae": 1.806396484375,
+        "action_state/effect_mae": 31.8896484375,
+        "action_state/chosen_wait_vs_hold": -28.59375,
+        "action_state/regret": 6.5625,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "no_op": 2,
+          "clean-U1": 4,
+          "combined": 1,
+          "clean-U0": 1
+        },
+        "full_state": {
+          "no_op": 2,
+          "clean-U1": 4,
+          "combined": 1,
+          "clean-U0": 1
+        },
+        "action_observed": {
+          "no_op": 1,
+          "clean-U1": 6,
+          "clean-U0": 1
+        },
+        "action_state": {
+          "no_op": 1,
+          "clean-U1": 5,
+          "combined": 1,
+          "clean-U0": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2603,
+      "metrics": {
+        "work_only/ready_mae": 0.595703125,
+        "work_only/queue_mae": 2.42431640625,
+        "work_only/effect_mae": 16.9921875,
+        "work_only/chosen_wait_vs_hold": -5.625,
+        "work_only/regret": 2.34375,
+        "full_state/ready_mae": 0.595703125,
+        "full_state/queue_mae": 2.4237060546875,
+        "full_state/effect_mae": 16.435546875,
+        "full_state/chosen_wait_vs_hold": -5.625,
+        "full_state/regret": 2.34375,
+        "action_observed/ready_mae": 0.605224609375,
+        "action_observed/queue_mae": 2.4345703125,
+        "action_observed/effect_mae": 17.607421875,
+        "action_observed/chosen_wait_vs_hold": -5.625,
+        "action_observed/regret": 2.34375,
+        "action_state/ready_mae": 0.6119384765625,
+        "action_state/queue_mae": 2.431884765625,
+        "action_state/effect_mae": 18.310546875,
+        "action_state/chosen_wait_vs_hold": -5.625,
+        "action_state/regret": 2.34375,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 2,
+          "clean-U1": 4,
+          "no_op": 2
+        },
+        "full_state": {
+          "clean-U0": 2,
+          "clean-U1": 4,
+          "no_op": 2
+        },
+        "action_observed": {
+          "clean-U0": 2,
+          "clean-U1": 4,
+          "no_op": 2
+        },
+        "action_state": {
+          "clean-U0": 2,
+          "clean-U1": 4,
+          "no_op": 2
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2604,
+      "metrics": {
+        "work_only/ready_mae": 0.5987548828125,
+        "work_only/queue_mae": 2.0340576171875,
+        "work_only/effect_mae": 23.818359375,
+        "work_only/chosen_wait_vs_hold": 4.6875,
+        "work_only/regret": 17.34375,
+        "full_state/ready_mae": 0.5892333984375,
+        "full_state/queue_mae": 2.0283203125,
+        "full_state/effect_mae": 23.8330078125,
+        "full_state/chosen_wait_vs_hold": 4.6875,
+        "full_state/regret": 17.34375,
+        "action_observed/ready_mae": 0.6068115234375,
+        "action_observed/queue_mae": 2.0299072265625,
+        "action_observed/effect_mae": 27.685546875,
+        "action_observed/chosen_wait_vs_hold": 4.6875,
+        "action_observed/regret": 17.34375,
+        "action_state/ready_mae": 0.61572265625,
+        "action_state/queue_mae": 2.02490234375,
+        "action_state/effect_mae": 27.0556640625,
+        "action_state/chosen_wait_vs_hold": 4.6875,
+        "action_state/regret": 17.34375,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U1": 5,
+          "clean-U0": 2,
+          "no_op": 1
+        },
+        "full_state": {
+          "clean-U1": 5,
+          "clean-U0": 2,
+          "no_op": 1
+        },
+        "action_observed": {
+          "clean-U1": 5,
+          "clean-U0": 2,
+          "no_op": 1
+        },
+        "action_state": {
+          "clean-U1": 5,
+          "clean-U0": 2,
+          "no_op": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2605,
+      "metrics": {
+        "work_only/ready_mae": 0.878662109375,
+        "work_only/queue_mae": 1.992431640625,
+        "work_only/effect_mae": 31.962890625,
+        "work_only/chosen_wait_vs_hold": -36.09375,
+        "work_only/regret": 12.1875,
+        "full_state/ready_mae": 0.8779296875,
+        "full_state/queue_mae": 1.990478515625,
+        "full_state/effect_mae": 33.017578125,
+        "full_state/chosen_wait_vs_hold": -36.09375,
+        "full_state/regret": 12.1875,
+        "action_observed/ready_mae": 0.9110107421875,
+        "action_observed/queue_mae": 2.0068359375,
+        "action_observed/effect_mae": 28.5205078125,
+        "action_observed/chosen_wait_vs_hold": -34.21875,
+        "action_observed/regret": 14.0625,
+        "action_state/ready_mae": 0.9000244140625,
+        "action_state/queue_mae": 1.9910888671875,
+        "action_state/effect_mae": 29.6484375,
+        "action_state/chosen_wait_vs_hold": -36.09375,
+        "action_state/regret": 12.1875,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "no_op": 1,
+          "combined": 3,
+          "clean-U1": 2,
+          "clean-U0": 1,
+          "nurse": 1
+        },
+        "full_state": {
+          "no_op": 1,
+          "combined": 3,
+          "clean-U1": 2,
+          "clean-U0": 1,
+          "nurse": 1
+        },
+        "action_observed": {
+          "no_op": 1,
+          "clean-U1": 3,
+          "combined": 3,
+          "clean-U0": 1
+        },
+        "action_state": {
+          "no_op": 1,
+          "combined": 4,
+          "clean-U1": 2,
+          "clean-U0": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2606,
+      "metrics": {
+        "work_only/ready_mae": 0.8834228515625,
+        "work_only/queue_mae": 1.9136962890625,
+        "work_only/effect_mae": 24.9609375,
+        "work_only/chosen_wait_vs_hold": -5.15625,
+        "work_only/regret": 4.21875,
+        "full_state/ready_mae": 0.8857421875,
+        "full_state/queue_mae": 1.9117431640625,
+        "full_state/effect_mae": 25.1953125,
+        "full_state/chosen_wait_vs_hold": -5.15625,
+        "full_state/regret": 4.21875,
+        "action_observed/ready_mae": 0.90576171875,
+        "action_observed/queue_mae": 1.9156494140625,
+        "action_observed/effect_mae": 25.0927734375,
+        "action_observed/chosen_wait_vs_hold": -1.875,
+        "action_observed/regret": 7.5,
+        "action_state/ready_mae": 0.90478515625,
+        "action_state/queue_mae": 1.907958984375,
+        "action_state/effect_mae": 21.2548828125,
+        "action_state/chosen_wait_vs_hold": -5.15625,
+        "action_state/regret": 4.21875,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 2,
+          "no_op": 2,
+          "clean-U1": 3,
+          "nurse": 1
+        },
+        "full_state": {
+          "clean-U0": 2,
+          "no_op": 2,
+          "clean-U1": 3,
+          "nurse": 1
+        },
+        "action_observed": {
+          "clean-U0": 3,
+          "no_op": 1,
+          "clean-U1": 3,
+          "nurse": 1
+        },
+        "action_state": {
+          "clean-U0": 2,
+          "no_op": 2,
+          "clean-U1": 3,
+          "nurse": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2607,
+      "metrics": {
+        "work_only/ready_mae": 0.8721923828125,
+        "work_only/queue_mae": 2.5330810546875,
+        "work_only/effect_mae": 36.328125,
+        "work_only/chosen_wait_vs_hold": -38.90625,
+        "work_only/regret": 6.5625,
+        "full_state/ready_mae": 0.8721923828125,
+        "full_state/queue_mae": 2.533935546875,
+        "full_state/effect_mae": 36.4453125,
+        "full_state/chosen_wait_vs_hold": -38.90625,
+        "full_state/regret": 6.5625,
+        "action_observed/ready_mae": 0.8685302734375,
+        "action_observed/queue_mae": 2.55615234375,
+        "action_observed/effect_mae": 34.7607421875,
+        "action_observed/chosen_wait_vs_hold": -38.90625,
+        "action_observed/regret": 6.5625,
+        "action_state/ready_mae": 0.8631591796875,
+        "action_state/queue_mae": 2.553955078125,
+        "action_state/effect_mae": 33.0322265625,
+        "action_state/chosen_wait_vs_hold": -38.90625,
+        "action_state/regret": 6.5625,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.25,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U1": 1,
+          "clean-U0": 2,
+          "combined": 2,
+          "no_op": 3
+        },
+        "full_state": {
+          "clean-U1": 1,
+          "clean-U0": 2,
+          "combined": 2,
+          "no_op": 3
+        },
+        "action_observed": {
+          "clean-U1": 1,
+          "clean-U0": 4,
+          "combined": 2,
+          "no_op": 1
+        },
+        "action_state": {
+          "clean-U1": 1,
+          "clean-U0": 4,
+          "combined": 2,
+          "no_op": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2608,
+      "metrics": {
+        "work_only/ready_mae": 0.5704345703125,
+        "work_only/queue_mae": 2.002685546875,
+        "work_only/effect_mae": 21.123046875,
+        "work_only/chosen_wait_vs_hold": -52.5,
+        "work_only/regret": 0.0,
+        "full_state/ready_mae": 0.571044921875,
+        "full_state/queue_mae": 2.003173828125,
+        "full_state/effect_mae": 21.591796875,
+        "full_state/chosen_wait_vs_hold": -52.5,
+        "full_state/regret": 0.0,
+        "action_observed/ready_mae": 0.6123046875,
+        "action_observed/queue_mae": 1.9930419921875,
+        "action_observed/effect_mae": 23.583984375,
+        "action_observed/chosen_wait_vs_hold": -52.5,
+        "action_observed/regret": 0.0,
+        "action_state/ready_mae": 0.5994873046875,
+        "action_state/queue_mae": 1.98486328125,
+        "action_state/effect_mae": 23.7890625,
+        "action_state/chosen_wait_vs_hold": -52.5,
+        "action_state/regret": 0.0,
+        "full_choice_changed": 0.125,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U1": 6,
+          "clean-U0": 2
+        },
+        "full_state": {
+          "clean-U0": 3,
+          "clean-U1": 5
+        },
+        "action_observed": {
+          "clean-U1": 6,
+          "clean-U0": 2
+        },
+        "action_state": {
+          "clean-U1": 6,
+          "clean-U0": 2
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2609,
+      "metrics": {
+        "work_only/ready_mae": 0.5595703125,
+        "work_only/queue_mae": 2.306640625,
+        "work_only/effect_mae": 18.8818359375,
+        "work_only/chosen_wait_vs_hold": -87.1875,
+        "work_only/regret": 0.0,
+        "full_state/ready_mae": 0.557373046875,
+        "full_state/queue_mae": 2.306884765625,
+        "full_state/effect_mae": 18.3251953125,
+        "full_state/chosen_wait_vs_hold": -87.1875,
+        "full_state/regret": 0.0,
+        "action_observed/ready_mae": 0.566650390625,
+        "action_observed/queue_mae": 2.320556640625,
+        "action_observed/effect_mae": 16.875,
+        "action_observed/chosen_wait_vs_hold": -87.1875,
+        "action_observed/regret": 0.0,
+        "action_state/ready_mae": 0.5758056640625,
+        "action_state/queue_mae": 2.3193359375,
+        "action_state/effect_mae": 17.6953125,
+        "action_state/chosen_wait_vs_hold": -87.1875,
+        "action_state/regret": 0.0,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 3,
+          "nurse": 3,
+          "combined": 2
+        },
+        "full_state": {
+          "clean-U0": 3,
+          "nurse": 3,
+          "combined": 2
+        },
+        "action_observed": {
+          "clean-U0": 3,
+          "nurse": 3,
+          "combined": 2
+        },
+        "action_state": {
+          "clean-U0": 3,
+          "nurse": 3,
+          "combined": 2
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2610,
+      "metrics": {
+        "work_only/ready_mae": 0.3861083984375,
+        "work_only/queue_mae": 3.1988525390625,
+        "work_only/effect_mae": 14.6337890625,
+        "work_only/chosen_wait_vs_hold": -9.375,
+        "work_only/regret": 6.5625,
+        "full_state/ready_mae": 0.3704833984375,
+        "full_state/queue_mae": 3.2174072265625,
+        "full_state/effect_mae": 13.0517578125,
+        "full_state/chosen_wait_vs_hold": -13.125,
+        "full_state/regret": 2.8125,
+        "action_observed/ready_mae": 0.407470703125,
+        "action_observed/queue_mae": 3.20361328125,
+        "action_observed/effect_mae": 18.10546875,
+        "action_observed/chosen_wait_vs_hold": -9.375,
+        "action_observed/regret": 6.5625,
+        "action_state/ready_mae": 0.4129638671875,
+        "action_state/queue_mae": 3.2010498046875,
+        "action_state/effect_mae": 14.8388671875,
+        "action_state/chosen_wait_vs_hold": -11.25,
+        "action_state/regret": 4.6875,
+        "full_choice_changed": 0.25,
+        "action_choice_changed": 0.375,
+        "graph_choice_changed": 0.375
+      },
+      "decisions": {
+        "work_only": {
+          "combined": 3,
+          "nurse": 3,
+          "clean-U1": 2
+        },
+        "full_state": {
+          "combined": 2,
+          "clean-U0": 1,
+          "clean-U1": 3,
+          "nurse": 2
+        },
+        "action_observed": {
+          "combined": 3,
+          "nurse": 3,
+          "clean-U1": 2
+        },
+        "action_state": {
+          "combined": 3,
+          "clean-U0": 1,
+          "clean-U1": 2,
+          "nurse": 2
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2611,
+      "metrics": {
+        "work_only/ready_mae": 0.298583984375,
+        "work_only/queue_mae": 2.197509765625,
+        "work_only/effect_mae": 16.1279296875,
+        "work_only/chosen_wait_vs_hold": 0.0,
+        "work_only/regret": 8.90625,
+        "full_state/ready_mae": 0.294189453125,
+        "full_state/queue_mae": 2.2027587890625,
+        "full_state/effect_mae": 16.435546875,
+        "full_state/chosen_wait_vs_hold": 0.0,
+        "full_state/regret": 8.90625,
+        "action_observed/ready_mae": 0.2967529296875,
+        "action_observed/queue_mae": 2.207275390625,
+        "action_observed/effect_mae": 15.9375,
+        "action_observed/chosen_wait_vs_hold": -1.875,
+        "action_observed/regret": 7.03125,
+        "action_state/ready_mae": 0.30615234375,
+        "action_state/queue_mae": 2.2059326171875,
+        "action_state/effect_mae": 15.5712890625,
+        "action_state/chosen_wait_vs_hold": 0.0,
+        "action_state/regret": 8.90625,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.25,
+        "graph_choice_changed": 0.25
+      },
+      "decisions": {
+        "work_only": {
+          "combined": 2,
+          "nurse": 1,
+          "clean-U0": 1,
+          "clean-U1": 2,
+          "no_op": 2
+        },
+        "full_state": {
+          "combined": 2,
+          "nurse": 1,
+          "clean-U0": 1,
+          "clean-U1": 2,
+          "no_op": 2
+        },
+        "action_observed": {
+          "clean-U1": 4,
+          "nurse": 1,
+          "clean-U0": 1,
+          "no_op": 2
+        },
+        "action_state": {
+          "clean-U1": 2,
+          "nurse": 1,
+          "clean-U0": 1,
+          "no_op": 3,
+          "combined": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2612,
+      "metrics": {
+        "work_only/ready_mae": 0.8123779296875,
+        "work_only/queue_mae": 1.8687744140625,
+        "work_only/effect_mae": 30.1025390625,
+        "work_only/chosen_wait_vs_hold": -74.53125,
+        "work_only/regret": 8.90625,
+        "full_state/ready_mae": 0.81201171875,
+        "full_state/queue_mae": 1.867431640625,
+        "full_state/effect_mae": 30.6298828125,
+        "full_state/chosen_wait_vs_hold": -74.53125,
+        "full_state/regret": 8.90625,
+        "action_observed/ready_mae": 0.8118896484375,
+        "action_observed/queue_mae": 1.856689453125,
+        "action_observed/effect_mae": 27.7294921875,
+        "action_observed/chosen_wait_vs_hold": -78.75,
+        "action_observed/regret": 4.6875,
+        "action_state/ready_mae": 0.8116455078125,
+        "action_state/queue_mae": 1.8538818359375,
+        "action_state/effect_mae": 27.4365234375,
+        "action_state/chosen_wait_vs_hold": -77.8125,
+        "action_state/regret": 5.625,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.25,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 4,
+          "nurse": 2,
+          "no_op": 1,
+          "clean-U1": 1
+        },
+        "full_state": {
+          "clean-U0": 4,
+          "nurse": 2,
+          "no_op": 1,
+          "clean-U1": 1
+        },
+        "action_observed": {
+          "clean-U0": 5,
+          "nurse": 2,
+          "clean-U1": 1
+        },
+        "action_state": {
+          "clean-U0": 5,
+          "nurse": 1,
+          "no_op": 1,
+          "clean-U1": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2613,
+      "metrics": {
+        "work_only/ready_mae": 0.421142578125,
+        "work_only/queue_mae": 1.7901611328125,
+        "work_only/effect_mae": 3.515625,
+        "work_only/chosen_wait_vs_hold": -9.375,
+        "work_only/regret": 0.0,
+        "full_state/ready_mae": 0.4193115234375,
+        "full_state/queue_mae": 1.7890625,
+        "full_state/effect_mae": 3.69140625,
+        "full_state/chosen_wait_vs_hold": -9.375,
+        "full_state/regret": 0.0,
+        "action_observed/ready_mae": 0.427978515625,
+        "action_observed/queue_mae": 1.791015625,
+        "action_observed/effect_mae": 4.658203125,
+        "action_observed/chosen_wait_vs_hold": -9.375,
+        "action_observed/regret": 0.0,
+        "action_state/ready_mae": 0.4332275390625,
+        "action_state/queue_mae": 1.787841796875,
+        "action_state/effect_mae": 4.21875,
+        "action_state/chosen_wait_vs_hold": -9.375,
+        "action_state/regret": 0.0,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "no_op": 4,
+          "clean-U1": 2,
+          "clean-U0": 2
+        },
+        "full_state": {
+          "no_op": 4,
+          "clean-U1": 2,
+          "clean-U0": 2
+        },
+        "action_observed": {
+          "no_op": 4,
+          "clean-U1": 2,
+          "clean-U0": 2
+        },
+        "action_state": {
+          "no_op": 4,
+          "clean-U1": 2,
+          "clean-U0": 2
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2614,
+      "metrics": {
+        "work_only/ready_mae": 1.0255126953125,
+        "work_only/queue_mae": 1.85986328125,
+        "work_only/effect_mae": 35.8740234375,
+        "work_only/chosen_wait_vs_hold": -45.0,
+        "work_only/regret": 9.375,
+        "full_state/ready_mae": 1.025146484375,
+        "full_state/queue_mae": 1.860595703125,
+        "full_state/effect_mae": 36.6064453125,
+        "full_state/chosen_wait_vs_hold": -45.0,
+        "full_state/regret": 9.375,
+        "action_observed/ready_mae": 1.01904296875,
+        "action_observed/queue_mae": 1.8929443359375,
+        "action_observed/effect_mae": 38.5546875,
+        "action_observed/chosen_wait_vs_hold": -39.84375,
+        "action_observed/regret": 14.53125,
+        "action_state/ready_mae": 1.0244140625,
+        "action_state/queue_mae": 1.875244140625,
+        "action_state/effect_mae": 37.8955078125,
+        "action_state/chosen_wait_vs_hold": -45.0,
+        "action_state/regret": 9.375,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "combined": 6,
+          "clean-U0": 2
+        },
+        "full_state": {
+          "combined": 6,
+          "clean-U0": 2
+        },
+        "action_observed": {
+          "combined": 5,
+          "clean-U0": 2,
+          "no_op": 1
+        },
+        "action_state": {
+          "combined": 6,
+          "clean-U0": 2
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2615,
+      "metrics": {
+        "work_only/ready_mae": 0.4197998046875,
+        "work_only/queue_mae": 2.552001953125,
+        "work_only/effect_mae": 16.69921875,
+        "work_only/chosen_wait_vs_hold": -10.3125,
+        "work_only/regret": 2.8125,
+        "full_state/ready_mae": 0.4110107421875,
+        "full_state/queue_mae": 2.5533447265625,
+        "full_state/effect_mae": 19.5556640625,
+        "full_state/chosen_wait_vs_hold": -3.75,
+        "full_state/regret": 9.375,
+        "action_observed/ready_mae": 0.434326171875,
+        "action_observed/queue_mae": 2.5723876953125,
+        "action_observed/effect_mae": 17.0361328125,
+        "action_observed/chosen_wait_vs_hold": -5.625,
+        "action_observed/regret": 7.5,
+        "action_state/ready_mae": 0.43896484375,
+        "action_state/queue_mae": 2.56982421875,
+        "action_state/effect_mae": 18.3837890625,
+        "action_state/chosen_wait_vs_hold": -4.6875,
+        "action_state/regret": 8.4375,
+        "full_choice_changed": 0.25,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.25
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 3,
+          "clean-U1": 3,
+          "no_op": 2
+        },
+        "full_state": {
+          "clean-U0": 3,
+          "clean-U1": 2,
+          "combined": 1,
+          "no_op": 1,
+          "nurse": 1
+        },
+        "action_observed": {
+          "clean-U0": 2,
+          "no_op": 3,
+          "clean-U1": 3
+        },
+        "action_state": {
+          "clean-U0": 3,
+          "clean-U1": 3,
+          "no_op": 1,
+          "nurse": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2616,
+      "metrics": {
+        "work_only/ready_mae": 0.7589111328125,
+        "work_only/queue_mae": 2.1580810546875,
+        "work_only/effect_mae": 26.0595703125,
+        "work_only/chosen_wait_vs_hold": -41.25,
+        "work_only/regret": 16.875,
+        "full_state/ready_mae": 0.7587890625,
+        "full_state/queue_mae": 2.15771484375,
+        "full_state/effect_mae": 26.396484375,
+        "full_state/chosen_wait_vs_hold": -41.25,
+        "full_state/regret": 16.875,
+        "action_observed/ready_mae": 0.7747802734375,
+        "action_observed/queue_mae": 2.1358642578125,
+        "action_observed/effect_mae": 25.224609375,
+        "action_observed/chosen_wait_vs_hold": -42.1875,
+        "action_observed/regret": 15.9375,
+        "action_state/ready_mae": 0.7841796875,
+        "action_state/queue_mae": 2.1273193359375,
+        "action_state/effect_mae": 24.990234375,
+        "action_state/chosen_wait_vs_hold": -42.1875,
+        "action_state/regret": 15.9375,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "no_op": 1,
+          "combined": 1,
+          "clean-U0": 4,
+          "nurse": 2
+        },
+        "full_state": {
+          "no_op": 1,
+          "combined": 1,
+          "clean-U0": 4,
+          "nurse": 2
+        },
+        "action_observed": {
+          "no_op": 2,
+          "combined": 1,
+          "clean-U0": 4,
+          "nurse": 1
+        },
+        "action_state": {
+          "no_op": 2,
+          "combined": 1,
+          "clean-U0": 4,
+          "nurse": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2617,
+      "metrics": {
+        "work_only/ready_mae": 0.7562255859375,
+        "work_only/queue_mae": 2.2938232421875,
+        "work_only/effect_mae": 22.734375,
+        "work_only/chosen_wait_vs_hold": -22.5,
+        "work_only/regret": 2.8125,
+        "full_state/ready_mae": 0.7578125,
+        "full_state/queue_mae": 2.2933349609375,
+        "full_state/effect_mae": 22.646484375,
+        "full_state/chosen_wait_vs_hold": -22.5,
+        "full_state/regret": 2.8125,
+        "action_observed/ready_mae": 0.760986328125,
+        "action_observed/queue_mae": 2.2855224609375,
+        "action_observed/effect_mae": 22.646484375,
+        "action_observed/chosen_wait_vs_hold": -22.5,
+        "action_observed/regret": 2.8125,
+        "action_state/ready_mae": 0.767333984375,
+        "action_state/queue_mae": 2.28466796875,
+        "action_state/effect_mae": 21.416015625,
+        "action_state/chosen_wait_vs_hold": -22.5,
+        "action_state/regret": 2.8125,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U1": 4,
+          "no_op": 3,
+          "clean-U0": 1
+        },
+        "full_state": {
+          "clean-U1": 4,
+          "no_op": 3,
+          "clean-U0": 1
+        },
+        "action_observed": {
+          "clean-U1": 4,
+          "no_op": 3,
+          "clean-U0": 1
+        },
+        "action_state": {
+          "clean-U1": 4,
+          "no_op": 3,
+          "clean-U0": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2618,
+      "metrics": {
+        "work_only/ready_mae": 0.8876953125,
+        "work_only/queue_mae": 1.807861328125,
+        "work_only/effect_mae": 25.078125,
+        "work_only/chosen_wait_vs_hold": -45.46875,
+        "work_only/regret": 0.0,
+        "full_state/ready_mae": 0.8875732421875,
+        "full_state/queue_mae": 1.8070068359375,
+        "full_state/effect_mae": 25.83984375,
+        "full_state/chosen_wait_vs_hold": -45.46875,
+        "full_state/regret": 0.0,
+        "action_observed/ready_mae": 0.885986328125,
+        "action_observed/queue_mae": 1.81884765625,
+        "action_observed/effect_mae": 30.205078125,
+        "action_observed/chosen_wait_vs_hold": -45.46875,
+        "action_observed/regret": 0.0,
+        "action_state/ready_mae": 0.8883056640625,
+        "action_state/queue_mae": 1.8011474609375,
+        "action_state/effect_mae": 28.65234375,
+        "action_state/chosen_wait_vs_hold": -45.46875,
+        "action_state/regret": 0.0,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 3,
+          "clean-U1": 5
+        },
+        "full_state": {
+          "clean-U0": 3,
+          "clean-U1": 5
+        },
+        "action_observed": {
+          "clean-U0": 3,
+          "clean-U1": 5
+        },
+        "action_state": {
+          "clean-U0": 3,
+          "clean-U1": 5
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2619,
+      "metrics": {
+        "work_only/ready_mae": 0.9110107421875,
+        "work_only/queue_mae": 1.8192138671875,
+        "work_only/effect_mae": 28.4619140625,
+        "work_only/chosen_wait_vs_hold": -12.1875,
+        "work_only/regret": 12.1875,
+        "full_state/ready_mae": 0.9130859375,
+        "full_state/queue_mae": 1.818359375,
+        "full_state/effect_mae": 28.974609375,
+        "full_state/chosen_wait_vs_hold": -15.9375,
+        "full_state/regret": 8.4375,
+        "action_observed/ready_mae": 0.94482421875,
+        "action_observed/queue_mae": 1.8343505859375,
+        "action_observed/effect_mae": 26.162109375,
+        "action_observed/chosen_wait_vs_hold": -12.1875,
+        "action_observed/regret": 12.1875,
+        "action_state/ready_mae": 0.9388427734375,
+        "action_state/queue_mae": 1.843505859375,
+        "action_state/effect_mae": 26.748046875,
+        "action_state/chosen_wait_vs_hold": -15.9375,
+        "action_state/regret": 8.4375,
+        "full_choice_changed": 0.125,
+        "action_choice_changed": 0.25,
+        "graph_choice_changed": 0.25
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U1": 1,
+          "combined": 1,
+          "clean-U0": 3,
+          "nurse": 1,
+          "no_op": 2
+        },
+        "full_state": {
+          "clean-U1": 1,
+          "combined": 1,
+          "clean-U0": 2,
+          "nurse": 2,
+          "no_op": 2
+        },
+        "action_observed": {
+          "clean-U1": 1,
+          "combined": 2,
+          "no_op": 3,
+          "clean-U0": 2
+        },
+        "action_state": {
+          "clean-U1": 1,
+          "combined": 1,
+          "no_op": 3,
+          "nurse": 2,
+          "clean-U0": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2620,
+      "metrics": {
+        "work_only/ready_mae": 0.6085205078125,
+        "work_only/queue_mae": 2.215087890625,
+        "work_only/effect_mae": 14.853515625,
+        "work_only/chosen_wait_vs_hold": 3.28125,
+        "work_only/regret": 12.1875,
+        "full_state/ready_mae": 0.60107421875,
+        "full_state/queue_mae": 2.2059326171875,
+        "full_state/effect_mae": 16.69921875,
+        "full_state/chosen_wait_vs_hold": 2.8125,
+        "full_state/regret": 11.71875,
+        "action_observed/ready_mae": 0.6046142578125,
+        "action_observed/queue_mae": 2.23095703125,
+        "action_observed/effect_mae": 16.2890625,
+        "action_observed/chosen_wait_vs_hold": 2.8125,
+        "action_observed/regret": 11.71875,
+        "action_state/ready_mae": 0.61279296875,
+        "action_state/queue_mae": 2.2232666015625,
+        "action_state/effect_mae": 19.5556640625,
+        "action_state/chosen_wait_vs_hold": 0.0,
+        "action_state/regret": 8.90625,
+        "full_choice_changed": 0.125,
+        "action_choice_changed": 0.25,
+        "graph_choice_changed": 0.625
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U1": 6,
+          "no_op": 2
+        },
+        "full_state": {
+          "clean-U1": 5,
+          "no_op": 2,
+          "combined": 1
+        },
+        "action_observed": {
+          "clean-U1": 3,
+          "no_op": 2,
+          "clean-U0": 1,
+          "combined": 2
+        },
+        "action_state": {
+          "no_op": 4,
+          "clean-U1": 4
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2621,
+      "metrics": {
+        "work_only/ready_mae": 0.61669921875,
+        "work_only/queue_mae": 2.2041015625,
+        "work_only/effect_mae": 31.9775390625,
+        "work_only/chosen_wait_vs_hold": -57.1875,
+        "work_only/regret": 9.375,
+        "full_state/ready_mae": 0.6173095703125,
+        "full_state/queue_mae": 2.203857421875,
+        "full_state/effect_mae": 31.640625,
+        "full_state/chosen_wait_vs_hold": -57.1875,
+        "full_state/regret": 9.375,
+        "action_observed/ready_mae": 0.6124267578125,
+        "action_observed/queue_mae": 2.205810546875,
+        "action_observed/effect_mae": 32.7099609375,
+        "action_observed/chosen_wait_vs_hold": -53.90625,
+        "action_observed/regret": 12.65625,
+        "action_state/ready_mae": 0.6131591796875,
+        "action_state/queue_mae": 2.207275390625,
+        "action_state/effect_mae": 33.2373046875,
+        "action_state/chosen_wait_vs_hold": -62.34375,
+        "action_state/regret": 4.21875,
+        "full_choice_changed": 0.125,
+        "action_choice_changed": 0.375,
+        "graph_choice_changed": 0.25
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U1": 2,
+          "clean-U0": 3,
+          "no_op": 3
+        },
+        "full_state": {
+          "clean-U1": 1,
+          "clean-U0": 3,
+          "no_op": 3,
+          "combined": 1
+        },
+        "action_observed": {
+          "clean-U1": 1,
+          "clean-U0": 3,
+          "no_op": 2,
+          "combined": 2
+        },
+        "action_state": {
+          "clean-U1": 2,
+          "clean-U0": 4,
+          "no_op": 1,
+          "combined": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2622,
+      "metrics": {
+        "work_only/ready_mae": 0.837158203125,
+        "work_only/queue_mae": 2.238037109375,
+        "work_only/effect_mae": 35.2001953125,
+        "work_only/chosen_wait_vs_hold": -58.59375,
+        "work_only/regret": 17.8125,
+        "full_state/ready_mae": 0.837158203125,
+        "full_state/queue_mae": 2.2364501953125,
+        "full_state/effect_mae": 35.1123046875,
+        "full_state/chosen_wait_vs_hold": -58.59375,
+        "full_state/regret": 17.8125,
+        "action_observed/ready_mae": 0.8577880859375,
+        "action_observed/queue_mae": 2.2252197265625,
+        "action_observed/effect_mae": 34.5703125,
+        "action_observed/chosen_wait_vs_hold": -64.21875,
+        "action_observed/regret": 12.1875,
+        "action_state/ready_mae": 0.856689453125,
+        "action_state/queue_mae": 2.225341796875,
+        "action_state/effect_mae": 34.39453125,
+        "action_state/chosen_wait_vs_hold": -58.59375,
+        "action_state/regret": 17.8125,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "no_op": 2,
+          "clean-U1": 4,
+          "combined": 1,
+          "nurse": 1
+        },
+        "full_state": {
+          "no_op": 2,
+          "clean-U1": 4,
+          "combined": 1,
+          "nurse": 1
+        },
+        "action_observed": {
+          "no_op": 1,
+          "clean-U1": 5,
+          "combined": 1,
+          "nurse": 1
+        },
+        "action_state": {
+          "no_op": 2,
+          "clean-U1": 4,
+          "combined": 1,
+          "nurse": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2623,
+      "metrics": {
+        "work_only/ready_mae": 0.7674560546875,
+        "work_only/queue_mae": 2.622802734375,
+        "work_only/effect_mae": 18.9697265625,
+        "work_only/chosen_wait_vs_hold": -25.78125,
+        "work_only/regret": 9.84375,
+        "full_state/ready_mae": 0.76708984375,
+        "full_state/queue_mae": 2.6214599609375,
+        "full_state/effect_mae": 18.45703125,
+        "full_state/chosen_wait_vs_hold": -25.78125,
+        "full_state/regret": 9.84375,
+        "action_observed/ready_mae": 0.7679443359375,
+        "action_observed/queue_mae": 2.625,
+        "action_observed/effect_mae": 20.419921875,
+        "action_observed/chosen_wait_vs_hold": -26.71875,
+        "action_observed/regret": 8.90625,
+        "action_state/ready_mae": 0.7708740234375,
+        "action_state/queue_mae": 2.62841796875,
+        "action_state/effect_mae": 19.3212890625,
+        "action_state/chosen_wait_vs_hold": -26.71875,
+        "action_state/regret": 8.90625,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "combined": 1,
+          "clean-U1": 5,
+          "clean-U0": 1,
+          "no_op": 1
+        },
+        "full_state": {
+          "combined": 1,
+          "clean-U1": 5,
+          "clean-U0": 1,
+          "no_op": 1
+        },
+        "action_observed": {
+          "clean-U1": 6,
+          "clean-U0": 1,
+          "no_op": 1
+        },
+        "action_state": {
+          "clean-U1": 6,
+          "clean-U0": 1,
+          "no_op": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2624,
+      "metrics": {
+        "work_only/ready_mae": 0.5401611328125,
+        "work_only/queue_mae": 2.3828125,
+        "work_only/effect_mae": 25.48828125,
+        "work_only/chosen_wait_vs_hold": -20.15625,
+        "work_only/regret": 8.90625,
+        "full_state/ready_mae": 0.5386962890625,
+        "full_state/queue_mae": 2.3804931640625,
+        "full_state/effect_mae": 25.283203125,
+        "full_state/chosen_wait_vs_hold": -23.90625,
+        "full_state/regret": 5.15625,
+        "action_observed/ready_mae": 0.5386962890625,
+        "action_observed/queue_mae": 2.3912353515625,
+        "action_observed/effect_mae": 24.0234375,
+        "action_observed/chosen_wait_vs_hold": -20.15625,
+        "action_observed/regret": 8.90625,
+        "action_state/ready_mae": 0.55078125,
+        "action_state/queue_mae": 2.3924560546875,
+        "action_state/effect_mae": 26.1328125,
+        "action_state/chosen_wait_vs_hold": -20.15625,
+        "action_state/regret": 8.90625,
+        "full_choice_changed": 0.25,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U1": 4,
+          "clean-U0": 3,
+          "combined": 1
+        },
+        "full_state": {
+          "clean-U1": 5,
+          "nurse": 1,
+          "clean-U0": 1,
+          "combined": 1
+        },
+        "action_observed": {
+          "clean-U1": 5,
+          "clean-U0": 2,
+          "combined": 1
+        },
+        "action_state": {
+          "clean-U1": 4,
+          "clean-U0": 2,
+          "combined": 2
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2625,
+      "metrics": {
+        "work_only/ready_mae": 0.98095703125,
+        "work_only/queue_mae": 1.5760498046875,
+        "work_only/effect_mae": 23.876953125,
+        "work_only/chosen_wait_vs_hold": -29.0625,
+        "work_only/regret": 0.0,
+        "full_state/ready_mae": 0.9820556640625,
+        "full_state/queue_mae": 1.576171875,
+        "full_state/effect_mae": 22.529296875,
+        "full_state/chosen_wait_vs_hold": -29.0625,
+        "full_state/regret": 0.0,
+        "action_observed/ready_mae": 0.982421875,
+        "action_observed/queue_mae": 1.5853271484375,
+        "action_observed/effect_mae": 21.591796875,
+        "action_observed/chosen_wait_vs_hold": -29.0625,
+        "action_observed/regret": 0.0,
+        "action_state/ready_mae": 0.9849853515625,
+        "action_state/queue_mae": 1.58203125,
+        "action_state/effect_mae": 21.064453125,
+        "action_state/chosen_wait_vs_hold": -29.0625,
+        "action_state/regret": 0.0,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.0,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 6,
+          "clean-U1": 1,
+          "no_op": 1
+        },
+        "full_state": {
+          "clean-U0": 6,
+          "clean-U1": 1,
+          "no_op": 1
+        },
+        "action_observed": {
+          "clean-U0": 6,
+          "clean-U1": 1,
+          "no_op": 1
+        },
+        "action_state": {
+          "clean-U0": 6,
+          "clean-U1": 1,
+          "no_op": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2626,
+      "metrics": {
+        "work_only/ready_mae": 0.5189208984375,
+        "work_only/queue_mae": 1.86279296875,
+        "work_only/effect_mae": 30.439453125,
+        "work_only/chosen_wait_vs_hold": -17.8125,
+        "work_only/regret": 20.625,
+        "full_state/ready_mae": 0.521484375,
+        "full_state/queue_mae": 1.864013671875,
+        "full_state/effect_mae": 30.6884765625,
+        "full_state/chosen_wait_vs_hold": -17.8125,
+        "full_state/regret": 20.625,
+        "action_observed/ready_mae": 0.51904296875,
+        "action_observed/queue_mae": 1.8753662109375,
+        "action_observed/effect_mae": 28.9599609375,
+        "action_observed/chosen_wait_vs_hold": -17.8125,
+        "action_observed/regret": 20.625,
+        "action_state/ready_mae": 0.523681640625,
+        "action_state/queue_mae": 1.8748779296875,
+        "action_state/effect_mae": 28.7109375,
+        "action_state/chosen_wait_vs_hold": -17.8125,
+        "action_state/regret": 20.625,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.0
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 3,
+          "no_op": 3,
+          "clean-U1": 2
+        },
+        "full_state": {
+          "clean-U0": 3,
+          "no_op": 3,
+          "clean-U1": 2
+        },
+        "action_observed": {
+          "clean-U0": 4,
+          "no_op": 3,
+          "clean-U1": 1
+        },
+        "action_state": {
+          "clean-U0": 4,
+          "no_op": 3,
+          "clean-U1": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2627,
+      "metrics": {
+        "work_only/ready_mae": 0.3851318359375,
+        "work_only/queue_mae": 2.4482421875,
+        "work_only/effect_mae": 9.287109375,
+        "work_only/chosen_wait_vs_hold": 0.9375,
+        "work_only/regret": 4.6875,
+        "full_state/ready_mae": 0.3831787109375,
+        "full_state/queue_mae": 2.448486328125,
+        "full_state/effect_mae": 9.375,
+        "full_state/chosen_wait_vs_hold": 0.9375,
+        "full_state/regret": 4.6875,
+        "action_observed/ready_mae": 0.39404296875,
+        "action_observed/queue_mae": 2.452392578125,
+        "action_observed/effect_mae": 8.671875,
+        "action_observed/chosen_wait_vs_hold": 0.9375,
+        "action_observed/regret": 4.6875,
+        "action_state/ready_mae": 0.4127197265625,
+        "action_state/queue_mae": 2.451416015625,
+        "action_state/effect_mae": 8.408203125,
+        "action_state/chosen_wait_vs_hold": 0.9375,
+        "action_state/regret": 4.6875,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "no_op": 3,
+          "clean-U1": 4,
+          "clean-U0": 1
+        },
+        "full_state": {
+          "no_op": 3,
+          "clean-U1": 4,
+          "clean-U0": 1
+        },
+        "action_observed": {
+          "no_op": 4,
+          "clean-U1": 4
+        },
+        "action_state": {
+          "no_op": 3,
+          "clean-U1": 5
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2628,
+      "metrics": {
+        "work_only/ready_mae": 0.822998046875,
+        "work_only/queue_mae": 1.56982421875,
+        "work_only/effect_mae": 15.322265625,
+        "work_only/chosen_wait_vs_hold": -28.59375,
+        "work_only/regret": 1.40625,
+        "full_state/ready_mae": 0.8232421875,
+        "full_state/queue_mae": 1.5701904296875,
+        "full_state/effect_mae": 15.263671875,
+        "full_state/chosen_wait_vs_hold": -28.59375,
+        "full_state/regret": 1.40625,
+        "action_observed/ready_mae": 0.8126220703125,
+        "action_observed/queue_mae": 1.5870361328125,
+        "action_observed/effect_mae": 15.8056640625,
+        "action_observed/chosen_wait_vs_hold": -25.78125,
+        "action_observed/regret": 4.21875,
+        "action_state/ready_mae": 0.81787109375,
+        "action_state/queue_mae": 1.5809326171875,
+        "action_state/effect_mae": 15.87890625,
+        "action_state/chosen_wait_vs_hold": -27.65625,
+        "action_state/regret": 2.34375,
+        "full_choice_changed": 0.0,
+        "action_choice_changed": 0.125,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 1,
+          "combined": 1,
+          "clean-U1": 3,
+          "no_op": 3
+        },
+        "full_state": {
+          "clean-U0": 1,
+          "combined": 1,
+          "clean-U1": 3,
+          "no_op": 3
+        },
+        "action_observed": {
+          "clean-U1": 5,
+          "no_op": 3
+        },
+        "action_state": {
+          "clean-U1": 4,
+          "combined": 1,
+          "no_op": 3
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2629,
+      "metrics": {
+        "work_only/ready_mae": 0.6829833984375,
+        "work_only/queue_mae": 2.396484375,
+        "work_only/effect_mae": 28.3740234375,
+        "work_only/chosen_wait_vs_hold": -30.0,
+        "work_only/regret": 13.59375,
+        "full_state/ready_mae": 0.6834716796875,
+        "full_state/queue_mae": 2.3961181640625,
+        "full_state/effect_mae": 28.4326171875,
+        "full_state/chosen_wait_vs_hold": -28.125,
+        "full_state/regret": 15.46875,
+        "action_observed/ready_mae": 0.6890869140625,
+        "action_observed/queue_mae": 2.392822265625,
+        "action_observed/effect_mae": 29.736328125,
+        "action_observed/chosen_wait_vs_hold": -27.1875,
+        "action_observed/regret": 16.40625,
+        "action_state/ready_mae": 0.6866455078125,
+        "action_state/queue_mae": 2.39013671875,
+        "action_state/effect_mae": 31.0107421875,
+        "action_state/chosen_wait_vs_hold": -29.0625,
+        "action_state/regret": 14.53125,
+        "full_choice_changed": 0.125,
+        "action_choice_changed": 0.25,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "clean-U0": 3,
+          "combined": 3,
+          "no_op": 2
+        },
+        "full_state": {
+          "clean-U0": 3,
+          "combined": 2,
+          "no_op": 2,
+          "clean-U1": 1
+        },
+        "action_observed": {
+          "no_op": 3,
+          "combined": 1,
+          "clean-U1": 2,
+          "clean-U0": 2
+        },
+        "action_state": {
+          "no_op": 3,
+          "combined": 2,
+          "clean-U0": 2,
+          "clean-U1": 1
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2630,
+      "metrics": {
+        "work_only/ready_mae": 0.5855712890625,
+        "work_only/queue_mae": 2.3048095703125,
+        "work_only/effect_mae": 10.546875,
+        "work_only/chosen_wait_vs_hold": -13.59375,
+        "work_only/regret": 1.875,
+        "full_state/ready_mae": 0.586669921875,
+        "full_state/queue_mae": 2.3040771484375,
+        "full_state/effect_mae": 10.8251953125,
+        "full_state/chosen_wait_vs_hold": -13.59375,
+        "full_state/regret": 1.875,
+        "action_observed/ready_mae": 0.58984375,
+        "action_observed/queue_mae": 2.30224609375,
+        "action_observed/effect_mae": 12.5830078125,
+        "action_observed/chosen_wait_vs_hold": -13.59375,
+        "action_observed/regret": 1.875,
+        "action_state/ready_mae": 0.600830078125,
+        "action_state/queue_mae": 2.3055419921875,
+        "action_state/effect_mae": 13.4033203125,
+        "action_state/chosen_wait_vs_hold": -13.59375,
+        "action_state/regret": 1.875,
+        "full_choice_changed": 0.125,
+        "action_choice_changed": 0.25,
+        "graph_choice_changed": 0.125
+      },
+      "decisions": {
+        "work_only": {
+          "nurse": 2,
+          "clean-U0": 4,
+          "clean-U1": 2
+        },
+        "full_state": {
+          "combined": 1,
+          "clean-U0": 4,
+          "clean-U1": 2,
+          "nurse": 1
+        },
+        "action_observed": {
+          "nurse": 3,
+          "clean-U0": 3,
+          "clean-U1": 2
+        },
+        "action_state": {
+          "combined": 1,
+          "clean-U0": 3,
+          "nurse": 2,
+          "clean-U1": 2
+        }
+      },
+      "shifts": 8
+    },
+    {
+      "site": 2631,
+      "metrics": {
+        "work_only/ready_mae": 0.534912109375,
+        "work_only/queue_mae": 2.03173828125,
+        "work_only/effect_mae": 18.57421875,
+        "work_only/chosen_wait_vs_hold": -24.375,
+        "work_only/regret": 6.5625,
+        "full_state/ready_mae": 0.5341796875,
+        "full_state/queue_mae": 2.03173828125,
+        "full_state/effect_mae": 19.013671875,
+        "full_state/chosen_wait_vs_hold": -23.4375,
+        "full_state/regret": 7.5,
+        "action_observed/ready_mae": 0.5419921875,
+        "action_observed/queue_mae": 2.0390625,
+        "action_observed/effect_mae": 19.6875,
+        "action_observed/chosen_wait_vs_hold": -23.4375,
+        "action_observed/regret": 7.5,
+        "action_state/ready_mae": 0.553466796875,
+        "action_state/queue_mae": 2.0390625,
+        "action_state/effect_mae": 18.1787109375,
+        "action_state/chosen_wait_vs_hold": -24.375,
+        "action_state/regret": 6.5625,
+        "full_choice_changed": 0.125,
+        "action_choice_changed": 0.25,
+        "graph_choice_changed": 0.25
+      },
+      "decisions": {
+        "work_only": {
+          "combined": 3,
+          "clean-U0": 3,
+          "no_op": 2
+        },
+        "full_state": {
+          "clean-U1": 1,
+          "combined": 2,
+          "clean-U0": 3,
+          "no_op": 2
+        },
+        "action_observed": {
+          "clean-U1": 2,
+          "combined": 2,
+          "clean-U0": 3,
+          "no_op": 1
+        },
+        "action_state": {
+          "clean-U1": 2,
+          "combined": 1,
+          "clean-U0": 3,
+          "no_op": 2
+        }
+      },
+      "shifts": 8
+    }
+  ]
+}

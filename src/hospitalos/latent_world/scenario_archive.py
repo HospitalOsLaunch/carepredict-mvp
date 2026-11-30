@@ -86,6 +86,11 @@ def _source_json(source: dict[str, Any]) -> str:
             if isinstance(origin.get(field), list):
                 origin[field] = sorted(origin[field], key=_json)
         packet["origin"] = origin
+    if isinstance(source.get("bed_turnover"), dict):
+        snapshot = dict(source["bed_turnover"])
+        if isinstance(snapshot.get("jobs"), list):
+            snapshot["jobs"] = sorted(snapshot["jobs"], key=_json)
+        packet["bed_turnover"] = snapshot
     return _json(packet)
 
 

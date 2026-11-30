@@ -1,6 +1,7 @@
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pytest
@@ -72,8 +73,6 @@ def test_all_three_outputs_reach_admissions_and_work_without_fabricating_beds() 
     initial = latent_path(graph(), req, ())
     widths = [w.beds for w in req.origin.wards]
     beds = np.array(widths)
-    from unittest.mock import patch
-
     base = simulate(req, graph(), (), coefficients, tape)
     assert "full_state" in coefficients["turnover_readouts"]
     for k in (0, 1, 2):
@@ -90,6 +89,53 @@ def test_all_three_outputs_reach_admissions_and_work_without_fabricating_beds() 
             req.model_copy(update={"flow_readout": "no_latent"}), graph(), (), coefficients, tape
         )
     check_conservation(req, independently)
+
+
+@pytest.mark.parametrize("lag", [0, 7])
+def test_h8_preserves_each_h4_future_and_no_graph_control(lag: int) -> None:
+    short = next(shifts(2146))
+    short = short.model_copy(
+        update={
+            "origin": short.origin.model_copy(
+                update={"at": short.origin.at + timedelta(minutes=lag)}
+            )
+        }
+    )
+    long = eight_hours(short)
+    w = heads()
+    p = short.plans[0]
+    for mode in ("work_only", "action_state", "action_observed"):
+        predictions = []
+        for req in (short, long):
+            r = req.model_copy(update={"flow_readout": mode})
+            tape = common_tape(r, w)
+            if mode == "action_observed":
+                with patch(
+                    "hospitalos.latent_world.scenarios.latent_path", side_effect=AssertionError
+                ):
+                    path = simulate(r, graph(), p.moves, w, tape, p.cleaning_priority)
+            else:
+                path = simulate(r, graph(), p.moves, w, tape, p.cleaning_priority)
+            check_conservation(r, path)
+            predictions.append(path)
+        np.testing.assert_array_equal(predictions[0], predictions[1][: len(predictions[0])])
+
+
+def test_paired_action_readout_reacts_to_the_network_and_to_cleaning_state() -> None:
+    req = next(shifts(2147)).model_copy(update={"flow_readout": "action_state"})
+    w = heads()
+    tape = common_tape(req, w)
+    before = latent_path(graph(), req, ())
+    nominal = simulate(req, graph(), (), w, tape)
+    for k in range(3):
+        change = before.copy()
+        change[:, :, k] += 10 if k < 2 else 120
+        with patch("hospitalos.latent_world.scenarios.latent_path", return_value=change):
+            altered = simulate(req, graph(), (), w, tape)
+        assert not np.array_equal(nominal[..., 2], altered[..., 2])
+        check_conservation(req, altered)
+    no_jobs = req.model_copy(update={"bed_turnover": None})
+    assert not np.array_equal(nominal[..., 2], simulate(no_jobs, graph(), (), w, tape)[..., 2])
 
 
 def test_h8_cockpit_replay_h4_compatibility_and_live_elapsed_plan(tmp_path: Path) -> None:
@@ -121,6 +167,11 @@ def test_h8_cockpit_replay_h4_compatibility_and_live_elapsed_plan(tmp_path: Path
                 check_conservation(req, np.array(shift)[:, None])
         assert client.get("/hybrid/latent/scenarios/" + result["forecast_id"]).json() == result
         assert client.post("/hybrid/latent/scenarios/replay", json=data).json() == result
+        data["bed_turnover"]["jobs"].reverse()
+        assert client.post("/hybrid/latent/scenarios/replay", json=data).json() == result
+        for p in result["plans"]:
+            prob = np.asarray(p["cleaning_block_probability"])
+            assert prob.shape == (16, 2) and np.all((prob >= 0) & (prob <= 1))
         data["generate_plans"] = True
         data["plans"] = [
             after,

@@ -17,7 +17,7 @@ from scipy.stats import binom, poisson  # type: ignore[import-untyped]
 
 from .action_flow import ActionFlowPaths
 from .contract import Move, path_tensors, physical
-from .model import GraphWorld
+from .model import STEPS, GraphWorld
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
 from .turnover import TurnoverPaths
 
@@ -212,7 +212,13 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
     rates = expected_arrivals(req, np.asarray(weights["arrivals"]))
     future_steps = req.steps
     bridge_steps = steps - future_steps
-    future_arrival_u = rng.random((future_steps, n, u))
+    # Preserve the calibrated H4 draw order, including one lifetime per stay.
+    # Extending the horizon adds a separate tail to the same sampled future.
+    future_arrival_u = rng.random((STEPS, n, u))
+    extra = future_steps - STEPS
+    tail = np.random.default_rng([req.seed, 917])
+    if extra:
+        future_arrival_u = np.concatenate((future_arrival_u, tail.random((extra, n, u))))
     arrival_u = future_arrival_u
     if bridge_steps:
         # No retrospective bulletin is in the public contract. Keep the local
@@ -239,9 +245,16 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
     # Preserve the synchronous future draws exactly for every receipt lag. Gap
     # draws have separate streams. A fractional cell appearing at a 30-minute
     # boundary must not reshuffle subsequent admissions, exits, or work noise.
-    future_admit = rng.random((future_steps, n, u))
-    future_exit = rng.random((future_steps, future_steps, n, u))
-    future_noise = rng.normal(size=(future_steps, n, u))
+    future_admit = rng.random((STEPS, n, u))
+    future_exit = rng.random((STEPS, STEPS, n, u))
+    future_noise = rng.normal(size=(STEPS, n, u))
+    if extra:
+        future_admit = np.concatenate((future_admit, tail.random((extra, n, u))))
+        extended_exit = np.zeros((future_steps, future_steps, n, u))
+        extended_exit[:STEPS, :STEPS] = future_exit
+        extended_exit[STEPS:] = tail.random((extra, future_steps, n, u))
+        future_exit = extended_exit
+        future_noise = np.concatenate((future_noise, tail.normal(size=(extra, n, u))))
     if not bridge_steps:
         return inbound, exits, future_admit, future_exit, future_noise
 
@@ -496,9 +509,15 @@ def explore(
                 (0.0, next_action_minute if next_action_minute is not None else 30.0)
             ):
                 pid = f"auto-clean-{i}-{start:g}"
-                cleaning_actions[pid] = CleaningPriority(
+                generated_priority = CleaningPriority(
                     unit_id=unit, start_min=start, end_min=start + 120
                 )
+                if any(
+                    not moves and cleaning_actions.get(name) == generated_priority
+                    for name, moves in active
+                ):
+                    continue
+                cleaning_actions[pid] = generated_priority
                 automatic.append((pid, ()))
     plans = [("no_op", ()), *active, *automatic]
     # Stable tie break: keep existing commitments first, then plan identifier.
@@ -532,6 +551,13 @@ def explore(
                 "id": pid,
                 "moves": [m.model_dump(mode="json") for m in moves],
                 "cleaning_priority": priority.model_dump(mode="json") if priority else None,
+                "cleaning_block_probability": (
+                    ((arr[..., 0] > 0) & (arr[..., 6] > 0) & (arr[..., 7] == 0))
+                    .mean(axis=1)
+                    .tolist()
+                    if req.bed_turnover
+                    else None
+                ),
                 "expected_wait_patient_minutes": float(losses.mean()),
                 "gain_vs_no_op": float((costs[0] - losses).mean()),
                 "probability_worse": float((losses > costs[0]).mean()),

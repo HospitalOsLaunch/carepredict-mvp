@@ -395,6 +395,7 @@ export interface OperationalScenarios {
     id: string;
     moves: Array<{source:string; target:string; fte:number; start_min:number; end_min:number}>;
     cleaning_priority?: {unit_id:string; start_min:number; end_min:number} | null;
+    cleaning_block_probability?: number[][] | null;
     available_to_recommend: boolean;
     expected_wait_patient_minutes: number;
     gain_vs_no_op: number;

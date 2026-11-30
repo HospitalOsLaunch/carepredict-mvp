@@ -15,6 +15,11 @@ const dateTime = new Intl.DateTimeFormat("fr-FR", {
 const names: Record<string, string> = {
   waiting: "File d’attente", beds: "Lits occupés", nursing_backlog: "Charge IDE",
 };
+const flowNames: Record<NonNullable<OperationalScenarios["flow_readout"]>, string> = {
+  legacy_work_only: "charge de soins, réglage historique", work_only: "charge de soins",
+  full_state: "file, occupation et charge", no_latent: "flux sans graphe",
+  action_state: "effets des actions avec le graphe", action_observed: "effets des actions sans le graphe",
+};
 
 const edge = operations.plans[0]!.moves[0]!;
 
@@ -115,8 +120,8 @@ function SyntheticShift() {
     </select></label>}
     <label>Sorties du réseau utilisées pour les flux <select value={readout} onChange={e => setReadout(e.target.value)}>
       <option value="default">Réglage du moteur</option><option value="full_state">File, occupation et charge · expérimental</option>
-      <option value="action_state">Réseau entraîné sur les effets des actions</option>
-      <option value="action_observed">Même réseau sans les sorties du graphe</option>
+      <option value="action_state">Effets des actions avec le graphe · expérimental</option>
+      <option value="action_observed">Effets des actions sans le graphe · comparaison</option>
       <option value="work_only">Charge seule</option><option value="no_latent">Aucune · comparaison</option>
     </select></label>
     <label>Réception du dernier relevé <select value={delay} onChange={e => setDelay(Number(e.target.value))}>
@@ -198,7 +203,9 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
       {" "}{!archived && <a href={`#/latent/${encodeURIComponent(result.forecast_id)}`}>Ouvrir cette prévision archivée</a>}</p>
     <label>Unité <select value={unit} onChange={e => setUnit(e.target.value)}>{result.unit_ids.map(u => <option key={u}>{u}</option>)}</select></label>
     <h2>État de l’unité {unit}</h2>
+    {archived && result.flow_readout && <p>Prévision archivée sur {result.horizon_hours ?? 4} h avec le réglage « {flowNames[result.flow_readout]} ».</p>}
     <p>Dernier relevé confirmé · {stateSummary(observed)}</p>
+    {result.bed_availability === "immediate_after_discharge" && <p>Sans inventaire de bionettoyage, la simulation compte chaque lit libéré comme immédiatement prêt.</p>}
     {result.observed_bed_availability?.[unit] && <p>Au relevé, {result.observed_bed_availability[unit]!.unavailable} lits à nettoyer ou en cours et {result.observed_bed_availability[unit]!.ready} lits prêts.</p>}
     <p>{confirmed.length ? `Seuils atteints au relevé : ${confirmed.map(t => names[t.resource] ?? t.resource).join(", ")}.` : "Aucun seuil atteint au dernier relevé."}</p>
     {gap && <>
@@ -230,6 +237,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     {cell && cell.p > 0 && <p>{names[result.risk_resources[cell.k]!] ?? result.risk_resources[cell.k]} · unité {result.unit_ids[cell.w]} · créneau se terminant à <time dateTime={result.target_times[cell.h]}>{clock(result.target_times[cell.h]!)}</time> · {pct.format(cell.p)} des futurs pour cette première localisation.</p>}
     <p>Probabilité de traverser l’horizon de {result.horizon_hours ?? 4} h sans nouveau franchissement : {pct.format(shown.no_new_incident_probability)}.</p>
     <h2>Trajectoire {delayedDelivery ? "simulée" : "future"} de {unit}</h2>
+    {shown.cleaning_block_probability && <p>Sur l’horizon, la probabilité maximale par demi-heure d’avoir des patients en attente, des lits à nettoyer et aucun lit prêt atteint {pct.format(Math.max(...shown.cleaning_block_probability.map(row => row[i]!)))} pour {unit}.</p>}
     <label>Trajectoire <select value={sample} onChange={e => setSample(Number(e.target.value))}><option value={-1}>Moyenne</option>{shown.examples.map((_,j) => <option key={j} value={j}>Futur {j+1}</option>)}</select></label>
     {limits && <p>Seuils de tension pour {unit} : {limits.queue_patients} patients en attente, {pct.format(limits.occupied_fraction)} de lits occupés ou {num.format(limits.outstanding_nursing_minutes)} minutes de soins IDE en attente.</p>}
     <div className="table-wrap">

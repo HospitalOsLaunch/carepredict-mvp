@@ -13,7 +13,7 @@
   },
   "weights_sha256": {
     "synthetic_initial.pt": "0fc46b91ff0e6d60d555c1eef1b91dbcea3b3ef89b4fa17c424955c2e8790e27",
-    "flow_stay_weights.json": "b61b1769e8b740a49aa63b0e03445310de1ad06c13cebef1d77ad6ac3130233a"
+    "flow_stay_weights.json": "c9ca1fe02c04645e10df8d3a16f2a09b621a06ff7220d592f03b57baba33f5f6"
   },
   "metrics": {
     "legacy/ready_mae": {
@@ -199,10 +199,10 @@
       ]
     },
     "h8/queue": {
-      "mean": 4.236412048339844,
+      "mean": 4.2313385009765625,
       "ci95": [
-        3.9297579765319823,
-        4.565303134918213
+        3.9278239250183105,
+        4.560194110870361
       ]
     },
     "h8/queue_persistence": {
@@ -213,10 +213,10 @@
       ]
     },
     "h8/ready": {
-      "mean": 0.5792579650878906,
+      "mean": 0.5780563354492188,
       "ci95": [
-        0.515770149230957,
-        0.6431587219238282
+        0.5130616188049316,
+        0.6426576614379883
       ]
     },
     "h8/ready_persistence": {
@@ -271,17 +271,17 @@
       ]
     },
     "h8_ready_vs_persistence": {
-      "mean": -1.2702903747558594,
+      "mean": -1.2714920043945312,
       "ci95": [
-        -1.4346110343933105,
-        -1.1067328453063965
+        -1.4343360900878905,
+        -1.110111141204834
       ]
     },
     "h8_queue_vs_persistence": {
-      "mean": -15.009498596191406,
+      "mean": -15.014572143554688,
       "ci95": [
-        -16.97658395767212,
-        -13.171665668487549
+        -16.99146947860718,
+        -13.168871116638183
       ]
     }
   },
@@ -346,9 +346,9 @@
         "full_state/chosen_wait_vs_hold": -16.875,
         "full_state/regret": 0.46875,
         "full_choice_changed": 0.0,
-        "h8/queue": 4.531494140625,
+        "h8/queue": 4.5819091796875,
         "h8/queue_persistence": 22.716796875,
-        "h8/ready": 0.6376953125,
+        "h8/ready": 0.6651611328125,
         "h8/ready_persistence": 1.59375
       },
       "decisions": {
@@ -402,9 +402,9 @@
         "full_state/chosen_wait_vs_hold": -41.25,
         "full_state/regret": 5.15625,
         "full_choice_changed": 0.125,
-        "h8/queue": 3.896240234375,
+        "h8/queue": 3.909423828125,
         "h8/queue_persistence": 13.453125,
-        "h8/ready": 0.835693359375,
+        "h8/ready": 0.8214111328125,
         "h8/ready_persistence": 3.0625
       },
       "decisions": {
@@ -461,9 +461,9 @@
         "full_state/chosen_wait_vs_hold": -106.875,
         "full_state/regret": 5.15625,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.4228515625,
+        "h8/queue": 3.404052734375,
         "h8/queue_persistence": 13.70703125,
-        "h8/ready": 0.71923828125,
+        "h8/ready": 0.749267578125,
         "h8/ready_persistence": 2.650390625
       },
       "decisions": {
@@ -522,9 +522,9 @@
         "full_state/chosen_wait_vs_hold": -7.03125,
         "full_state/regret": 3.28125,
         "full_choice_changed": 0.0,
-        "h8/queue": 4.8218994140625,
+        "h8/queue": 4.6497802734375,
         "h8/queue_persistence": 22.24609375,
-        "h8/ready": 0.24853515625,
+        "h8/ready": 0.2650146484375,
         "h8/ready_persistence": 1.62890625
       },
       "decisions": {
@@ -581,9 +581,9 @@
         "full_state/chosen_wait_vs_hold": -61.875,
         "full_state/regret": 13.59375,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.47265625,
+        "h8/queue": 3.5296630859375,
         "h8/queue_persistence": 14.251953125,
-        "h8/ready": 0.7384033203125,
+        "h8/ready": 0.748291015625,
         "h8/ready_persistence": 2.451171875
       },
       "decisions": {
@@ -637,9 +637,9 @@
         "full_state/chosen_wait_vs_hold": -32.34375,
         "full_state/regret": 2.8125,
         "full_choice_changed": 0.125,
-        "h8/queue": 3.35791015625,
+        "h8/queue": 3.442626953125,
         "h8/queue_persistence": 14.41796875,
-        "h8/ready": 0.6904296875,
+        "h8/ready": 0.6763916015625,
         "h8/ready_persistence": 1.859375
       },
       "decisions": {
@@ -703,9 +703,9 @@
         "full_state/chosen_wait_vs_hold": -28.59375,
         "full_state/regret": 7.03125,
         "full_choice_changed": 0.125,
-        "h8/queue": 5.3125,
+        "h8/queue": 5.283203125,
         "h8/queue_persistence": 27.01953125,
-        "h8/ready": 0.508544921875,
+        "h8/ready": 0.4921875,
         "h8/ready_persistence": 1.611328125
       },
       "decisions": {
@@ -766,9 +766,9 @@
         "full_state/chosen_wait_vs_hold": -36.5625,
         "full_state/regret": 3.75,
         "full_choice_changed": 0.125,
-        "h8/queue": 7.11669921875,
+        "h8/queue": 7.0706787109375,
         "h8/queue_persistence": 39.693359375,
-        "h8/ready": 0.6324462890625,
+        "h8/ready": 0.6192626953125,
         "h8/ready_persistence": 1.783203125
       },
       "decisions": {
@@ -832,9 +832,9 @@
         "full_state/chosen_wait_vs_hold": -54.375,
         "full_state/regret": 2.34375,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.79833984375,
+        "h8/queue": 3.7935791015625,
         "h8/queue_persistence": 13.548828125,
-        "h8/ready": 0.5572509765625,
+        "h8/ready": 0.56103515625,
         "h8/ready_persistence": 2.419921875
       },
       "decisions": {
@@ -891,9 +891,9 @@
         "full_state/chosen_wait_vs_hold": -0.9375,
         "full_state/regret": 5.625,
         "full_choice_changed": 0.0,
-        "h8/queue": 2.9818115234375,
+        "h8/queue": 2.8804931640625,
         "h8/queue_persistence": 10.6328125,
-        "h8/ready": 0.259033203125,
+        "h8/ready": 0.2603759765625,
         "h8/ready_persistence": 1.75
       },
       "decisions": {
@@ -955,9 +955,9 @@
         "full_state/chosen_wait_vs_hold": -68.4375,
         "full_state/regret": 4.6875,
         "full_choice_changed": 0.125,
-        "h8/queue": 4.87353515625,
+        "h8/queue": 4.8709716796875,
         "h8/queue_persistence": 24.203125,
-        "h8/ready": 0.6309814453125,
+        "h8/ready": 0.6312255859375,
         "h8/ready_persistence": 1.7578125
       },
       "decisions": {
@@ -1016,9 +1016,9 @@
         "full_state/chosen_wait_vs_hold": -16.875,
         "full_state/regret": 10.3125,
         "full_choice_changed": 0.125,
-        "h8/queue": 5.854736328125,
+        "h8/queue": 5.7894287109375,
         "h8/queue_persistence": 24.82421875,
-        "h8/ready": 0.431396484375,
+        "h8/ready": 0.4462890625,
         "h8/ready_persistence": 2.3515625
       },
       "decisions": {
@@ -1083,9 +1083,9 @@
         "full_state/chosen_wait_vs_hold": 0.9375,
         "full_state/regret": 12.65625,
         "full_choice_changed": 0.0,
-        "h8/queue": 5.030029296875,
+        "h8/queue": 4.852783203125,
         "h8/queue_persistence": 24.85546875,
-        "h8/ready": 0.464599609375,
+        "h8/ready": 0.449462890625,
         "h8/ready_persistence": 0.861328125
       },
       "decisions": {
@@ -1144,9 +1144,9 @@
         "full_state/chosen_wait_vs_hold": 0.0,
         "full_state/regret": 0.9375,
         "full_choice_changed": 0.125,
-        "h8/queue": 5.0250244140625,
+        "h8/queue": 5.0518798828125,
         "h8/queue_persistence": 20.6015625,
-        "h8/ready": 0.4609375,
+        "h8/ready": 0.451904296875,
         "h8/ready_persistence": 1.80078125
       },
       "decisions": {
@@ -1203,9 +1203,9 @@
         "full_state/chosen_wait_vs_hold": -50.15625,
         "full_state/regret": 7.96875,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.4432373046875,
+        "h8/queue": 3.5567626953125,
         "h8/queue_persistence": 13.595703125,
-        "h8/ready": 0.86083984375,
+        "h8/ready": 0.8828125,
         "h8/ready_persistence": 2.775390625
       },
       "decisions": {
@@ -1267,9 +1267,9 @@
         "full_state/chosen_wait_vs_hold": -14.53125,
         "full_state/regret": 20.625,
         "full_choice_changed": 0.25,
-        "h8/queue": 3.75048828125,
+        "h8/queue": 3.779541015625,
         "h8/queue_persistence": 20.0234375,
-        "h8/ready": 0.55224609375,
+        "h8/ready": 0.507568359375,
         "h8/ready_persistence": 1.083984375
       },
       "decisions": {
@@ -1331,9 +1331,9 @@
         "full_state/chosen_wait_vs_hold": -53.4375,
         "full_state/regret": 3.75,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.2388916015625,
+        "h8/queue": 3.17529296875,
         "h8/queue_persistence": 13.134765625,
-        "h8/ready": 0.5816650390625,
+        "h8/ready": 0.593994140625,
         "h8/ready_persistence": 2.318359375
       },
       "decisions": {
@@ -1395,9 +1395,9 @@
         "full_state/chosen_wait_vs_hold": -10.78125,
         "full_state/regret": 4.21875,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.9833984375,
+        "h8/queue": 3.963623046875,
         "h8/queue_persistence": 20.16796875,
-        "h8/ready": 0.3389892578125,
+        "h8/ready": 0.3240966796875,
         "h8/ready_persistence": 1.05078125
       },
       "decisions": {
@@ -1457,9 +1457,9 @@
         "full_state/chosen_wait_vs_hold": -47.34375,
         "full_state/regret": 19.6875,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.0087890625,
+        "h8/queue": 2.9876708984375,
         "h8/queue_persistence": 9.5546875,
-        "h8/ready": 0.7598876953125,
+        "h8/ready": 0.7647705078125,
         "h8/ready_persistence": 2.158203125
       },
       "decisions": {
@@ -1516,9 +1516,9 @@
         "full_state/chosen_wait_vs_hold": -45.9375,
         "full_state/regret": 4.6875,
         "full_choice_changed": 0.25,
-        "h8/queue": 4.6927490234375,
+        "h8/queue": 4.628173828125,
         "h8/queue_persistence": 23.451171875,
-        "h8/ready": 0.54736328125,
+        "h8/ready": 0.5421142578125,
         "h8/ready_persistence": 2.298828125
       },
       "decisions": {
@@ -1575,9 +1575,9 @@
         "full_state/chosen_wait_vs_hold": -27.1875,
         "full_state/regret": 0.0,
         "full_choice_changed": 0.125,
-        "h8/queue": 4.02978515625,
+        "h8/queue": 3.9761962890625,
         "h8/queue_persistence": 18.125,
-        "h8/ready": 0.3736572265625,
+        "h8/ready": 0.3701171875,
         "h8/ready_persistence": 1.29296875
       },
       "decisions": {
@@ -1634,9 +1634,9 @@
         "full_state/chosen_wait_vs_hold": 3.28125,
         "full_state/regret": 17.34375,
         "full_choice_changed": 0.125,
-        "h8/queue": 4.61962890625,
+        "h8/queue": 4.8187255859375,
         "h8/queue_persistence": 28.267578125,
-        "h8/ready": 0.3392333984375,
+        "h8/ready": 0.346923828125,
         "h8/ready_persistence": 1.369140625
       },
       "decisions": {
@@ -1698,9 +1698,9 @@
         "full_state/chosen_wait_vs_hold": -102.1875,
         "full_state/regret": 12.1875,
         "full_choice_changed": 0.125,
-        "h8/queue": 4.3575439453125,
+        "h8/queue": 4.337890625,
         "h8/queue_persistence": 23.232421875,
-        "h8/ready": 0.7987060546875,
+        "h8/ready": 0.8140869140625,
         "h8/ready_persistence": 2.123046875
       },
       "decisions": {
@@ -1761,9 +1761,9 @@
         "full_state/chosen_wait_vs_hold": -18.28125,
         "full_state/regret": 0.0,
         "full_choice_changed": 0.0,
-        "h8/queue": 5.0465087890625,
+        "h8/queue": 5.069091796875,
         "h8/queue_persistence": 23.08203125,
-        "h8/ready": 0.4637451171875,
+        "h8/ready": 0.4622802734375,
         "h8/ready_persistence": 1.345703125
       },
       "decisions": {
@@ -1817,9 +1817,9 @@
         "full_state/chosen_wait_vs_hold": -31.875,
         "full_state/regret": 0.0,
         "full_choice_changed": 0.125,
-        "h8/queue": 4.167724609375,
+        "h8/queue": 4.1513671875,
         "h8/queue_persistence": 15.654296875,
-        "h8/ready": 0.50048828125,
+        "h8/ready": 0.499755859375,
         "h8/ready_persistence": 2.1484375
       },
       "decisions": {
@@ -1876,9 +1876,9 @@
         "full_state/chosen_wait_vs_hold": -12.1875,
         "full_state/regret": 15.46875,
         "full_choice_changed": 0.0,
-        "h8/queue": 4.623046875,
+        "h8/queue": 4.743896484375,
         "h8/queue_persistence": 22.09765625,
-        "h8/ready": 0.5467529296875,
+        "h8/ready": 0.534423828125,
         "h8/ready_persistence": 0.99609375
       },
       "decisions": {
@@ -1935,9 +1935,9 @@
         "full_state/chosen_wait_vs_hold": -34.21875,
         "full_state/regret": 9.84375,
         "full_choice_changed": 0.25,
-        "h8/queue": 3.3984375,
+        "h8/queue": 3.350341796875,
         "h8/queue_persistence": 12.115234375,
-        "h8/ready": 0.7359619140625,
+        "h8/ready": 0.7303466796875,
         "h8/ready_persistence": 2.193359375
       },
       "decisions": {
@@ -2000,9 +2000,9 @@
         "full_state/chosen_wait_vs_hold": -96.5625,
         "full_state/regret": 6.09375,
         "full_choice_changed": 0.0,
-        "h8/queue": 4.1693115234375,
+        "h8/queue": 4.1322021484375,
         "h8/queue_persistence": 16.63671875,
-        "h8/ready": 0.5301513671875,
+        "h8/ready": 0.5194091796875,
         "h8/ready_persistence": 1.9375
       },
       "decisions": {
@@ -2058,9 +2058,9 @@
         "full_state/chosen_wait_vs_hold": -15.9375,
         "full_state/regret": 7.96875,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.9354248046875,
+        "h8/queue": 4.0003662109375,
         "h8/queue_persistence": 19.728515625,
-        "h8/ready": 0.618896484375,
+        "h8/ready": 0.596923828125,
         "h8/ready_persistence": 1.119140625
       },
       "decisions": {
@@ -2122,9 +2122,9 @@
         "full_state/chosen_wait_vs_hold": -99.375,
         "full_state/regret": 5.15625,
         "full_choice_changed": 0.0,
-        "h8/queue": 3.9854736328125,
+        "h8/queue": 3.923095703125,
         "h8/queue_persistence": 17.0390625,
-        "h8/ready": 1.0751953125,
+        "h8/ready": 1.0601806640625,
         "h8/ready_persistence": 2.048828125
       },
       "decisions": {
@@ -2178,9 +2178,9 @@
         "full_state/chosen_wait_vs_hold": -11.71875,
         "full_state/regret": 3.75,
         "full_choice_changed": 0.0,
-        "h8/queue": 4.7037353515625,
+        "h8/queue": 4.7193603515625,
         "h8/queue_persistence": 21.30859375,
-        "h8/ready": 0.348388671875,
+        "h8/ready": 0.346435546875,
         "h8/ready_persistence": 1.486328125
       },
       "decisions": {
@@ -2237,9 +2237,9 @@
         "full_state/chosen_wait_vs_hold": -24.375,
         "full_state/regret": 2.8125,
         "full_choice_changed": 0.0,
-        "h8/queue": 2.915283203125,
+        "h8/queue": 2.978759765625,
         "h8/queue_persistence": 12.482421875,
-        "h8/ready": 0.7489013671875,
+        "h8/ready": 0.7642822265625,
         "h8/ready_persistence": 1.857421875
       },
       "decisions": {
