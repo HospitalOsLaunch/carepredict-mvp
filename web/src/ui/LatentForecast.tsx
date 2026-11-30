@@ -115,6 +115,8 @@ function SyntheticShift() {
     </select></label>}
     <label>Sorties du réseau utilisées pour les flux <select value={readout} onChange={e => setReadout(e.target.value)}>
       <option value="default">Réglage du moteur</option><option value="full_state">File, occupation et charge · expérimental</option>
+      <option value="action_state">Réseau entraîné sur les effets des actions</option>
+      <option value="action_observed">Même réseau sans les sorties du graphe</option>
       <option value="work_only">Charge seule</option><option value="no_latent">Aucune · comparaison</option>
     </select></label>
     <label>Réception du dernier relevé <select value={delay} onChange={e => setDelay(Number(e.target.value))}>

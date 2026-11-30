@@ -361,7 +361,7 @@ export interface OperationalScenarios {
   horizon_hours?: 4 | 8;
   bed_availability?: "immediate_after_discharge" | "clean_after_discharge";
   observed_bed_availability?: Record<string, {unavailable:number; ready:number}> | null;
-  flow_readout?: "legacy_work_only" | "work_only" | "full_state" | "no_latent";
+  flow_readout?: "legacy_work_only" | "work_only" | "full_state" | "no_latent" | "action_state" | "action_observed";
   origin: string;
   forecast_id: string;
   mode: "live" | "replay";

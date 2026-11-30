@@ -15,6 +15,7 @@ from numpy.typing import NDArray
 from scipy.special import expit  # type: ignore[import-untyped]
 from scipy.stats import binom, poisson  # type: ignore[import-untyped]
 
+from .action_flow import ActionFlowPaths
 from .contract import Move, path_tensors, physical
 from .model import GraphWorld
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
@@ -189,7 +190,12 @@ def readout_features(base: Array, trajectory: Array, beds: Array, mode: Readout)
 
 def effective_readout(req: ScenarioRequest, weights: dict[str, Any]) -> Readout | None:
     if req.flow_readout is not None:
-        if req.flow_readout not in weights.get("turnover_readouts", {}):
+        key = (
+            "action_flow"
+            if req.flow_readout in {"action_state", "action_observed"}
+            else "turnover_readouts"
+        )
+        if req.flow_readout not in weights.get(key, {}):
             raise ValueError("Prepare the fitted flow readouts with --prepare-cockpit")
         return req.flow_readout
     if req.bed_turnover is not None and "turnover_readouts" in weights:
@@ -268,14 +274,17 @@ def simulate(
     beds = np.array([w.beds for w in req.origin.wards])
     staff = available_staff(req, moves)
     mode = effective_readout(req, weights)
-    flow = weights["turnover_readouts"][mode] if mode else weights
+    recurrent = mode in {"action_state", "action_observed"}
+    static_mode = "no_latent" if recurrent else mode
+    flow = weights["turnover_readouts"][static_mode] if static_mode else weights
     latent = (
         np.zeros((len(inflow), len(beds), 3))
-        if mode == "no_latent"
+        if mode in {"no_latent", "action_observed"}
         else latent_path(model, req, moves)
     )
     now = [req.origin.history[-1].wards[w.id] for w in req.origin.wards]
     n = req.samples
+    action_flow = ActionFlowPaths(weights["action_flow"][mode], n, len(beds)) if recurrent else None
     cleaning = (
         TurnoverPaths(
             req.bed_turnover,
@@ -310,9 +319,15 @@ def simulate(
         blocked = cleaning.advance(stop[h], exits) if cleaning is not None else 0
         feasible = np.minimum(beds - occ - blocked, q)
         xf = transfer_features(staff[h], work, beds, latent[h, :, 2])
-        if mode:
-            xf = readout_features(xf, latent[h], beds, mode)
+        if static_mode:
+            xf = readout_features(xf, latent[h], beds, static_mode)
         logit = xf @ np.asarray(flow["admit"])
+        work_adjustment: Array | float = 0.0
+        if action_flow is not None:
+            logit_delta, work_adjustment = action_flow.step(
+                q, occ, work, staff[h], blocked, inflow[h], exits, beds, latent[h], fraction
+            )
+            logit = logit + logit_delta
         p = expit(logit) if fraction == 1 else -np.expm1(-fraction * np.logaddexp(0, logit))
         admitted = binom.ppf(np.clip(admit_u[h], 1e-12, 1 - 1e-12), feasible, p)
         cohorts.append(admitted.copy())
@@ -322,9 +337,11 @@ def simulate(
         # in expectation, with noise scaled by sqrt(dt/30). Full cells use the
         # original update exactly. This interpolation has no sub-slot calibration.
         xw = work_features(work, occ, q, admitted / fraction, staff[h], beds, latent[h, :, 2])
-        if mode:
-            xw = readout_features(xw, latent[h], beds, mode)
+        if static_mode:
+            xw = readout_features(xw, latent[h], beds, static_mode)
         target = beds * (xw @ np.asarray(flow["work"]))
+        if action_flow is not None:
+            target = target + 30 * beds * work_adjustment
         drift = target if fraction == 1 else work + fraction * (target - work)
         work = np.maximum(0, drift + np.sqrt(fraction) * noise[h] * flow["noise"])
         channels = [q, occ, work, inflow[h], admitted, exits]

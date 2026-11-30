@@ -16,7 +16,7 @@ from .model import STEPS
 Probability = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 Index = Annotated[float, Field(strict=True, ge=-3, le=3, allow_inf_nan=False)]
 Series = Annotated[tuple[Index, ...], Field(min_length=STEPS, max_length=16)]
-Readout = Literal["full_state", "work_only", "no_latent"]
+Readout = Literal["full_state", "work_only", "no_latent", "action_state", "action_observed"]
 
 
 class Bulletin(Closed):

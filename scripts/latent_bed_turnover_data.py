@@ -45,8 +45,9 @@ def redate(value: Any, delta: timedelta) -> Any:
     return value
 
 
-def shifts(site: int) -> Iterator[ScenarioRequest]:
-    training = site in TRAIN_SITES
+def shifts(site: int, *, training: bool | None = None) -> Iterator[ScenarioRequest]:
+    if training is None:
+        training = site in TRAIN_SITES
     stream = 778 if training else 889
     rng = np.random.default_rng([site, stream, 17])
     for i, base in enumerate(make_requests(site, 8, stream, nodes=2)):

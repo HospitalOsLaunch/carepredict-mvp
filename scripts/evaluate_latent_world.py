@@ -259,12 +259,14 @@ def main() -> None:
         pending = Path(tmpdir) / "checkpoint"
         pending.write_bytes(blob)
         if args.prepare_cockpit:
+            from scripts.latent_action_flow import fit_action_heads
             from scripts.latent_bed_turnover_data import fit_turnover_heads
             from scripts.latent_flow_benchmark import fit_calibrated_heads
 
             contextual = Path(tmpdir) / "heads"
             fitted = fit_calibrated_heads(models["graph"])
             fitted["turnover_readouts"] = fit_turnover_heads(models["graph"])
+            fitted["action_flow"] = fit_action_heads(models["graph"], fitted)
             contextual.write_text(json.dumps(fitted, indent=2, allow_nan=False) + "\n")
             contextual.replace(args.checkpoint.with_name("flow_stay_weights.json"))
         pending.replace(args.checkpoint)

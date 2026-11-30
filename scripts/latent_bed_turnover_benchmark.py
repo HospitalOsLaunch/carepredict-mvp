@@ -7,7 +7,7 @@ import hashlib
 import json
 from collections import Counter, defaultdict
 from concurrent.futures import ProcessPoolExecutor
-from functools import lru_cache
+from functools import lru_cache, partial
 from pathlib import Path
 from typing import Any, cast
 
@@ -29,6 +29,7 @@ from hospitalos.latent_world.scenarios import (
 from scripts.latent_bed_turnover_data import TEST_SITES, eight_hours, realized, shifts
 
 MODES = ("legacy", "instant_matched", "no_latent", "work_only", "full_state")
+ACTION_MODES = ("work_only", "full_state", "action_observed", "action_state")
 ROOT = Path(learning.__file__).parent
 
 
@@ -78,12 +79,14 @@ def forecast(
     return p
 
 
-def site_score(site: int) -> dict[str, Any]:
+def site_score(site: int, *, paired_training: bool = False) -> dict[str, Any]:
     torch.set_num_threads(1)
     metrics: dict[str, list[float]] = defaultdict(list)
-    choices: dict[str, Counter[str]] = {mode: Counter() for mode in MODES}
-    ward_ready: list[float] = []
+    modes = ACTION_MODES if paired_training else MODES
+    choices: dict[str, Counter[str]] = {mode: Counter() for mode in modes}
+    shift_count = 0
     for i, req in enumerate(shifts(site)):
+        shift_count += 1
         plans: list[Candidate | None] = [None, *sorted(req.plans, key=lambda p: p.id)]
         names = [p.id if p else "no_op" for p in plans]
         seed = 60_000_000 + site * 128 + i * 8
@@ -95,7 +98,7 @@ def site_score(site: int) -> dict[str, Any]:
         beds = np.array([w.beds for w in req.origin.wards])
         tape = common_tape(req, heads())
         picks = {}
-        for mode in MODES:
+        for mode in modes:
             forecasts = [forecast(req, mode, p, tape) for p in plans]
             losses = np.array([cost(req, path).mean() for path in forecasts])
             eligible = [
@@ -121,6 +124,14 @@ def site_score(site: int) -> dict[str, Any]:
             metrics[mode + "/chosen_wait_vs_hold"].append(float(real_cost[k] - real_cost[0]))
             metrics[mode + "/regret"].append(float(real_cost[k] - np.min(real_cost)))
         metrics["full_choice_changed"].append(float(picks["full_state"] != picks["work_only"]))
+        if paired_training:
+            metrics["action_choice_changed"].append(
+                float(picks["action_state"] != picks["work_only"])
+            )
+            metrics["graph_choice_changed"].append(
+                float(picks["action_state"] != picks["action_observed"])
+            )
+            continue
         extended = eight_hours(req)
         future = np.stack([realized(extended, None, seed + j) for j in range(4)], axis=1)
         check_conservation(extended, future)
@@ -135,17 +146,16 @@ def site_score(site: int) -> dict[str, Any]:
                 float(np.abs(h8[..., j].mean(1, keepdims=True) - target).mean())
             )
             metrics["h8/" + name + "_persistence"].append(float(np.abs(constant - target).mean()))
-        ward_ready.append(float(truth_ready.mean()))
     return {
         "site": site,
         "metrics": {k: float(np.mean(v)) for k, v in metrics.items()},
         "decisions": choices,
-        "shifts": len(ward_ready),
+        "shifts": shift_count,
     }
 
 
-def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    rng = np.random.default_rng(8261)
+def summarize(rows: list[dict[str, Any]], *, paired_training: bool = False) -> dict[str, Any]:
+    rng = np.random.default_rng(9155 if paired_training else 8261)
     indices = rng.integers(len(rows), size=(3000, len(rows)))
 
     def measure(key: str, other: str | None = None) -> dict[str, Any]:
@@ -174,27 +184,49 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "h8_ready_vs_persistence": ("h8/ready", "h8/ready_persistence"),
         "h8_queue_vs_persistence": ("h8/queue", "h8/queue_persistence"),
     }
+    if paired_training:
+        pairs = {
+            "effect_graph_vs_mask": ("action_state/effect_mae", "action_observed/effect_mae"),
+            "effect_graph_vs_reference": ("action_state/effect_mae", "work_only/effect_mae"),
+            "chosen_wait_graph_vs_reference": (
+                "action_state/chosen_wait_vs_hold",
+                "work_only/chosen_wait_vs_hold",
+            ),
+            "chosen_wait_graph_vs_mask": (
+                "action_state/chosen_wait_vs_hold",
+                "action_observed/chosen_wait_vs_hold",
+            ),
+        }
     diffs = {k: measure(*v) for k, v in pairs.items()}
 
     def upper(key: str) -> float:
         return float(diffs[key]["ci95"][1])
 
-    return {
-        "scope": "Independent synthetic evaluation; no hospital outcomes",
-        "base_main": "36c1f6abde7d29a3294e212bc403d3606ee952cf",
-        "protocol": "a6d3cd2",
-        "sites": len(rows),
-        "shifts": sum(r["shifts"] for r in rows),
-        "forecast_draws": 32,
-        "evaluation_draws": 4,
-        "gates": {
+    gates = (
+        {
+            "default_action_state": upper("effect_graph_vs_mask") < 0
+            and upper("effect_graph_vs_reference") < 0
+            and upper("chosen_wait_graph_vs_reference") <= 0,
+        }
+        if paired_training
+        else {
             "bed_turnover": upper("ready_vs_legacy") < 0,
             "default_full_state": upper("effect_full_vs_work") < 0
             and upper("effect_full_vs_no_latent") < 0
             and upper("chosen_wait_full_vs_work") <= 0,
             "h8_exploratory_both_better_than_persistence": upper("h8_ready_vs_persistence") < 0
             and upper("h8_queue_vs_persistence") < 0,
-        },
+        }
+    )
+    return {
+        "scope": "Independent synthetic evaluation; no hospital outcomes",
+        "base_main": "36c1f6abde7d29a3294e212bc403d3606ee952cf",
+        "protocol": "aec85f3" if paired_training else "a6d3cd2",
+        "sites": len(rows),
+        "shifts": sum(r["shifts"] for r in rows),
+        "forecast_draws": 32,
+        "evaluation_draws": 4,
+        "gates": gates,
         "weights_sha256": {
             x: hashlib.sha256((ROOT / x).read_bytes()).hexdigest()
             for x in ("synthetic_initial.pt", "flow_stay_weights.json")
@@ -202,7 +234,8 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "metrics": metrics,
         "paired": diffs,
         "decisions": {
-            mode: sum((Counter(r["decisions"][mode]) for r in rows), Counter()) for mode in MODES
+            mode: sum((Counter(r["decisions"][mode]) for r in rows), Counter())
+            for mode in rows[0]["decisions"]
         },
         "site_rows": rows,
     }
@@ -212,9 +245,14 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workers", type=int, default=1)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--paired-training", action="store_true")
     args = parser.parse_args()
     with ProcessPoolExecutor(max_workers=args.workers) as pool:
-        report = summarize(list(pool.map(site_score, TEST_SITES)))
+        sites = range(2600, 2632) if args.paired_training else TEST_SITES
+        report = summarize(
+            list(pool.map(partial(site_score, paired_training=args.paired_training), sites)),
+            paired_training=args.paired_training,
+        )
     args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
     print(json.dumps(report["gates"]))
 
