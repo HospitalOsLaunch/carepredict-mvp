@@ -1,0 +1,45 @@
+name: computer-use-browser
+
+on:
+  pull_request:
+    paths:
+      - 'services/cu_sandbox/**'
+      - 'services/api/computer_use_routes.py'
+      - 'tests/hybrid/test_computer_use*.py'
+      - '.github/workflows/computer-use-browser.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'services/cu_sandbox/**'
+      - 'services/api/computer_use_routes.py'
+      - 'tests/hybrid/test_computer_use*.py'
+      - '.github/workflows/computer-use-browser.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic-workstations:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: requirements.lock
+      - name: Install repository-locked dependencies and browser driver
+        run: |
+          python -m pip install --require-hashes -r requirements.lock
+          python -m pip install 'playwright==1.62.0'
+      - name: Four actual Chromium workstations, scoped playback and no-reclick recovery
+        env:
+          HOSPITALOS_CU_BROWSER_TEST: '1'
+          CU_TEST_CHROMIUM: /usr/bin/google-chrome
+          PYTHONPATH: .
+        run: |
+          test -x "$CU_TEST_CHROMIUM"
+          python -m pytest -q tests/hybrid/test_computer_use.py tests/hybrid/test_computer_use_playback.py
