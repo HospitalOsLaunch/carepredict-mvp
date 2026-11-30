@@ -224,6 +224,7 @@ class Ledger:
             "readback_requested": "resume",
             "human_review": "review",
             "lease_expired": "review",
+            "desk_rejected": "rejected",
             "independent_readback": "verified",
         }.get(name)
         if marker:
@@ -821,35 +822,56 @@ class Ledger:
             existing = self.order(db, episode)
             if existing is not None:
                 return existing
-            if not self.timely(intent):
-                raise Refused("Créneau expiré avant le clic.")
-            self.check_approval(db, episode, intent)
-            report = self.guard(db, episode, intent)
-            if intent["action"] != CLEANING:
-                action = intent["action"]
-                before = report["source"]["state"]["objects"][action]
-                # The actuator uses its own versioned desk contract, not the simulated output.
-                case = CASES[action]
-                if (
-                    before != case.before
-                    or digest(before) != intent["input"]
-                    or digest(case.after) != intent["output"]
-                ):
-                    raise Refused("Le contrat a changé depuis l’approbation.")
-                changed = db.execute(
-                    "UPDATE cu_objects SET payload=? WHERE episode=? AND payload=?",
-                    (canonical(case.after), episode, canonical(before)),
-                ).rowcount
-                if changed != 1:
-                    raise Refused("État du poste périmé : aucune écriture.")
-            receipt = {
-                **intent,
-                "digest": digest(intent),
-                "registered_at": self.clock().isoformat(),
-            }
-            db.execute("INSERT INTO desk_orders VALUES(?,?)", (episode, canonical(receipt)))
-            self.event(db, episode, "desk_registered", receipt["digest"])
-            return receipt
+            db.execute("SAVEPOINT desk_attempt")
+            try:
+                return self.write_checked(db, episode, intent)
+            except Refused as exc:
+                # The desk itself confirms rejection, in the same transaction as its object.
+                db.execute("ROLLBACK TO desk_attempt")
+                detail = str(exc)
+                db.execute(
+                    "UPDATE tasks SET phase='rejected',token=NULL,lease_until=NULL,reason=? "
+                    "WHERE episode=?",
+                    (detail, episode),
+                )
+                self.event(db, episode, "desk_rejected", detail)
+                self.result(db, episode, "rejected", "desk", detail)
+            finally:
+                db.execute("RELEASE desk_attempt")
+        raise Refused(detail)
+
+    def write_checked(
+        self, db: sqlite3.Connection, episode: str, intent: dict[str, str]
+    ) -> dict[str, str]:
+        if not self.timely(intent):
+            raise Refused("Créneau expiré avant le clic.")
+        self.check_approval(db, episode, intent)
+        report = self.guard(db, episode, intent)
+        if intent["action"] != CLEANING:
+            action = intent["action"]
+            before = report["source"]["state"]["objects"][action]
+            # The actuator uses its own versioned desk contract, not the simulated output.
+            case = CASES[action]
+            if (
+                before != case.before
+                or digest(before) != intent["input"]
+                or digest(case.after) != intent["output"]
+            ):
+                raise Refused("Le contrat a changé depuis l’approbation.")
+            changed = db.execute(
+                "UPDATE cu_objects SET payload=? WHERE episode=? AND payload=?",
+                (canonical(case.after), episode, canonical(before)),
+            ).rowcount
+            if changed != 1:
+                raise Refused("État du poste périmé : aucune écriture.")
+        receipt = {
+            **intent,
+            "digest": digest(intent),
+            "registered_at": self.clock().isoformat(),
+        }
+        db.execute("INSERT INTO desk_orders VALUES(?,?)", (episode, canonical(receipt)))
+        self.event(db, episode, "desk_registered", receipt["digest"])
+        return receipt
 
     def readback(self, episode: str, token: str) -> dict[str, str] | None:
         with self.tx() as db:

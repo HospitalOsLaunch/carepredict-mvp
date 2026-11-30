@@ -541,11 +541,11 @@ export interface ComputerUseTask {
   decision?: DecisionEvidence | null;
   decision_sha256?: string | null;
   digest: string;
-  phase: "withheld" | "proposed" | "approved" | "running" | "review" | "verified";
+  phase: "withheld" | "proposed" | "approved" | "running" | "review" | "verified" | "rejected";
   reason: string | null;
   can_approve: boolean;
   receipt: (ComputerUseIntent & {digest: string; registered_at: string}) | null;
-  attempts?: Array<{seq:number; at:string; status:"verified"|"not_written"|"unverified_write"|"indeterminate";
+  attempts?: Array<{seq:number; at:string; status:"verified"|"not_written"|"unverified_write"|"indeterminate"|"rejected";
     stage:string; detail:string}>;
   effect_on_pressure?: "not_measured";
   events: Array<{seq: number; at: string; event: string; detail: string}>;
@@ -554,7 +554,7 @@ export interface ComputerUseTask {
 export interface AgentStep {
   seq: number;
   at: string;
-  kind: "start" | "resume" | "inspect" | "click" | "receipt" | "verified" | "review";
+  kind: "start" | "resume" | "inspect" | "click" | "receipt" | "verified" | "review" | "rejected";
   target: string | null;
   px: number | null;
   py: number | null;

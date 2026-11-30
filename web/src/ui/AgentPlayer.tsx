@@ -19,6 +19,9 @@ const targets: Record<string, string> = {
   "priority-U0": "Priorité U0", "priority-U1": "Priorité U1", submit: "confirmation",
   "slot-IDE07": "poste P07 vers U1", "mission-R04": "mission IDE R04",
   "dossier-D17": "dossier D17 vers SMR A", "bed-U104": "lit U1-04 pour le transfert T04",
+  "job-B04":"ordre de bionettoyage B04", "queue-A02":"file d’accueil A02",
+  "move-T07":"demande de transport T07", "arrival-A12":"entrée administrative A12",
+  "exit-S11":"sortie administrative S11",
 };
 function caption(s: AgentStep) {
   const target = targets[s.target ?? ""] ?? "contrôle";
@@ -30,6 +33,7 @@ function caption(s: AgentStep) {
     case "receipt": return "Le worker relit le résultat sur le poste fictif.";
     case "verified": return "Le registre confirme que le résultat correspond à la demande.";
     case "review": return "Le worker s’est arrêté. Une revue humaine est nécessaire.";
+    case "rejected": return "Le poste confirme le refus de l’opération. Aucune écriture.";
   }
 }
 const ongoing = (phase: AgentFeed["phase"]) => ["proposed", "approved", "running"].includes(phase);
@@ -147,7 +151,8 @@ export function AgentPlayer({episode, viewer, refreshKey}: Passage & {refreshKey
     <header className="cu-header"><div><small>POSTE SYNTHÉTIQUE · LECTURE SEULE</small>
       <h3>Écran de l’agent</h3></div>
       <span className="cu-badge">{error ? "Suivi interrompu" : !phase ? "Connexion…"
-        : phase === "verified" ? "Résultat vérifié" : phase === "review" ? "Revue requise"
+        : phase === "verified" ? "Résultat vérifié" : phase === "rejected" ? "Refus confirmé"
+        : phase === "review" ? "Revue requise"
         : phase === "lease_expired" ? "Bail expiré" : phase === "running" ? "Worker actif"
         : phase === "withheld" ? "Action retenue" : "En attente"}</span>
     </header>

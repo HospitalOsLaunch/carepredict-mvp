@@ -48,7 +48,8 @@ export function PressurePoint({onResult}: {onResult:(ex:ComputerUseExercise,task
     <h2 id="pressure-title">Anticiper la tension des quatre prochaines heures</h2>
     <p>Relève fictive datée de maintenant. Le modèle prévoit l’attente, l’occupation et la charge soignante.
       Les arrivées attendues décrivent l’affluence. Les actions concernent U1, avec un contrôle de l’unité donneuse U0.</p>
-    <p>Renseignez uniquement les faits connus. Une case vide n’autorise pas l’action associée.</p>
+    <p>Le bulletin synthétique alimente la prévision. Cette relève précise les opérations possibles ;
+      elle ne recalibre pas le modèle. Une case vide n’autorise pas l’action associée.</p>
     <fieldset disabled={busy} className="cu-facts"><legend>Effectif IDE constaté · exercice</legend>
       {(["ide_u0","ide_u1"] as const).map((field,i)=><label key={field}>U{i}{" "}<select
         value={facts[field] ?? ""} onChange={e=>change({...facts,[field]:e.target.value==="" ? undefined : Number(e.target.value)})}>

@@ -21,7 +21,7 @@ from fastapi.testclient import TestClient
 from services.api.computer_use_routes import register_computer_use_routes
 from services.cu_sandbox import pressure
 from services.cu_sandbox.controller import Decision, Snapshot, execute
-from services.cu_sandbox.ledger import Ledger, Refused, canonical
+from services.cu_sandbox.ledger import Ledger, Refused
 from services.cu_sandbox.worker import PlaywrightDesk
 from services.cu_sandbox.workflows import CASES
 
@@ -232,7 +232,27 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual(
             self.client.get(f"/hybrid/cu/tasks/{ep}/comparison-check").status_code, 409
         )
-        self.assertIsNone(self.ledger.readback(ep, token))
+        refused = self.ledger.view(ep)
+        self.assertEqual(refused["phase"], "rejected")
+        self.assertIsNone(refused["receipt"])
+        self.assertEqual(refused["attempts"][-1]["status"], "rejected")
+        self.assertFalse(refused["can_approve"])
+        replay = self.client.get(
+            f"/hybrid/cu/tasks/{ep}/replay", headers={"X-CU-Viewer": ex["viewer_token"]}
+        ).json()
+        self.assertEqual((replay["phase"], replay["steps"][-1]["kind"]), ("rejected", "rejected"))
+
+    def test_expired_after_dispatch_without_receipt_is_not_replayed(self) -> None:
+        _, task = self.stage("open_surge_reception")
+        ep = task["episode"]
+        lease = self.ledger.claim(ep)
+        assert lease
+        self.ledger.submitting(ep, lease)
+        self.clock += timedelta(seconds=91)
+        self.assertNotIn(ep, self.ledger.approved())
+        result = self.ledger.view(ep)
+        self.assertEqual(result["attempts"][-1]["status"], "indeterminate")
+        self.assertFalse(result["can_approve"])
 
     def test_expired_queue_item_does_not_block_next_and_late_facts_cannot_authorize(self) -> None:
         _, old = self.stage("publish_relief_mission")
@@ -295,12 +315,14 @@ class PlaybackTest(unittest.TestCase):
                     db.execute("UPDATE cu_objects SET payload='{}' WHERE episode=?", (ep,))
                 with self.assertRaisesRegex(Refused, "périmé"):
                     self.ledger.apply(ep, token, case.target)
-                self.assertIsNone(self.ledger.readback(ep, token))
-                with self.ledger.tx() as db:
-                    db.execute(
-                        "UPDATE cu_objects SET payload=? WHERE episode=?",
-                        (canonical(case.before), ep),
-                    )
+                self.assertIsNone(self.ledger.view(ep)["receipt"])
+                with self.assertRaises(Refused):
+                    self.ledger.approve(ep, task["digest"])
+                # A rejected order is terminal. A separate exercise tests corrupted post-state.
+                _, task = self.stage(action)
+                ep = task["episode"]
+                token = self.ledger.claim(ep)
+                assert token
                 receipt = self.ledger.apply(ep, token, case.target)
                 with self.ledger.tx() as db:
                     db.execute("UPDATE cu_objects SET payload='{}' WHERE episode=?", (ep,))

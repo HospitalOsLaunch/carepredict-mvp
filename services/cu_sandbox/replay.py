@@ -83,7 +83,16 @@ def append(
     point: tuple[float, float] | None = None,
     image_ref: int | None = None,
 ) -> int | None:
-    if kind not in {"start", "resume", "inspect", "click", "receipt", "verified", "review"}:
+    if kind not in {
+        "start",
+        "resume",
+        "inspect",
+        "click",
+        "receipt",
+        "verified",
+        "review",
+        "rejected",
+    }:
         raise ValueError("Invalid playback step")
     if target is not None and target not in TARGETS:
         raise ValueError("Invalid playback control")

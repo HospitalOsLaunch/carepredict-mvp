@@ -10,9 +10,11 @@ const labels: Record<string, string> = {
   approved: "Approuvée, en attente du worker Qwen",
   running: "Qwen contrôle le poste fictif",
   review: "Revue humaine requise",
+  rejected: "Action refusée par le poste",
   verified: "Demande enregistrée et relue",
 };
 const outcomes = {verified:"Réussite vérifiée par relecture",not_written:"Échec avant écriture",
+  rejected:"Refus confirmé par le poste : aucune écriture",
   unverified_write:"Écriture enregistrée, résultat non vérifié",indeterminate:"Envoi incertain : ne pas répéter"};
 
 export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUseTask; viewer?: string; operator?: string }) {
