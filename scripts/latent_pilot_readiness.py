@@ -431,7 +431,7 @@ def inspect(
         else:
             # A retrospective prefix never increments the native replay/coverage counters.
             follow_counts[match.status] += 1
-    result = {
+    result: dict[str, Any] = {
         "provenance": provenance,
         "scheduled": len(shifts),
         "received_captures": len(captures) + len(invalid_captures),
