@@ -77,6 +77,9 @@ def test_actual_h4_archive_to_approved_admin_record_and_readback(tmp_path: Path)
         ledger.verify(ep, token, read)
         assert ledger.view(ep)["attempts"][-1]["status"] == "verified"
         assert (
-            client.get(f"/hybrid/cu/tasks/{ep}/comparison-check").json()["decision_sha256"]
+            client.get(
+                f"/hybrid/cu/tasks/{ep}/comparison-check",
+                headers={"X-CU-Viewer": ex["viewer_token"]},
+            ).json()["decision_sha256"]
             == task["decision_sha256"]
         )

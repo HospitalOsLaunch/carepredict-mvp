@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import TypedDict
 
 CLEANING = "request_cleaning_priority"
+MODEL = "Qwen/Qwen3.5-27B"
 
 
 @dataclass(frozen=True)

@@ -74,8 +74,8 @@ export const api = {
   publishComputerUse: (key: string, forecastId: string, operator?: string) =>
     call<ComputerUseTask>(`/hybrid/cu/exercises/${encodeURIComponent(key)}/publish/${encodeURIComponent(forecastId)}`,
       {method: "POST", headers: operator ? {"X-CU-Operator": operator} : {}, body: "{}"}),
-  computerUseTask: (forecastId: string) =>
-    call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}`),
+  computerUseTask: (forecastId: string, viewer: string) =>
+    call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}`, {headers: {"X-CU-Viewer": viewer}, cache: "no-store"}),
   approveComputerUse: (forecastId: string, digest: string, operator?: string) =>
     call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}/approve`,
       {method: "POST", headers: operator ? {"X-CU-Operator": operator} : {}, body: JSON.stringify({digest})}),

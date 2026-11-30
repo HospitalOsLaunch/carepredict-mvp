@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { vi } from "vitest";
 import { api } from "../api/client";
 import type { ComputerUseTask } from "../api/types";
@@ -48,6 +48,32 @@ it("displays an uncertain execution and never states the pressure fell",()=>{
 it("never authorizes an unbound decision",()=>{
   render(<ComputerUse initial={{...task(),decision_sha256:"wrong"}} operator="operator"/>);
   expect(screen.queryByRole("button",{name:/approuver/i})).toBeNull();
+});
+
+it("polls with the episode grant, flags a gap, and recovers on a factual status", async () => {
+  vi.useFakeTimers();
+  const poll = vi.spyOn(api, "computerUseTask").mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(task("verified"));
+  const view = render(<ComputerUse initial={task("running")} viewer="viewer" />);
+  try {
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(poll).toHaveBeenCalledWith(intent.episode, "viewer");
+    expect(screen.getByText(/le résultat actuel n’est pas vérifié/i)).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1500); });
+    expect(screen.getByText(/demande enregistrée et relue/i)).not.toBeNull();
+    expect(screen.queryByText(/suivi interrompu/i)).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(4000); });
+    expect(poll).toHaveBeenCalledTimes(2);
+  } finally { view.unmount(); vi.useRealTimers(); }
+});
+
+it("only offers readback for an existing receipt matching this command", () => {
+  const t = task("review");
+  const receipt = {...intent, digest:t.digest, registered_at:intent.issued_at};
+  const v = render(<ComputerUse initial={{...t, can_approve:true, receipt}} operator="op"/>);
+  expect(screen.getByRole("button",{name:/relecture du reçu.*sans nouvelle saisie/i})).not.toBeNull();
+  v.unmount();
+  render(<ComputerUse initial={{...t, can_approve:true, receipt:{...receipt, digest:"wrong"}}} operator="op"/>);
+  expect(screen.queryByRole("button",{name:/relecture du reçu|approuver/i})).toBeNull();
 });
 
 it("never offers approval for a withheld action", () => {

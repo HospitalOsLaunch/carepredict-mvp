@@ -20,9 +20,12 @@ const outcomes = {verified:"Réussite vérifiée par relecture",not_written:"Éc
 export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUseTask; viewer?: string; operator?: string }) {
   const [task, setTask] = useState(initial);
   const [error, setError] = useState("");
+  const [disconnected, setDisconnected] = useState(false);
   const [watch, setWatch] = useState(false);
   const [approving, setApproving] = useState(false);
   const active = task.phase === "approved" || task.phase === "running";
+  const phaseLabel = task.phase === "proposed" && !task.can_approve ? "Proposition non admissible en l’état" : labels[task.phase] ?? task.phase;
+  const readbackOnly = !!task.receipt && task.receipt.episode === task.episode && task.receipt.digest === task.digest;
   const bound = Boolean(task.decision && task.intent && task.decision_sha256 &&
     task.intent.decision_sha256 === task.decision_sha256 && task.intent.arm === task.decision.selected &&
     task.decision.episode === task.episode);
@@ -31,17 +34,20 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
   }, [initial, viewer]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || !viewer) return;
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     const poll = async () => {
-      try { const next = await api.computerUseTask(task.episode); if (!disposed) setTask(next); }
-      catch { /* The player independently reports its own observation gaps. */ }
+      try {
+        const next = await api.computerUseTask(task.episode, viewer);
+        if (next.episode !== task.episode) throw new Error("Épisode différent");
+        if (!disposed) { setTask(next); setDisconnected(false); }
+      } catch { if (!disposed) setDisconnected(true); }
       if (!disposed) timer = setTimeout(() => void poll(), 1500);
     };
     timer = setTimeout(() => void poll(), 1500);
     return () => { disposed = true; clearTimeout(timer); };
-  }, [active, task.episode]);
+  }, [active, task.episode, viewer]);
 
   async function approve() {
     setError(""); setApproving(true);
@@ -53,7 +59,10 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
           ? `Approbation refusée : ${reason.detail}`
           : "Le bac à sable Computer Use n’est pas disponible.",
       );
-      try { setTask(await api.computerUseTask(task.episode)); } catch { /* Keep the refusal visible. */ }
+      if (viewer) {
+        try { setTask(await api.computerUseTask(task.episode, viewer)); }
+        catch { setDisconnected(true); }
+      }
     } finally { setApproving(false); }
   }
 
@@ -61,22 +70,23 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
     <div className="panel__body ds-stack">
       <p><strong>Computer Use · poste fictif</strong></p>
       {task.decision && <DecisionJourney decision={task.decision} />}
-      <h3>4 · Agir</h3><p><strong>{labels[task.phase] ?? task.phase}</strong></p>
+      <h3>4 · Agir</h3><p><strong>{active && (!viewer || disconnected) ? "Dernier état connu : " : ""}{phaseLabel}</strong></p>
       {task.intent ? <>
         {task.intent.action === "request_cleaning_priority" ? <p>Qwen 27B pourra demander la priorité de bionettoyage à <strong>{task.intent.unit}</strong>.
           L’unité, le créneau et l’identifiant viennent de l’archive, pas du modèle.</p> : <>
           <p><strong>{task.intent.title}</strong> · ordre limité à la cible <code>{task.intent.target}</code>.</p>
           <p>Avant : {task.intent.before_label}<br />Résultat attendu : {task.intent.after_label}</p>
         </>}
-        <p>{task.decision?.forecast ? "Approuver et transmettre avant : " : "Créneau de l’exercice : "}
+        {task.intent.write_before && <p>Dernier délai pour écrire (exclu) : {new Date(task.intent.write_before).toLocaleString("fr-FR", {timeZone: "Europe/Paris"})} (Paris).</p>}
+        {!task.decision?.forecast && <p>Créneau de l’exercice :{" "}
           {new Date(task.intent.start).toLocaleString("fr-FR", {timeZone: "Europe/Paris"})}
-          {" → "}{new Date(task.intent.end).toLocaleTimeString("fr-FR", {timeZone: "Europe/Paris"})} (Paris).</p>
+          {" → "}{new Date(task.intent.end).toLocaleTimeString("fr-FR", {timeZone: "Europe/Paris"})} (Paris).</p>}
         <p className="num">Empreinte à approuver : {task.digest}</p>
       </> : <p>Les conditions archivées ne permettent pas de proposer une écriture.</p>}
-      {task.can_approve && (bound || task.receipt) && operator ? <button className="btn btn--primary" type="button" disabled={approving} onClick={() => void approve()}>
-        Approuver cette demande exacte
+      {task.can_approve && (task.receipt ? readbackOnly : bound) && operator ? <button className="btn btn--primary" type="button" disabled={approving} onClick={() => void approve()}>
+        {readbackOnly ? "Autoriser la relecture du reçu (sans nouvelle saisie)" : "Approuver cette demande exacte"}
       </button> : null}
-      {active ? <p role="status">Le worker séparé peut maintenant ouvrir le poste fictif. Aucun logiciel hospitalier réel n’est configuré.</p> : null}
+      {active ? <p role="status">{!viewer || disconnected ? "Suivi interrompu : le résultat actuel n’est pas vérifié." : "Le worker séparé peut maintenant ouvrir le poste fictif. Aucun logiciel hospitalier réel n’est configuré."}</p> : null}
       {task.receipt ? <p>{task.phase === "verified" ? "Résultat relu et vérifié" : "Écriture enregistrée, vérification en attente"}
         {" : "}{task.receipt.after_label ?? `priorité ${task.receipt.unit}`} · {new Date(task.receipt.registered_at).toLocaleString("fr-FR")}.</p> : null}
       {!!task.attempts?.length && <section><h3>5 · Résultat de la tâche</h3>

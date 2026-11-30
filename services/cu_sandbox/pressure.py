@@ -3,15 +3,16 @@
 from __future__ import annotations
 
 import math
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from services.cu_sandbox.decisions import MAX_AGE, digest
+from services.cu_sandbox.h4 import census_deadline, stamp
 from services.cu_sandbox.workflows import CASES
 
-VERSION = "h4-operational-levers/v1"
+VERSION = "h4-operational-levers/v2"
 THRESHOLD = 0.5  # sandbox policy, not a clinically qualified alert threshold
 RESOURCES = {
     "waiting": "File d’attente",
@@ -84,15 +85,6 @@ RULES = {
 }
 
 
-def stamp(raw: object) -> datetime:
-    if not isinstance(raw, str):
-        raise ValueError("Horodatage source manquant.")
-    value = datetime.fromisoformat(raw)
-    if value.tzinfo is None:
-        raise ValueError("Horodatage source sans fuseau.")
-    return value.astimezone(UTC)
-
-
 def numeric(value: object, *, probability: bool = False) -> float:
     if not isinstance(value, (int, float)) or isinstance(value, bool):
         raise ValueError("Mesure H4 invalide.")
@@ -112,20 +104,10 @@ def freeze(facts: Facts) -> dict[str, Any]:
 def forecast(a: dict[str, Any], site: str, now: datetime) -> dict[str, Any]:
     """Only future marginals under no_op. Never sum marginal risks into an 'any-time' risk."""
     try:
-        cutoff, issued, delivered = (
-            stamp(a[k]) for k in ("knowledge_at", "issued_at", "delivered_at")
-        )
+        validity = census_deadline(a, site, now)
+        cutoff, issued = stamp(a["knowledge_at"]), stamp(a["issued_at"])
         if not (
-            a["hospital_id"] == site
-            and site.startswith("cu-demo-")
-            and a["mode"] == "live"
-            and a["horizon_hours"] == 4
-            and a["step_minutes"] == 30
-            and a["flow_readout"] in {"legacy_work_only", "work_only"}
-            and stamp(a["observed_at"]) <= stamp(a["observations_available_at"]) <= cutoff
-            and stamp(a["graph_available_at"]) <= cutoff == stamp(a["decision_at"])
-            and cutoff <= issued <= delivered <= now
-            and now - cutoff < MAX_AGE
+            a["step_minutes"] == 30
             and all(
                 isinstance(a[k], str) and a[k] for k in ("forecast_id", "bundle_id", "input_sha256")
             )
@@ -138,8 +120,7 @@ def forecast(a: dict[str, Any], site: str, now: datetime) -> dict[str, Any]:
         if (
             len(units) != 2
             or set(units) != {"U0", "U1"}
-            or len(resources) != 3
-            or set(resources) != set(RESOURCES)
+            or list(resources) != list(RESOURCES)
             or len(targets) != len(set(targets))
             or not {*TARGET.values(), "arrivals"} <= set(targets)
         ):
@@ -158,11 +139,12 @@ def forecast(a: dict[str, Any], site: str, now: datetime) -> dict[str, Any]:
             raise ValueError("Prévision de référence incomplète.")
         peaks: dict[str, dict[str, Any]] = {}
         donor = 0.0
+        future = [i for i, t in enumerate(times) if t > now]
         for u, unit in enumerate(units):
             for r, resource in enumerate(resources):
                 threshold = numeric(limits[u][r])
                 ps = [numeric(step[u][r], probability=True) for step in risk]
-                i = max((i for i, t in enumerate(times) if t > now), key=lambda i: ps[i])
+                i = max(future, key=ps.__getitem__)
                 if unit == "U1":
                     peaks[resource] = {
                         "p": ps[i],
@@ -183,6 +165,8 @@ def forecast(a: dict[str, Any], site: str, now: datetime) -> dict[str, Any]:
             "archive_sha256": digest(a),
             "readout": a["flow_readout"],
             "knowledge_at": cutoff.isoformat(),
+            "observed_at": stamp(a["observed_at"]).isoformat(),
+            "census_valid_until": validity.isoformat(),
             "issued_at": issued.isoformat(),
             "unit": "U1",
             "peaks": peaks,
@@ -252,7 +236,8 @@ def compare(
     ranked = dict(eligible)
     if "change_roster_assignment" in ranked:
         ranked.pop("publish_relief_mission", None)
-    best = [action for action in ranked if ranked[action] == max(ranked.values())]
+    best_risk = max(ranked.values(), default=None)
+    best = [action for action, risk in ranked.items() if risk == best_risk]
     win = best[0] if len(best) == 1 else None
     return {
         "engine": VERSION,

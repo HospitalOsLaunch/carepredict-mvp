@@ -531,6 +531,7 @@ export interface ComputerUseIntent {
   arm?: string;
   target?: string;
   start: string;
+  write_before?: string;
   end: string;
   model: "Qwen/Qwen3.5-27B";
 }

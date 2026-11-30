@@ -73,6 +73,12 @@ Le worker doit rester sur un réseau isolé. Le modèle ne doit recevoir aucune 
 
 Le test navigateur est reproductible sans clé Qwen : installer les dépendances Playwright et Chromium, puis lancer `HOSPITALOS_CU_BROWSER_TEST=1 python -m pytest -q tests/hybrid/test_computer_use_playback.py`. Il utilise le vrai poste HTML et un décideur déterministe de test. Pour un Chrome système, ajouter `CU_TEST_CHROMIUM=/chemin/vers/chrome`. Ce test ne mesure pas la performance visuelle de Qwen.
 
+## Validité de l’ordre et reprise
+
+La limite d’écriture des politiques H4 v2 est exclusive : au plus 30 minutes depuis l’observation physique, même si le serveur vient de recevoir le bulletin. La relève métier et le créneau ou le pic peuvent la raccourcir. Une preuve v1 reste consultable mais ne peut pas autoriser une nouvelle écriture ; un reçu déjà enregistré peut toujours être relu après approbation. Le statut, le journal et la vérification de comparaison exigent le même droit de lecture par épisode que le player (`X-CU-Viewer`). L’ouverture du poste nécessite un bail de worker qui n’apparaît ni dans l’URL ni dans le HTML.
+
+Après interruption, le journal distingue absence d’écriture, envoi incertain et reçu non vérifié. Un envoi incertain sans reçu ne peut pas être répété. Le reçu confirme l’écriture dans le poste fictif, pas l’effet de cette écriture sur la tension.
+
 ## Non-validé
 
 Le code et les tests synthétiques ne démontrent ni compatibilité avec un logiciel hospitalier réel, ni conformité HDS/SecNumCloud, ni efficacité clinique, ni autonomie. Un connecteur réel exigera une API ou un contrat d’écran versionné, une authentification de service, une politique par action, une preuve de relecture externe et un test supervisé avec l’éditeur.

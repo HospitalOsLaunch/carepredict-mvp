@@ -65,19 +65,31 @@ class PlaywrightDesk:
             service_workers="block",
         )
         self.desk_url = f"{self.base_url}/hybrid/cu/desk/{quote(episode, safe='')}"
-        allowed = {self.desk_url, self.desk_url + "/receipt", self.desk_url + "/apply"}
-        self.page.route(
-            "**/*",
-            lambda route: (
-                route.continue_()
-                if route.request.url.partition("#")[0] in allowed
-                else route.abort()
-            ),
-        )
-        self.page.goto(
-            f"{self.desk_url}#token={token}",
-            wait_until="networkidle",
-        )
+        allowed = {
+            self.desk_url: "GET",
+            self.desk_url + "/receipt": "GET",
+            self.desk_url + "/apply": "POST",
+        }
+
+        def guarded(route: Any) -> None:
+            request = route.request
+            if allowed.get(request.url) != request.method:
+                route.abort()
+                return
+            # Keep the capability outside page JS, URLs and screenshots; never forward a redirect.
+            response = route.fetch(
+                headers={**request.headers, "x-cu-lease": token}, max_redirects=0
+            )
+            try:
+                if 300 <= response.status < 400:
+                    route.abort()
+                else:
+                    route.fulfill(response=response)
+            finally:
+                response.dispose()
+
+        self.page.route("**/*", guarded)
+        self.page.goto(self.desk_url, wait_until="networkidle")
 
     def snapshot(self) -> Snapshot:
         surface = self.page.locator('main#cu-surface[data-cu-version="1"]')

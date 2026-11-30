@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -10,7 +11,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from services.api.computer_use_routes import register_computer_use_routes
-from services.cu_sandbox.controller import Decision, Snapshot, execute
+from services.cu_sandbox.controller import Decision, Qwen27B, Snapshot, execute
 from services.cu_sandbox.ledger import Ledger, Refused
 
 
@@ -30,9 +31,14 @@ def archive(site: str, episode: str = "forecast-1") -> dict[str, object]:
         "bundle_id": "bundle-1",
         "input_sha256": "a" * 64,
         "mode": "live",
+        "flow_readout": "legacy_work_only",
         "recommendation_status": "ready",
         "selected_plan": "shift-change",
         "issued_at": issued.isoformat(),
+        "observed_at": issued.isoformat(),
+        "decision_at": issued.isoformat(),
+        "graph_available_at": issued.isoformat(),
+        "delivered_at": issued.isoformat(),
         "knowledge_at": issued.isoformat(),
         "observations_available_at": issued.isoformat(),
         "horizon_hours": 4,
@@ -118,6 +124,56 @@ def test_archive_policy_withholds_real_sites_and_unverified_plans(tmp_path: Path
     body["selected_plan"] = "no_op"
     task = other.publish(key, body)
     assert task["phase"] == "withheld"
+
+
+def test_native_h4_expires_on_census_even_if_window_is_later(tmp_path: Path) -> None:
+    clock = Clock()
+    ledger = Ledger(tmp_path / "census.sqlite", clock)
+    key = uuid4()
+    ledger.exercise(key)
+    body = archive(f"cu-demo-{key}")
+    body["observed_at"] = (clock.now - timedelta(minutes=29)).isoformat()
+    task = ledger.publish(key, body)
+    assert task["can_approve"]
+    ledger.approve("forecast-1", task["digest"])
+    lease = ledger.claim("forecast-1")
+    assert lease
+    clock.now += timedelta(minutes=1)
+    with pytest.raises(Refused):
+        ledger.desk_write("forecast-1", lease, "U1")
+    assert ledger.view("forecast-1")["receipt"] is None
+    assert (
+        ledger.replay_comparison("forecast-1", lambda _: body)["decision_sha256"]
+        == task["decision_sha256"]
+    )
+
+
+@pytest.mark.parametrize(
+    "stage,expected",
+    [("before", "not_written"), ("sent", "indeterminate"), ("written", "unverified_write")],
+)
+def test_operator_retry_before_sweep_preserves_expired_attempt(
+    tmp_path: Path, stage: str, expected: str
+) -> None:
+    ledger, clock, _ = prepared(tmp_path)
+    ep = "forecast-1"
+    seal = ledger.view(ep)["digest"]
+    ledger.approve(ep, seal)
+    token = ledger.claim(ep)
+    assert token
+    if stage != "before":
+        ledger.submitting(ep, token)
+    if stage == "written":
+        ledger.desk_write(ep, token, "U1")
+    clock.now += timedelta(seconds=91)
+    if stage == "sent":
+        with pytest.raises(Refused, match="incertain"):
+            ledger.approve(ep, seal)
+    else:
+        ledger.approve(ep, seal)
+    assert [r["status"] for r in ledger.view(ep)["attempts"]] == [expected]
+    ledger.approved()
+    assert [r["status"] for r in ledger.view(ep)["attempts"]] == [expected]
 
 
 class ExactPlanner:
@@ -238,13 +294,54 @@ def test_routes_are_opt_in_and_desk_requires_worker_lease(tmp_path: Path) -> Non
         "/hybrid/cu/tasks/forecast-1/approve", json={"digest": task["digest"]}, headers=operator
     )
     assert approved.status_code == 200 and approved.json()["phase"] == "approved"
-    page = client.get("/hybrid/cu/desk/forecast-1")
+    assert client.get("/hybrid/cu/desk/forecast-1").status_code == 404
+    lease = Ledger(tmp_path / "api.sqlite", clock).claim("forecast-1")
+    assert lease
+    page = client.get("/hybrid/cu/desk/forecast-1", headers={"X-CU-Lease": lease})
     assert page.status_code == 200
     assert "default-src 'none'" in page.headers["content-security-policy"]
     assert "QWEN_API_KEY" not in page.text
+    assert lease not in page.text and "location.hash" not in page.text
+    foreign = client.post("/hybrid/cu/exercises").json()
+    for path in ("/hybrid/cu/tasks/forecast-1", "/hybrid/cu/tasks/forecast-1/comparison-check"):
+        for secret in ("", foreign["viewer_token"], exercise["operator_token"]):
+            response = client.get(path, headers={"X-CU-Viewer": secret})
+            assert response.status_code == 404 and response.json() == {
+                "detail": "Passage indisponible."
+            }
+        response = client.get(path, headers={"X-CU-Viewer": exercise["viewer_token"]})
+        assert response.status_code == 200 and "no-store" in response.headers["cache-control"]
+        assert response.headers["vary"] == "X-CU-Viewer"
+    clock.now += timedelta(days=8)
+    assert (
+        client.get(
+            "/hybrid/cu/tasks/forecast-1", headers={"X-CU-Viewer": exercise["viewer_token"]}
+        ).status_code
+        == 404
+    )
     refused = client.post(
         "/hybrid/cu/desk/forecast-1/write",
         headers={"X-CU-Lease": "not-a-worker-token"},
         json={"unit": "U1"},
     )
     assert refused.status_code == 409
+
+
+def test_vision_boundary_and_strict_response_without_network() -> None:
+    planner = Qwen27B("http://localhost:9000", "synthetic")
+    intent = {"action": "open_surge_reception"}
+    with pytest.raises(Refused, match="Aucune image"):
+        planner.choose(Snapshot(b"not-a-desk", ("submit",)), intent, "submit")
+    with pytest.raises(ValueError):
+        Qwen27B("http://vision.example", "synthetic")
+    raw: dict[str, Any] = {"target": "submit", "screen_sha256": "a" * 64, "confidence": 0.9}
+    assert planner.parse(json.dumps(raw)) == Decision("submit", "a" * 64, 0.9)
+    for change in (
+        {"confidence": True},
+        {"confidence": "1"},
+        {"confidence": 1.1},
+        {"extra": "click"},
+        {"screen_sha256": "bad"},
+    ):
+        with pytest.raises(Refused):
+            planner.parse(json.dumps(raw | change))

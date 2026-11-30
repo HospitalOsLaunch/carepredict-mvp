@@ -189,7 +189,7 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
         let body = { ...packet, shift_plan: { ...input, planned_unit_id: planned || null,
           alternative_unit_id: alternate, recorded_at: recorded } };
         let sandbox: ComputerUseExercise | null = null;
-        if (live && computerUse) {
+        if (synthetic && live && computerUse) {
           sandbox = exercise.current ?? await api.createComputerUseExercise();
           exercise.current = sandbox;
           const offset = Date.parse(sandbox.anchor) - Date.parse(packet.origin.at);

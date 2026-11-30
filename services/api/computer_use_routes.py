@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from services.cu_sandbox import decisions, pressure, replay
 from services.cu_sandbox.ledger import Ledger, Refused
-from services.cu_sandbox.workflows import CASES, CLEANING, layout
+from services.cu_sandbox.workflows import CASES, CLEANING, MODEL, layout
 
 PRIVATE = {
     "Cache-Control": "private, no-store",
@@ -75,6 +75,14 @@ def register_computer_use_routes(
         except Refused as error:
             raise HTTPException(status_code=409, detail=str(error)) from error
 
+    def private_read(call: Callable[[], Mapping[str, Any]]) -> JSONResponse:
+        try:
+            return JSONResponse(dict(call()), headers=PRIVATE)
+        except replay.Invisible:
+            raise HTTPException(404, "Passage indisponible.", headers=PRIVATE) from None
+        except Refused as exc:
+            raise HTTPException(409, str(exc), headers=PRIVATE) from exc
+
     @app.post("/hybrid/cu/exercises")
     def create_exercise(response: Response) -> dict[str, str]:
         key = uuid4()
@@ -88,7 +96,7 @@ def register_computer_use_routes(
             "operator_token": operator,
             "site": f"cu-demo-{key}",
             "anchor": anchor.isoformat(),
-            "model": "Qwen/Qwen3.5-27B",
+            "model": MODEL,
             "scope": "synthetic_desk_only",
         }
 
@@ -144,14 +152,16 @@ def register_computer_use_routes(
         return safe(lambda: ledger.publish(key, issued))
 
     @app.get("/hybrid/cu/tasks/{forecast_id}")
-    def task(forecast_id: str, response: Response) -> dict[str, Any]:
-        response.headers["Cache-Control"] = "private, no-store"
-        return safe(lambda: ledger.view(forecast_id))
+    def task(
+        forecast_id: str, viewer: str = Header(default="", alias="X-CU-Viewer")
+    ) -> JSONResponse:
+        return private_read(lambda: ledger.view(forecast_id, viewer=viewer))
 
     @app.get("/hybrid/cu/tasks/{forecast_id}/comparison-check")
-    def check_comparison(forecast_id: str, response: Response) -> dict[str, Any]:
-        response.headers["Cache-Control"] = "private, no-store"
-        return safe(lambda: ledger.replay_comparison(forecast_id, archive))
+    def check_comparison(
+        forecast_id: str, viewer: str = Header(default="", alias="X-CU-Viewer")
+    ) -> JSONResponse:
+        return private_read(lambda: ledger.replay_comparison(forecast_id, archive, viewer=viewer))
 
     @app.post("/hybrid/cu/tasks/{forecast_id}/approve")
     def approve(
@@ -186,10 +196,15 @@ def register_computer_use_routes(
         return Response(png, media_type="image/png", headers=PRIVATE)
 
     @app.get("/hybrid/cu/desk/{forecast_id}", response_class=HTMLResponse)
-    def desk(forecast_id: str) -> HTMLResponse:
+    def desk(forecast_id: str, lease: str = Header(default="", alias="X-CU-Lease")) -> HTMLResponse:
         nonce = secrets.token_urlsafe(24)
-        task = safe(lambda: ledger.view(forecast_id))
-        action = (task["intent"] or {}).get("action")
+        try:
+            intent, _ = ledger.assignment(forecast_id, lease)
+        except Refused:
+            raise HTTPException(
+                404, "Poste indisponible.", headers={"Cache-Control": "no-store"}
+            ) from None
+        action = intent["action"]
         if action != CLEANING and action not in CASES:
             raise HTTPException(404, "Poste indisponible.")
         desk_layout = layout(action)
@@ -213,14 +228,11 @@ small{{font-weight:650;color:#386357}}[data-cu-status]{{margin-bottom:0}}</style
 data-after="{html.escape(desk_layout["after"])}">{html.escape(desk_layout["before"])}</p>
 </main><pre data-cu-receipt hidden></pre>
 <script nonce="{nonce}">
-const token = new URLSearchParams(location.hash.slice(1)).get("token");
-history.replaceState(null, "", location.pathname);
 const status = document.querySelector("[data-cu-status]");
-const headers = {{"X-CU-Lease":token || ""}};
 const buttons = [...document.querySelectorAll("[data-cu-id]")];
 function lock() {{ buttons.forEach(b => {{ b.disabled = true; }}); }}
 async function refreshReceipt() {{
-  const res = await fetch(location.pathname + "/receipt", {{headers, cache:"no-store"}});
+  const res = await fetch(location.pathname + "/receipt", {{cache:"no-store"}});
   if (!res.ok) throw new Error("Lecture refusée");
   const body = await res.json();
   if (body === null) return false;
@@ -250,7 +262,7 @@ document.querySelector("[data-cu-id=submit]").addEventListener("click", async ()
   lock();
   try {{
     const response = await fetch(location.pathname + "/apply", {{
-      method: "POST", headers: {{...headers,"Content-Type":"application/json"}},
+      method: "POST", headers: {{"Content-Type":"application/json"}},
       body: JSON.stringify({{target:selection}})
     }});
     if (!response.ok || !(await refreshReceipt())) refused();

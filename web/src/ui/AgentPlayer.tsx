@@ -69,7 +69,11 @@ function Capture({passage, step}: {passage: Passage; step?: AgentStep}) {
   </div>;
 }
 
-export function AgentPlayer({episode, viewer, refreshKey}: Passage & {refreshKey?: string}) {
+export function AgentPlayer(props: Passage & {refreshKey?: string}) {
+  return <ScopedPlayer key={props.episode + ":" + props.viewer} {...props} />;
+}
+
+function ScopedPlayer({episode, viewer, refreshKey}: Passage & {refreshKey?: string}) {
   const [steps, setSteps] = useState<AgentStep[]>([]);
   const [phase, setPhase] = useState<AgentFeed["phase"] | null>(null);
   const [limit, setLimit] = useState(false);
@@ -108,6 +112,10 @@ export function AgentPlayer({episode, viewer, refreshKey}: Passage & {refreshKey
         if (ongoing(feed.phase)) timer = setTimeout(() => void poll(), 1000);
       } catch (e) {
         if (stopped) return;
+        if (e instanceof ApiError && e.status === 404) {
+          setSteps([]); setIndex(0); setPhase(null); setLimit(false);
+          cursor.current = 0; first.current = true;
+        }
         setPlaying(false); setError(e instanceof ApiError && e.status === 404
           ? "Passage expiré ou non accessible depuis cet onglet."
           : "Suivi interrompu : impossible de vérifier la suite du passage.");

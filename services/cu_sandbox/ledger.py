@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import math
 import secrets
 import sqlite3
 from collections.abc import Callable, Iterator
@@ -13,13 +12,11 @@ from pathlib import Path
 from typing import Any, cast
 from uuid import UUID
 
-from services.cu_sandbox import decisions, pressure, replay
+from services.cu_sandbox import decisions, h4, pressure, replay
 from services.cu_sandbox.decisions import canonical as canonical
 from services.cu_sandbox.decisions import digest as digest
-from services.cu_sandbox.workflows import CASES, CLEANING, expected_target
+from services.cu_sandbox.workflows import CASES, CLEANING, MODEL, expected_target
 
-MODEL = "Qwen/Qwen3.5-27B"
-ACTION = "request_cleaning_priority"
 LEASE = timedelta(seconds=90)
 TERMINAL = ("verified", "observed")
 
@@ -33,142 +30,6 @@ def moment(value: str) -> datetime:
     if parsed.tzinfo is None:
         raise Refused("Horodatage sans fuseau.")
     return parsed.astimezone(UTC)
-
-
-def command(archive: dict[str, Any], site: str) -> dict[str, str] | None:
-    """Derive the action only from the immutable server archive, never from Qwen."""
-    plan = archive.get("shift_plan") or {}
-    arm: dict[str, Any] = next(
-        (row for row in archive.get("plans", ()) if row.get("id") == "shift-change"),
-        {},
-    )
-    priority = arm.get("cleaning_priority") or {}
-    unit = plan.get("alternative_unit_id")
-    live_record = plan.get("live_record") or {}
-    if not (
-        archive.get("hospital_id") == site
-        and site.startswith("cu-demo-")
-        and all(
-            isinstance(archive.get(field), str) and archive.get(field)
-            for field in ("forecast_id", "bundle_id", "input_sha256")
-        )
-        and archive.get("mode") == "live"
-        and archive.get("recommendation_status") == "ready"
-        and archive.get("selected_plan") == "shift-change"
-        and plan.get("status") == "change_supported"
-        and live_record.get("id")
-        and plan.get("nominal", {}).get("supports_change") is True
-        and arm.get("available_to_recommend") is True
-        and arm.get("executable_at_issue") is True
-        and {plan.get("planned_unit_id"), unit} == {"U0", "U1"}
-        and priority.get("unit_id") == unit
-        and moment(archive["issued_at"]) < moment(plan["start_at"]) < moment(plan["end_at"])
-    ):
-        return None
-    return {
-        "episode": str(archive["forecast_id"]),
-        "bundle": str(archive["bundle_id"]),
-        "input": str(archive["input_sha256"]),
-        "window": str(live_record["id"]),
-        "issued_at": str(archive["issued_at"]),
-        "site": site,
-        "action": ACTION,
-        "from_unit": str(plan["planned_unit_id"]),
-        "unit": str(unit),
-        "start": str(plan["start_at"]),
-        "end": str(plan["end_at"]),
-        "model": MODEL,
-    }
-
-
-def h4_comparison(
-    archive: dict[str, Any], site: str
-) -> tuple[dict[str, Any], dict[str, str] | None]:
-    """Keep archived paired estimates and unit guardrails, not a reconstruction by the LLM."""
-    plan = archive.get("shift_plan") or {}
-    nominal = plan.get("nominal") or {}
-    arms = archive.get("plans") or []
-    ref = [a for a in arms if a.get("id") == "no_op"]
-    alt = [a for a in arms if a.get("id") == "shift-change"]
-    check = (alt[0].get("verification") or {}) if len(alt) == 1 else {}
-    raw = [nominal.get("gain_patient_minutes"), nominal.get("gain_lower_95")]
-    nums = [float(x) for x in raw if isinstance(x, (float, int)) and not isinstance(x, bool)]
-    finite = len(nums) == 2 and all(math.isfinite(x) for x in nums)
-    samples = check.get("samples")
-    units = nominal.get("unit_wait_effects") or {}
-    issued = archive.get("issued_at")
-    as_of = archive.get("knowledge_at")
-    ok = False
-    try:
-        intent = command(archive, site)
-        if intent and finite and isinstance(as_of, str) and isinstance(issued, str):
-            ok = bool(
-                archive["horizon_hours"] == 4
-                and len(ref) == 1
-                and ref[0].get("executable_at_issue") is True
-                and len(alt) == 1
-                and alt[0].get("requires_unit_review") is False
-                and alt[0].get("benefit_unconfirmed") is False
-                and set(units) == {intent["unit"], intent["from_unit"]}
-                and all(v.get("requires_review") is False for v in units.values())
-                and type(samples) is int
-                and samples >= 8
-                and samples == plan.get("samples")
-                and nums == [check.get("gain_vs_no_op"), check.get("gain_lower_95")]
-                and 0 < nums[1] <= nums[0]
-                and moment(archive["observations_available_at"]) <= moment(as_of) <= moment(issued)
-                and moment(plan["recorded_at"]) <= moment(as_of)
-                and moment(as_of) + timedelta(minutes=alt[0]["cleaning_priority"]["start_min"])
-                == moment(intent["start"])
-                and moment(as_of) + timedelta(minutes=alt[0]["cleaning_priority"]["end_min"])
-                == moment(intent["end"])
-            )
-    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
-        intent = None
-    if not ok:
-        intent = None
-    evidence = {
-        "engine": "archived-latent-h4/v1",
-        "episode": archive.get("forecast_id"),
-        "site": site,
-        "situation": "shift-plan-h4",
-        "as_of": as_of,
-        "reference": "no_op",
-        "source": {
-            "archive_sha256": digest(archive),
-            "input_sha256": archive.get("input_sha256"),
-            "bundle": archive.get("bundle_id"),
-            "issued_at": issued,
-            "verification_samples": samples,
-            "unit_wait_effects": units,
-        },
-        "facts": [
-            f"Plan consigné : {plan.get('planned_unit_id') or 'non renseigné'}.",
-            f"Unité alternative : {plan.get('alternative_unit_id') or 'non renseignée'}.",
-        ],
-        "metrics": ["Gain d’attente (min-patients)", "Borne inférieure à 95 % (min-patients)"],
-        "arms": [
-            {
-                "id": a["id"],
-                "label": "Conserver le plan"
-                if a["id"] == "no_op"
-                else "Changer la priorité de bionettoyage",
-                "eligible": a.get("available_to_recommend") is True,
-                "values": [0, 0] if a["id"] == "no_op" else nums if finite else None,
-                "note": "Référence appariée."
-                if a["id"] == "no_op"
-                else f"Vérification indépendante : {samples or 0} tirages.",
-            }
-            for a in [*ref, *alt]
-        ],
-        "selected": "shift-change" if intent else None,
-        "target": expected_target(intent) if intent else None,
-        "reason": "Gain vérifié dans la simulation ; les limites par unité sont respectées."
-        if intent
-        else "Le plan conservé, les garde-fous ou les preuves H4 ne permettent pas d’agir.",
-        "limits": "Gain H4 simulé et archivé, non observé à l’hôpital.",
-    }
-    return evidence, intent
 
 
 class Ledger:
@@ -202,6 +63,10 @@ class Ledger:
                 CREATE TABLE IF NOT EXISTS cu_results(
                     seq INTEGER PRIMARY KEY, episode TEXT NOT NULL, at TEXT NOT NULL,
                     status TEXT NOT NULL, stage TEXT NOT NULL, detail TEXT NOT NULL);
+                CREATE INDEX IF NOT EXISTS cu_audit_episode ON audit(episode,seq);
+                CREATE INDEX IF NOT EXISTS cu_audit_event ON audit(episode,event,seq);
+                CREATE INDEX IF NOT EXISTS cu_result_episode ON cu_results(episode,seq);
+                CREATE INDEX IF NOT EXISTS cu_lease_queue ON tasks(phase,lease_until);
             """)
             db.executescript(replay.SCHEMA)
             replay.prune(db, self.clock())
@@ -445,7 +310,7 @@ class Ledger:
             else:
                 now = self.clock()
                 try:
-                    cutoff = pressure.stamp(archive.get("knowledge_at"))
+                    cutoff = h4.stamp(archive.get("knowledge_at"))
                     source = self.snapshot(db, episode, cutoff)
                     if source != self.snapshot(db, episode, now):
                         raise Refused("Relève modifiée après la prévision : refaire la prévision.")
@@ -459,6 +324,7 @@ class Ledger:
                     before = source["state"]["objects"][action]
                     arm = next(a for a in report["arms"] if a["id"] == action)
                     deadline = min(
+                        moment(report["forecast"]["census_valid_until"]),
                         moment(source["effective_at"]) + decisions.MAX_AGE,
                         moment(report["forecast"]["peaks"][arm["resource"]]["at"]),
                     )
@@ -476,6 +342,7 @@ class Ledger:
                         "window": episode,
                         "issued_at": now.isoformat(),
                         "start": deadline.isoformat(),
+                        "write_before": deadline.isoformat(),
                         "end": archive["target_times"][-1],
                         "title": case.title,
                         "before_label": case.before_label,
@@ -494,12 +361,16 @@ class Ledger:
         site = f"cu-demo-{key}"
         if archive.get("hospital_id") != site:
             raise Refused("L’archive appartient à un autre site.")
-        report, intent = h4_comparison(archive, site)
+        report, intent = h4.h4_comparison(archive, site)
         with self.tx() as db:
             ex = db.execute("SELECT episode FROM exercises WHERE key=?", (str(key),)).fetchone()
             if ex is None or ex["episode"] not in (None, episode):
                 raise Refused("Épisode différent de l’exercice créé sur ce poste.")
             if ex["episode"] is None:
+                if intent and (
+                    moment(archive["delivered_at"]) > self.clock() or not self.timely(intent)
+                ):
+                    raise Refused("Archive H4 future ou créneau périmé ; refaire la prévision.")
                 self.store_decision(db, key, episode, report, intent)
             else:
                 saved = self.evidence(db, episode)
@@ -548,15 +419,21 @@ class Ledger:
                 ).fetchone()
                 if not obj or digest(json.loads(obj["payload"])) != intent["input"]:
                     raise Refused("État du poste périmé : aucune écriture.")
-        elif report["engine"] != "archived-latent-h4/v1" or intent["arm"] != "shift-change":
+        elif report["engine"] != h4.VERSION or intent["arm"] != "shift-change":
             raise Refused("Le bras H4 approuvé ne correspond pas.")
         return report
 
     def replay_comparison(
-        self, episode: str, lookup: Callable[[str], dict[str, Any] | None]
+        self,
+        episode: str,
+        lookup: Callable[[str], dict[str, Any] | None],
+        *,
+        viewer: str | None = None,
     ) -> dict[str, str]:
         """No lease, no approval, no write. H4 checks its archive, not a new Monte Carlo run."""
         with self.reader() as db:
+            if viewer is not None:
+                replay.access(db, episode, viewer, self.clock())
             saved = self.evidence(db, episode)
             if not saved:
                 raise Refused("Aucune preuve scellée à vérifier.")
@@ -577,14 +454,16 @@ class Ledger:
                 except (ValueError, KeyError, TypeError) as exc:
                     raise Refused("Impossible de rejouer cette comparaison.") from exc
                 mode = "h4_multidomain_recomputed"
-            elif saved["engine"] == "archived-latent-h4/v1":
+            elif saved["engine"] == h4.VERSION:
                 archive = lookup(episode)
                 if not archive or archive.get("hospital_id") != saved["site"]:
                     raise Refused("Archive H4 d’origine indisponible.")
-                result, _ = h4_comparison(archive, saved["site"])
+                result, _ = h4.h4_comparison(archive, saved["site"])
                 mode = "h4_archive_matched"
             else:
-                raise Refused("Version de comparaison inconnue.")
+                raise Refused(
+                    "Ancienne politique : consultation de la preuve archivée uniquement."
+                )
             intent = json.loads(self.task(db, episode)["intent"])
             result["command_spec_sha256"] = (
                 digest({k: v for k, v in intent.items() if k not in ("arm", "decision_sha256")})
@@ -610,7 +489,11 @@ class Ledger:
         return cast(dict[str, str], json.loads(row[0])) if row else None
 
     def timely(self, intent: dict[str, str]) -> bool:
-        return moment(intent["issued_at"]) <= self.clock() < moment(intent["start"])
+        return (
+            moment(intent["issued_at"])
+            <= self.clock()
+            < moment(intent.get("write_before", intent["start"]))
+        )
 
     def result(
         self, db: sqlite3.Connection, episode: str, status: str, stage: str, detail: str
@@ -640,8 +523,10 @@ class Ledger:
                 raise Refused("Nouvel envoi refusé : vérifier le poste.")
             self.event(db, episode, "submit_dispatched", digest(intent))
 
-    def view(self, episode: str) -> dict[str, Any]:
+    def view(self, episode: str, *, viewer: str | None = None) -> dict[str, Any]:
         with self.reader() as db:
+            if viewer is not None:
+                replay.access(db, episode, viewer, self.clock())
             row = self.task(db, episode)
             intent = json.loads(row["intent"])
             receipt = self.order(db, episode)
@@ -690,58 +575,69 @@ class Ledger:
                 ],
             }
 
+    def settle_expired(self, db: sqlite3.Connection, row: sqlite3.Row) -> bool:
+        if row["phase"] != "running" or self.clock() < moment(row["lease_until"]):
+            return False
+        ep = str(row["episode"])
+        status = (
+            "unverified_write"
+            if self.order(db, ep)
+            else "indeterminate"
+            if self.ambiguous(db, ep)
+            else "not_written"
+        )
+        note = "Bail expiré : rapprocher la tâche et son reçu avant toute reprise."
+        db.execute(
+            "UPDATE tasks SET phase='review',token=NULL,lease_until=NULL,reason=? WHERE episode=?",
+            (note, ep),
+        )
+        self.event(db, ep, "lease_expired", note)
+        self.result(db, ep, status, "lease_expired", note)
+        return True
+
     def approve(self, episode: str, approved_digest: str) -> dict[str, Any]:
+        refusal: Refused | None = None
         with self.tx() as db:
             row = self.task(db, episode)
             intent = json.loads(row["intent"])
             if not intent or not secrets.compare_digest(digest(intent), approved_digest):
                 raise Refused("La proposition approuvée ne correspond pas à cette archive.")
-            expired = row["phase"] == "running" and self.clock() >= moment(row["lease_until"])
-            if expired or row["phase"] not in ("approved", "running", *TERMINAL):
-                if not expired and row["phase"] not in ("proposed", "review"):
+            expired = self.settle_expired(db, row)
+            phase = "review" if expired else row["phase"]
+            if phase not in ("approved", "running", *TERMINAL):
+                if phase not in ("proposed", "review"):
                     raise Refused("Cette proposition ne peut pas être approuvée.")
-                if self.order(db, episode) is None and not self.timely(intent):
-                    raise Refused("Le créneau ne permet plus une écriture.")
-                if self.order(db, episode) is None:
-                    if self.ambiguous(db, episode):
-                        raise Refused(
-                            "Envoi incertain : vérification humaine avant toute nouvelle tâche."
-                        )
-                    self.guard(db, episode, intent)
-                if expired:
-                    self.event(db, episode, "lease_expired")
-                db.execute(
-                    "UPDATE tasks SET phase='approved',token=NULL,lease_until=NULL,reason=NULL "
-                    "WHERE episode=?",
-                    (episode,),
-                )
-                self.event(db, episode, "human_approved", approved_digest)
+                try:
+                    if self.order(db, episode) is None:
+                        if self.ambiguous(db, episode):
+                            raise Refused(
+                                "Envoi incertain : vérification humaine avant toute nouvelle tâche."
+                            )
+                        if not self.timely(intent):
+                            raise Refused("Le créneau ne permet plus une écriture.")
+                        self.guard(db, episode, intent)
+                except Refused as exc:
+                    # An operator arriving before the queue sweep must not erase the lost attempt.
+                    refusal = exc
+                else:
+                    db.execute(
+                        "UPDATE tasks SET phase='approved',token=NULL,lease_until=NULL,reason=NULL "
+                        "WHERE episode=?",
+                        (episode,),
+                    )
+                    self.event(db, episode, "human_approved", approved_digest)
+        if refusal:
+            raise refusal
         return self.view(episode)
 
     def approved(self) -> list[str]:
         with self.tx() as db:
-            # Lost workers cannot report their own failure. Never resubmit an expired lease.
             rows = db.execute(
-                "SELECT episode FROM tasks WHERE phase='running' AND lease_until<=?",
+                "SELECT * FROM tasks WHERE phase='running' AND lease_until<=?",
                 (self.clock().isoformat(),),
             ).fetchall()
             for row in rows:
-                ep = str(row["episode"])
-                status = (
-                    "unverified_write"
-                    if self.order(db, ep)
-                    else "indeterminate"
-                    if self.ambiguous(db, ep)
-                    else "not_written"
-                )
-                note = "Bail expiré : rapprocher la tâche et son reçu avant toute reprise."
-                db.execute(
-                    "UPDATE tasks SET phase='review',token=NULL,lease_until=NULL,reason=? "
-                    "WHERE episode=?",
-                    (note, ep),
-                )
-                self.event(db, ep, "lease_expired", note)
-                self.result(db, ep, status, "lease_expired", note)
+                self.settle_expired(db, row)
             return [
                 str(row[0])
                 for row in db.execute(
@@ -803,6 +699,11 @@ class Ledger:
 
     def desk_write(self, episode: str, token: str, unit: str) -> dict[str, str]:
         return self.apply(episode, token, f"priority-{unit}")
+
+    def assignment(self, episode: str, token: str) -> tuple[dict[str, str], bool]:
+        """Only the leased command and whether to read back; never load the whole journal."""
+        with self.reader() as db:
+            return self.owner(db, episode, token), self.order(db, episode) is not None
 
     @staticmethod
     def check_approval(db: sqlite3.Connection, episode: str, intent: dict[str, str]) -> None:
@@ -874,7 +775,7 @@ class Ledger:
         return receipt
 
     def readback(self, episode: str, token: str) -> dict[str, str] | None:
-        with self.tx() as db:
+        with self.reader() as db:
             intent = self.owner(db, episode, token)
             receipt = self.order(db, episode)
             if receipt:
@@ -914,6 +815,9 @@ class Ledger:
     def hold(self, episode: str, token: str, reason: str, stage: str = "before_submit") -> None:
         safe = reason[:160]
         with self.tx() as db:
+            row = self.task(db, episode)
+            if row["token"] != token or self.settle_expired(db, row):
+                return
             if db.execute(
                 "UPDATE tasks SET phase='review',token=NULL,lease_until=NULL,reason=? "
                 "WHERE episode=? AND token=?",

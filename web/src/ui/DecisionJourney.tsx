@@ -6,7 +6,7 @@ function at(value: string) {
 }
 
 export function DecisionJourney({decision: d}: {decision: DecisionEvidence}) {
-  const h4 = d.engine === "archived-latent-h4/v1";
+  const h4 = d.engine === "archived-latent-h4/v1" || d.engine === "archived-latent-h4/v2";
   const winner = d.arms.find(a => a.id === d.selected);
   return <div className="cu-journey">
     <section><h3>1 · Représenter</h3>

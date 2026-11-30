@@ -6,14 +6,20 @@ import base64
 import hashlib
 import json
 import os
+import re
 import urllib.request
 from dataclasses import dataclass
 from typing import Any, Protocol
+from urllib.parse import urlsplit
 
 from services.cu_sandbox.ledger import Ledger, Refused
-from services.cu_sandbox.workflows import expected_target
+from services.cu_sandbox.replay import image_ok
+from services.cu_sandbox.workflows import MODEL, expected_target
 
-MODEL = "Qwen/Qwen3.5-27B"
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        raise Refused("Redirection du service de vision refusée.")
 
 
 @dataclass(frozen=True)
@@ -52,11 +58,36 @@ class Qwen27B:
     """OpenAI-compatible vision endpoint. It never receives a lease or archive identifiers."""
 
     def __init__(self, base_url: str, api_key: str, timeout: float = 45.0):
+        origin = urlsplit(base_url)
+        if (
+            not origin.hostname
+            or origin.username is not None
+            or origin.password is not None
+            or origin.query
+            or origin.fragment
+            or not (
+                origin.scheme == "https"
+                or (
+                    origin.scheme == "http" and origin.hostname in {"127.0.0.1", "localhost", "::1"}
+                )
+            )
+        ):
+            raise ValueError(
+                "Le service de vision doit utiliser HTTPS ou une boucle locale isolée."
+            )
         self.url = base_url.rstrip("/") + "/v1/chat/completions"
         self.api_key = api_key
         self.timeout = timeout
+        self.transport = urllib.request.build_opener(NoRedirect())
 
     def choose(self, snapshot: Snapshot, intent: dict[str, str], expected: str) -> Decision:
+        if not (
+            snapshot.synthetic_surface
+            and snapshot.action == intent.get("action")
+            and expected in snapshot.controls
+            and image_ok(snapshot.png)
+        ):
+            raise Refused("Aucune image envoyée : surface synthétique non attestée.")
         fields = ("action", "unit", "from_unit", "target")
         safe_intent = {k: intent[k] for k in fields if k in intent}
         prompt = (
@@ -94,20 +125,31 @@ class Qwen27B:
                 "Content-Type": "application/json",
             },
         )
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            result = json.load(response)
+        with self.transport.open(request, timeout=self.timeout) as response:
+            data = response.read(65537)
+        if len(data) > 65536:
+            raise Refused("Réponse du service de vision trop volumineuse.")
+        result = json.loads(data)
         content = result["choices"][0]["message"]["content"]
         if isinstance(content, list):
             content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
-        raw = json.loads(str(content))
-        decision = Decision(
-            target=str(raw["target"]),
-            screen_sha256=str(raw["screen_sha256"]),
-            confidence=float(raw["confidence"]),
-        )
-        if not 0 <= decision.confidence <= 1:
-            raise Refused("Confiance Qwen invalide.")
-        return decision
+        return self.parse(content)
+
+    @staticmethod
+    def parse(content: str) -> Decision:
+        raw = json.loads(content)
+        if not isinstance(raw, dict) or set(raw) != {"target", "screen_sha256", "confidence"}:
+            raise Refused("Décision visuelle invalide.")
+        target, sha, confidence = raw["target"], raw["screen_sha256"], raw["confidence"]
+        if not (
+            isinstance(target, str)
+            and isinstance(sha, str)
+            and re.fullmatch(r"[a-f0-9]{64}", sha)
+            and type(confidence) in (float, int)
+            and 0 <= confidence <= 1
+        ):
+            raise Refused("Décision visuelle invalide.")
+        return Decision(target, sha, float(confidence))
 
 
 def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> bool:
@@ -116,13 +158,12 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> b
         return False
     stage = "open"
     try:
-        task = ledger.view(episode)
-        intent = task["intent"]
+        intent, written = ledger.assignment(episode, token)
         if not isinstance(intent, dict) or not str(intent.get("site", "")).startswith("cu-demo-"):
             raise Refused("Le worker est limité au poste fictif.")
         screen.open(episode, token)
         # A known order needs readback only, even after an interrupted first run.
-        targets = () if task["receipt"] is not None else (expected_target(intent), "submit")
+        targets = () if written else (expected_target(intent), "submit")
         for expected in targets:
             stage = "inspect"
             snapshot = screen.snapshot()

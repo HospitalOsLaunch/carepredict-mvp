@@ -102,7 +102,10 @@ class PlaybackTest(unittest.TestCase):
         task = self.client.post(url, headers=headers).json()
         self.assertEqual(task["intent"]["action"], action)
         self.assertEqual(
-            self.client.get(f"/hybrid/cu/tasks/{task['episode']}/comparison-check").json(),
+            self.client.get(
+                f"/hybrid/cu/tasks/{task['episode']}/comparison-check",
+                headers={"X-CU-Viewer": ex["viewer_token"]},
+            ).json(),
             {"decision_sha256": task["decision_sha256"], "mode": "h4_multidomain_recomputed"},
         )
         self.assertEqual(self.client.post(url, headers=headers).json()["digest"], task["digest"])
@@ -225,12 +228,14 @@ class PlaybackTest(unittest.TestCase):
         )
         with self.assertRaisesRegex(Refused, "modifié"):
             self.ledger.apply(ep, token, CASES["reserve_bed_for_transfer"].target)
-        check = self.client.get(f"/hybrid/cu/tasks/{ep}/comparison-check")
+        grant = {"X-CU-Viewer": ex["viewer_token"]}
+        check = self.client.get(f"/hybrid/cu/tasks/{ep}/comparison-check", headers=grant)
         self.assertEqual(check.json()["decision_sha256"], task["decision_sha256"])
         archive = self.archives[task["intent"]["forecast_id"]]
         archive["plans"][0]["risks"][0][1][0] = 0.99
         self.assertEqual(
-            self.client.get(f"/hybrid/cu/tasks/{ep}/comparison-check").status_code, 409
+            self.client.get(f"/hybrid/cu/tasks/{ep}/comparison-check", headers=grant).status_code,
+            409,
         )
         refused = self.ledger.view(ep)
         self.assertEqual(refused["phase"], "rejected")
@@ -241,6 +246,35 @@ class PlaybackTest(unittest.TestCase):
             f"/hybrid/cu/tasks/{ep}/replay", headers={"X-CU-Viewer": ex["viewer_token"]}
         ).json()
         self.assertEqual((replay["phase"], replay["steps"][-1]["kind"]), ("rejected", "rejected"))
+
+    def test_receipt_time_does_not_refresh_physical_census(self) -> None:
+        site = "cu-demo-test"
+        a = forecast_fixture(site, self.clock)
+        a["observed_at"] = (self.clock - timedelta(minutes=30)).isoformat()
+        with self.assertRaises(ValueError):
+            pressure.forecast(a, site, self.clock)
+
+    def test_multi_action_deadline_is_physical_and_replay_stays_stable(self) -> None:
+        from uuid import UUID
+
+        ex = self.client.post("/hybrid/cu/exercises").json()
+        key = UUID(ex["key"])
+        self.ledger.observe_context(
+            key, self.clock, pressure.Facts(arrival_witnessed=True, arrival_to_record=True)
+        )
+        a = forecast_fixture(ex["site"], self.clock)
+        a["observed_at"] = (self.clock - timedelta(minutes=29)).isoformat()
+        task = self.ledger.recommend(key, a)
+        deadline = self.clock + timedelta(minutes=1)
+        self.assertEqual(task["intent"]["write_before"], deadline.isoformat())
+        self.ledger.approve(task["episode"], task["digest"])
+        self.clock = deadline
+        self.assertIsNone(self.ledger.claim(task["episode"]))
+        self.assertIsNone(self.ledger.view(task["episode"])["receipt"])
+        self.assertEqual(
+            self.ledger.replay_comparison(task["episode"], lambda _: a)["decision_sha256"],
+            task["decision_sha256"],
+        )
 
     def test_expired_after_dispatch_without_receipt_is_not_replayed(self) -> None:
         _, task = self.stage("open_surge_reception")
