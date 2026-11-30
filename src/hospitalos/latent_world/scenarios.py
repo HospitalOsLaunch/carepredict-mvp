@@ -15,8 +15,9 @@ from scipy.special import expit  # type: ignore[import-untyped]
 from scipy.stats import binom, poisson  # type: ignore[import-untyped]
 
 from .contract import Move, path_tensors, physical
-from .model import STEPS, GraphWorld
-from .scenario_contract import ScenarioRequest, Stay
+from .model import GraphWorld
+from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
+from .turnover import TurnoverPaths
 
 Array = NDArray[np.float64]
 RESOURCES = ("waiting", "beds", "nursing_backlog")
@@ -111,7 +112,7 @@ def endpoints(req: ScenarioRequest) -> tuple[float, ...]:
     bridge = tuple(float(v) for v in np.arange(30.0, lag, 30.0))
     if lag:
         bridge += (lag,)
-    return bridge + tuple(lag + 30 * (h + 1) for h in range(STEPS))
+    return bridge + tuple(lag + 30 * (h + 1) for h in range(req.steps))
 
 
 def initial_state(req: ScenarioRequest) -> Array:
@@ -175,6 +176,26 @@ def work_features(
     )
 
 
+def readout_features(base: Array, trajectory: Array, beds: Array, mode: Readout) -> Array:
+    """The last legacy predictor is neural care. Normalize stock predictions per bed."""
+    if mode == "no_latent":
+        return base[..., :-1]
+    if mode == "work_only":
+        return base
+    stocks = np.broadcast_to(trajectory[..., :2] / beds[:, None], (*base.shape[:-1], 2))
+    return np.concatenate((base, stocks), axis=-1)
+
+
+def effective_readout(req: ScenarioRequest, weights: dict[str, Any]) -> Readout | None:
+    if req.flow_readout is not None:
+        if req.flow_readout not in weights.get("turnover_readouts", {}):
+            raise ValueError("Prepare the fitted flow readouts with --prepare-cockpit")
+        return req.flow_readout
+    if req.bed_turnover is not None and "turnover_readouts" in weights:
+        return "work_only"
+    return None
+
+
 def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, ...]:
     rng = np.random.default_rng(req.seed)
     n = req.samples
@@ -182,8 +203,9 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
     stop = np.asarray(endpoints(req))
     steps = len(stop)
     rates = expected_arrivals(req, np.asarray(weights["arrivals"]))
-    bridge_steps = steps - STEPS
-    future_arrival_u = rng.random((STEPS, n, u))
+    future_steps = req.steps
+    bridge_steps = steps - future_steps
+    future_arrival_u = rng.random((future_steps, n, u))
     arrival_u = future_arrival_u
     if bridge_steps:
         # No retrospective bulletin is in the public contract. Keep the local
@@ -210,9 +232,9 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
     # Preserve the synchronous future draws exactly for every receipt lag. Gap
     # draws have separate streams. A fractional cell appearing at a 30-minute
     # boundary must not reshuffle subsequent admissions, exits, or work noise.
-    future_admit = rng.random((STEPS, n, u))
-    future_exit = rng.random((STEPS, STEPS, n, u))
-    future_noise = rng.normal(size=(STEPS, n, u))
+    future_admit = rng.random((future_steps, n, u))
+    future_exit = rng.random((future_steps, future_steps, n, u))
+    future_noise = rng.normal(size=(future_steps, n, u))
     if not bridge_steps:
         return inbound, exits, future_admit, future_exit, future_noise
 
@@ -225,7 +247,7 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
     # Extending the bridge leaves all draws for previously existing cohorts intact.
     for h in range(bridge_steps):
         cohort_exit[h, :h] = np.random.default_rng([req.seed, 4, h]).random((h, n, u))
-    for h in range(STEPS):
+    for h in range(future_steps):
         cohort_exit[bridge_steps + h, :bridge_steps] = np.random.default_rng(
             [req.seed, 5, h]
         ).random(shape)
@@ -238,14 +260,32 @@ def simulate(
     moves: tuple[Move, ...],
     weights: dict[str, Any],
     tape: tuple[Array, ...],
+    cleaning_priority: CleaningPriority | None = None,
 ) -> Array:
     """Samples by half-hour, scenario, unit, then queue/occupied/work/arrivals/admitted/exited."""
     inflow, old_exits, admit_u, exit_u, noise = tape
     beds = np.array([w.beds for w in req.origin.wards])
     staff = available_staff(req, moves)
-    latent = latent_path(model, req, moves)
+    mode = effective_readout(req, weights)
+    flow = weights["turnover_readouts"][mode] if mode else weights
+    latent = (
+        np.zeros((len(inflow), len(beds), 3))
+        if mode == "no_latent"
+        else latent_path(model, req, moves)
+    )
     now = [req.origin.history[-1].wards[w.id] for w in req.origin.wards]
     n = req.samples
+    cleaning = (
+        TurnoverPaths(
+            req.bed_turnover,
+            tuple(w.id for w in req.origin.wards),
+            n,
+            cleaning_priority,
+            req.origin.lag_minutes,
+        )
+        if req.bed_turnover is not None
+        else None
+    )
     q, occ, work = [
         np.tile([getattr(r, k) for r in now], (n, 1))
         for k in ("waiting", "occupied", "nursing_backlog_minutes")
@@ -266,9 +306,12 @@ def simulate(
             exits += left
         occ = occ - exits
         q = q + inflow[h]
-        feasible = np.minimum(beds - occ, q)
+        blocked = cleaning.advance(stop[h], exits) if cleaning is not None else 0
+        feasible = np.minimum(beds - occ - blocked, q)
         xf = transfer_features(staff[h], work, beds, latent[h, :, 2])
-        logit = xf @ np.asarray(weights["admit"])
+        if mode:
+            xf = readout_features(xf, latent[h], beds, mode)
+        logit = xf @ np.asarray(flow["admit"])
         p = expit(logit) if fraction == 1 else -np.expm1(-fraction * np.logaddexp(0, logit))
         admitted = binom.ppf(np.clip(admit_u[h], 1e-12, 1 - 1e-12), feasible, p)
         cohorts.append(admitted.copy())
@@ -278,10 +321,15 @@ def simulate(
         # in expectation, with noise scaled by sqrt(dt/30). Full cells use the
         # original update exactly. This interpolation has no sub-slot calibration.
         xw = work_features(work, occ, q, admitted / fraction, staff[h], beds, latent[h, :, 2])
-        target = beds * (xw @ np.asarray(weights["work"]))
+        if mode:
+            xw = readout_features(xw, latent[h], beds, mode)
+        target = beds * (xw @ np.asarray(flow["work"]))
         drift = target if fraction == 1 else work + fraction * (target - work)
-        work = np.maximum(0, drift + np.sqrt(fraction) * noise[h] * weights["noise"])
-        output.append(np.stack((q, occ, work, inflow[h], admitted, exits), axis=-1))
+        work = np.maximum(0, drift + np.sqrt(fraction) * noise[h] * flow["noise"])
+        channels = [q, occ, work, inflow[h], admitted, exits]
+        if isinstance(blocked, np.ndarray):
+            channels.extend((blocked, beds - occ - blocked))
+        output.append(np.stack(channels, axis=-1))
     return np.stack(output)
 
 
@@ -326,7 +374,8 @@ def propose(req: ScenarioRequest, baseline: Array) -> list[tuple[str, tuple[Move
     pressure = (baseline[..., 0] + baseline[..., 2] / 30) / beds
     choices: list[tuple[str, tuple[Move, ...]]] = []
     best_windows = []
-    for k, (start, end) in enumerate(((0, 120), (120, 240))):
+    for k, start in enumerate(range(0, req.horizon_hours * 60, 120)):
+        end = start + 120
         score = pressure[start // 30 : end // 30].mean(axis=(0, 1))
         ranked = sorted(
             req.origin.edges,
@@ -375,14 +424,16 @@ def explore(
         raise ValueError("Origin precedes the contextual model calibration")
     tape = common_tape(req, weights)
     baseline = simulate(req, model, (), weights, tape)
-    bridge = len(baseline) - STEPS
+    bridge = len(baseline) - req.steps
     observed = initial_state(req)
     initial = (
         baseline[bridge - 1, :, :, :3]
         if bridge
         else np.broadcast_to(observed, (req.samples, *observed.shape))
     )
-    times = [(req.origin.at + timedelta(minutes=30 * (h + 1))).isoformat() for h in range(STEPS)]
+    times = [
+        (req.origin.at + timedelta(minutes=30 * (h + 1))).isoformat() for h in range(req.steps)
+    ]
     estimated = [
         {
             "at": (req.origin.observed_at + timedelta(minutes=minute)).isoformat(),
@@ -393,6 +444,7 @@ def explore(
         for minute, rows in zip(endpoints(req)[:bridge], baseline[:bridge], strict=True)
     ]
     declared = [(p.id, p.moves_at(req.origin.at)) for p in req.plans]
+    cleaning_actions = {p.id: p.cleaning_at(req.origin.at) for p in req.plans}
     active = [(pid, moves) for pid, moves in declared if moves is not None]
     automatic = propose(req, baseline[bridge:]) if req.generate_plans else []
     if automatic and next_action_minute is not None and 0 < next_action_minute <= 30:
@@ -413,13 +465,33 @@ def explore(
             seen.add(shifted)
             deferred.append((f"{pid}-next-slot", shifted))
         automatic.extend(deferred)
+    if req.bed_turnover is not None and req.generate_plans:
+        # Include the two wards with the most bed-minutes blocked in the reference.
+        # Bound the menu independently of the number of beds and units.
+        burden = baseline[bridge:, :, :, 6].mean(axis=(0, 1))
+        order = sorted(range(len(burden)), key=lambda i: (-burden[i], req.origin.wards[i].id))
+        for i in order[:2]:
+            if burden[i] <= 0:
+                continue
+            unit = req.origin.wards[i].id
+            for start in dict.fromkeys(
+                (0.0, next_action_minute if next_action_minute is not None else 30.0)
+            ):
+                pid = f"auto-clean-{i}-{start:g}"
+                cleaning_actions[pid] = CleaningPriority(
+                    unit_id=unit, start_min=start, end_min=start + 120
+                )
+                automatic.append((pid, ()))
     plans = [("no_op", ()), *active, *automatic]
     # Stable tie break: keep existing commitments first, then plan identifier.
     plans = [plans[0], *sorted(plans[1:])]
     runs = []
     costs = []
     for pid, moves in plans:
-        arr = simulate(req, model, moves, weights, tape) if moves else baseline
+        priority = cleaning_actions.get(pid)
+        arr = (
+            simulate(req, model, moves, weights, tape, priority) if moves or priority else baseline
+        )
         arr = arr[bridge:]
         losses = cost(req, arr, initial)
         costs.append(losses)
@@ -432,7 +504,7 @@ def explore(
                 "at": times[h],
                 "probability": float(risks[h, i, k]),
             }
-            for h in range(STEPS)
+            for h in range(req.steps)
             for i, w in enumerate(req.origin.wards)
             for k, name in enumerate(RESOURCES)
             if risks[h, i, k] >= req.alert_probability
@@ -441,6 +513,7 @@ def explore(
             {
                 "id": pid,
                 "moves": [m.model_dump(mode="json") for m in moves],
+                "cleaning_priority": priority.model_dump(mode="json") if priority else None,
                 "expected_wait_patient_minutes": float(losses.mean()),
                 "gain_vs_no_op": float((costs[0] - losses).mean()),
                 "probability_worse": float((losses > costs[0]).mean()),
@@ -476,6 +549,11 @@ def explore(
         else None,
         "unit_ids": [w.id for w in req.origin.wards],
         "model_version": version,
+        "horizon_hours": req.horizon_hours,
+        "flow_readout": effective_readout(req, weights) or "legacy_work_only",
+        "bed_availability": "clean_after_discharge"
+        if req.bed_turnover
+        else "immediate_after_discharge",
         "seed": req.seed,
         "samples": req.samples,
         "step_minutes": 30,
@@ -486,6 +564,7 @@ def explore(
             "arrivals",
             "admitted",
             "exited",
+            *(["beds_awaiting_cleaning_or_in_progress", "ready_beds"] if req.bed_turnover else []),
         ],
         "risk_resources": RESOURCES,
         "selected_plan": runs[winner]["id"],

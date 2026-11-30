@@ -1,0 +1,12 @@
+{
+  "observed_at": "2026-05-20T08:00:00Z",
+  "available_at": "2026-05-20T08:00:00Z",
+  "teams": 1,
+  "service_minutes": {"U0": 35, "U1": 40, "U2": 30, "U3": 45},
+  "jobs": [
+    {"unit_id": "U2", "bed_id": "U2-04", "dirty_since": "2026-05-20T07:16:00Z", "started_at": "2026-05-20T07:50:00Z", "expected_ready_at": "2026-05-20T08:20:00Z"},
+    {"unit_id": "U1", "bed_id": "U1-03", "dirty_since": "2026-05-20T07:22:00Z"},
+    {"unit_id": "U2", "bed_id": "U2-07", "dirty_since": "2026-05-20T07:35:00Z"},
+    {"unit_id": "U1", "bed_id": "U1-05", "dirty_since": "2026-05-20T07:45:00Z"}
+  ]
+}

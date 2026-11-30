@@ -358,6 +358,9 @@ export interface ObservedError {
 }
 
 export interface OperationalScenarios {
+  horizon_hours?: 4 | 8;
+  bed_availability?: "immediate_after_discharge" | "clean_after_discharge";
+  flow_readout?: "legacy_work_only" | "work_only" | "full_state" | "no_latent";
   origin: string;
   forecast_id: string;
   mode: "live" | "replay";
@@ -390,6 +393,7 @@ export interface OperationalScenarios {
   plans: Array<{
     id: string;
     moves: Array<{source:string; target:string; fte:number; start_min:number; end_min:number}>;
+    cleaning_priority?: {unit_id:string; start_min:number; end_min:number} | null;
     available_to_recommend: boolean;
     expected_wait_patient_minutes: number;
     gain_vs_no_op: number;

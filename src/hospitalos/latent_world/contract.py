@@ -16,7 +16,7 @@ from .model import HISTORY, UNITS
 
 Positive = Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
 Nonneg = Annotated[float, Field(strict=True, ge=0, allow_inf_nan=False)]
-Minute = Annotated[float, Field(strict=True, ge=0, le=240, allow_inf_nan=False)]
+Minute = Annotated[float, Field(strict=True, ge=0, le=480, allow_inf_nan=False)]
 Control = Annotated[float, Field(strict=True, gt=0, le=1, allow_inf_nan=False)]
 
 
@@ -116,11 +116,11 @@ class Origin(Closed):
             windows.append((m.source, m.target, offset + m.start_min, offset + m.end_min, m.fte))
         return windows
 
-    def decision_commitments(self) -> tuple[Move, ...]:
+    def decision_commitments(self, horizon_minutes: float = 240.0) -> tuple[Move, ...]:
         moves = []
         for source, target, start, end, fte in self.inherited_windows():
             lo = max(0.0, start - self.lag_minutes)
-            hi = min(240.0, end - self.lag_minutes)
+            hi = min(horizon_minutes, end - self.lag_minutes)
             if hi > lo:
                 moves.append(Move(source=source, target=target, start_min=lo, end_min=hi, fte=fte))
         return tuple(moves)
@@ -182,6 +182,8 @@ class ForecastRequest(Closed):
     def feasible(self) -> Self:
         if self.origin.lag_minutes:
             raise ValueError("Delayed origins require the scenario engine with census propagation")
+        if any(m.end_min > 240 for m in self.action):
+            raise ValueError("The direct forecast accepts actions within four hours")
         self.origin.check_moves(self.origin.decision_commitments() + self.action)
         return self
 
@@ -226,7 +228,7 @@ def path_tensors(
             0.0,
             *endpoints,
             *np.arange(0.0, lag, 15.0),
-            *(lag + i for i in range(0, 241, 15)),
+            *np.arange(lag, end, 15.0),
             *(t for _, _, lo, hi, _ in inherited + proposed for t in (lo, hi) if 0 < t < end),
         }
     )

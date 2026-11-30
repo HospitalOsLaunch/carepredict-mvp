@@ -179,10 +179,13 @@ def issue(
         if ready_at < received:
             raise ValueError("Server clock regressed during scenario calculation")
         issued_at = ready_at if mode == "live" else cutoff
-        last_target = cutoff + timedelta(hours=4)
+        last_target = cutoff + timedelta(hours=req.horizon_hours)
         for plan in result["plans"]:
+            actions = [*plan["moves"]]
+            if plan.get("cleaning_priority"):
+                actions.append(plan["cleaning_priority"])
             plan["available_to_recommend"] = issued_at < last_target and all(
-                cutoff + timedelta(minutes=m["start_min"]) >= issued_at for m in plan["moves"]
+                cutoff + timedelta(minutes=m["start_min"]) >= issued_at for m in actions
             )
         eligible = [p for p in result["plans"] if p["available_to_recommend"]]
         result["selected_at_decision"] = result["selected_plan"]
@@ -204,7 +207,7 @@ def issue(
             knowledge_at=cutoff.isoformat(),
             packet_reference_at=anchor.isoformat(),
             observations_available_at=req.origin.history[-1].available_at.isoformat(),
-            bulletin_coverage_ends_at=(anchor + timedelta(hours=4)).isoformat(),
+            bulletin_coverage_ends_at=(anchor + timedelta(hours=req.horizon_hours)).isoformat(),
             thresholds={u: t.model_dump(mode="json") for u, t in req.thresholds.items()},
             limits=[
                 [

@@ -4,6 +4,7 @@ import { clock, clockPlus } from "../domain/view";
 import type { OperationalScenarios } from "../api/types";
 import origin from "../fixtures/latent-origin.json";
 import operations from "../fixtures/latent-operations.json";
+import bedTurnover from "../fixtures/latent-bed-turnover.json";
 
 const num = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const pct = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 0 });
@@ -22,12 +23,14 @@ function minutesAfter(stamp: string, minutes: number) {
 }
 
 function planName(plan: OperationalScenarios["plans"][number], decisionAt: string) {
-  if (!plan.moves.length) return "Maintenir les affectations";
-  return plan.moves.map(move => {
+  const actions = plan.moves.map(move => {
     const start = clockPlus(decisionAt, move.start_min);
     const end = clockPlus(decisionAt, move.end_min);
     return `${move.source} → ${move.target} · ${num.format(60 * move.fte)} min/h de ${start} à ${end}`;
-  }).join(" puis ");
+  });
+  const p = plan.cleaning_priority;
+  if (p) actions.push(`Bionettoyage prioritaire en ${p.unit_id} de ${clockPlus(decisionAt, p.start_min)} à ${clockPlus(decisionAt, p.end_min)}`);
+  return actions.length ? actions.join(" · ") : "Maintenir les affectations";
 }
 
 function stateSummary(values: number[]) {
@@ -53,6 +56,9 @@ function SyntheticShift() {
   const [gathering, setGathering] = useState(0);
   const [weather, setWeather] = useState(0);
   const [activity, setActivity] = useState(0);
+  const [horizon, setHorizon] = useState(4);
+  const [cleaning, setCleaning] = useState(true);
+  const [readout, setReadout] = useState("default");
   const [result, setResult] = useState<OperationalScenarios | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(true);
@@ -65,19 +71,23 @@ function SyntheticShift() {
     const history = origin.history.map((frame, i) =>
       i === origin.history.length - 1 ? { ...frame, available_at: decision } : frame,
     );
+    const series = (values: number[], variation: number) => bulletinAtDecision(
+      horizon === 8 ? [...values, ...Array<number>(8).fill(0)] : values, delay, variation);
     const context = Object.fromEntries(Object.entries(operations.context).map(([id, b]) => [id, {
       ...b,
       ...(id === edge.target && (gathering || activity || weather) ? {
         issued_at: decision, source: "synthetic-what-if",
       } : {}),
-      gathering_activity: bulletinAtDecision(b.gathering_activity, delay, id === edge.target ? gathering : 0),
-      programmed_activity: bulletinAtDecision(b.programmed_activity, delay, id === edge.target ? activity : 0),
-      weather_anomaly: bulletinAtDecision(b.weather_anomaly, delay, id === edge.target ? weather : 0),
+      gathering_activity: series(b.gathering_activity, id === edge.target ? gathering : 0),
+      programmed_activity: series(b.programmed_activity, id === edge.target ? activity : 0),
+      weather_anomaly: series(b.weather_anomaly, id === edge.target ? weather : 0),
     }]));
     const custom = dose ? [{ id: "custom", moves: [{ ...edge, fte: dose / 60, end_min: duration }] }] : [];
     const timer = setTimeout(() => {
       void api.replayLatentScenarios({
         ...operations, origin: { ...origin, at: decision, history }, context,
+        horizon_hours: horizon, bed_turnover: cleaning ? bedTurnover : null,
+        flow_readout: readout === "default" ? null : readout,
         generate_plans: true, plans: [...operations.plans, ...custom],
       }).then(
         r => { if (active) { setResult(r); setPending(false); } },
@@ -85,10 +95,20 @@ function SyntheticShift() {
       );
     }, 100);
     return () => { active = false; clearTimeout(timer); };
-  }, [delay, dose, duration, gathering, weather, activity]);
+  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout]);
 
   return <>
     <p>Garde synthétique · {origin.wards.length} unités · {operations.samples} futurs simulés par plan · heures de Paris</p>
+    <label>Horizon des scénarios <select value={horizon} onChange={e => setHorizon(Number(e.target.value))}>
+      <option value={4}>4 heures</option><option value={8}>8 heures · expérimental</option>
+    </select></label>
+    {horizon === 8 && <p>De la quatrième à la huitième heure, le bulletin synthétique de référence suppose une activité ordinaire.</p>}
+    <label><input type="checkbox" checked={cleaning} onChange={e => setCleaning(e.target.checked)} /> Tenir compte du bionettoyage</label>
+    {cleaning && <p>Une équipe partagée termine le lit en cours avant de passer au suivant. Une priorité d’unité change l’ordre des tâches en attente.</p>}
+    <label>Sorties du réseau utilisées pour les flux <select value={readout} onChange={e => setReadout(e.target.value)}>
+      <option value="default">Réglage du moteur</option><option value="full_state">File, occupation et charge · expérimental</option>
+      <option value="work_only">Charge seule</option><option value="no_latent">Aucune · comparaison</option>
+    </select></label>
     <label>Réception du dernier relevé <select value={delay} onChange={e => setDelay(Number(e.target.value))}>
       <option value={0}>Immédiate</option><option value={7}>Après 7 min</option><option value={35}>Après 35 min</option>
     </select></label>
@@ -104,7 +124,7 @@ function SyntheticShift() {
       <label key={name}>{name} <select value={value} onChange={e => update(Number(e.target.value))}>
         <option value={0}>Bulletin initial</option><option value={1}>Indice +1</option><option value={-1}>Indice −1</option>
       </select>{" "}</label>)}</div>
-    {delay > 0 && <p>Au-delà du bulletin initial, les indices de référence valent zéro. Les variations choisies s’appliquent aux quatre heures simulées.</p>}
+    {delay > 0 && <p>Au-delà du bulletin initial, les indices de référence valent zéro. Les variations choisies s’appliquent à l’horizon simulé.</p>}
     {failed || __DEMO_ONLY__ ? <p role="status">Le rejeu nécessite l’API locale du world model.</p>
       : pending && <p role="status">Calcul des trajectoires…</p>}
     {result && <div hidden={pending || failed}><ScenarioResult result={result} preferredUnit={edge.target} /></div>}
@@ -179,7 +199,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
       </details>}
     </>}
     {elapsedHorizon
-      ? <><h2>Recommandation indisponible</h2><p>Les quatre heures simulées étaient écoulées à l’émission de la prévision.</p></>
+      ? <><h2>Recommandation indisponible</h2><p>L’horizon simulé était écoulé à l’émission de la prévision.</p></>
       : <><h2>Plan recommandé</h2><p>
           <strong>{planName(selected, result.action_reference_at)}</strong>
           {eligible === 1 ? " est le seul plan réalisable à l’émission." :
@@ -197,7 +217,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     <p>{num.format(shown.expected_wait_patient_minutes)} patients·min d’attente simulée sur l’horizon · gain de {num.format(shown.gain_vs_no_op)} patients·min face au maintien · risque d’aggraver l’attente {pct.format(shown.probability_worse)}.</p>
     <h2>{delayedDelivery ? "Premier franchissement dans l’horizon simulé" : "Premier franchissement futur"}</h2>
     {cell && cell.p > 0 && <p>{names[result.risk_resources[cell.k]!] ?? result.risk_resources[cell.k]} · unité {result.unit_ids[cell.w]} · créneau se terminant à <time dateTime={result.target_times[cell.h]}>{clock(result.target_times[cell.h]!)}</time> · {pct.format(cell.p)} des futurs pour cette première localisation.</p>}
-    <p>Probabilité de traverser les quatre heures sans nouveau franchissement : {pct.format(shown.no_new_incident_probability)}.</p>
+    <p>Probabilité de traverser l’horizon de {result.horizon_hours ?? 4} h sans nouveau franchissement : {pct.format(shown.no_new_incident_probability)}.</p>
     <h2>Trajectoire {delayedDelivery ? "simulée" : "future"} de {unit}</h2>
     <label>Trajectoire <select value={sample} onChange={e => setSample(Number(e.target.value))}><option value={-1}>Moyenne</option>{shown.examples.map((_,j) => <option key={j} value={j}>Futur {j+1}</option>)}</select></label>
     {limits && <p>Seuils de tension pour {unit} : {limits.queue_patients} patients en attente, {pct.format(limits.occupied_fraction)} de lits occupés ou {num.format(limits.outstanding_nursing_minutes)} minutes de soins IDE en attente.</p>}
@@ -205,7 +225,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
       <table className="table">
         <thead><tr>
           <th>Fin du créneau</th>{delayedDelivery && <th>Créneau à l’émission</th>}<th>Arrivées / 30 min</th><th>En attente</th>
-          <th>Lits occupés</th><th>Soins en attente</th><th>Risque file / lits / IDE</th>
+          <th>Lits occupés</th>{result.bed_availability === "clean_after_discharge" && <><th>Lits à nettoyer ou en cours</th><th>Lits prêts</th></>}<th>Soins en attente</th><th>Risque file / lits / IDE</th>
         </tr></thead>
         <tbody>{path.map((units, h) => {
           const row = units[i]!;
@@ -217,6 +237,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
             <td>{num.format(row[3]!)}</td>
             <td>{num.format(row[0]!)}</td>
             <td>{num.format(row[1]!)}</td>
+            {result.bed_availability === "clean_after_discharge" && <><td>{num.format(row[6]!)}</td><td>{num.format(row[7]!)}</td></>}
             <td>{num.format(row[2]!)} min</td>
             <td>{shown.risks[h]![i]!.map(x => pct.format(x)).join(" / ")}</td>
           </tr>;

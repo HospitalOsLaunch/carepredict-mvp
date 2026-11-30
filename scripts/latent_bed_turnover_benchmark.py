@@ -1,0 +1,223 @@
+"""Paired H4 and H8 holdout with an independent physical meter of available beds."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from collections import Counter, defaultdict
+from concurrent.futures import ProcessPoolExecutor
+from functools import lru_cache
+from pathlib import Path
+from typing import Any, cast
+
+import numpy as np
+import torch
+
+from hospitalos.latent_world import learning
+from hospitalos.latent_world.learning import decode_blob, load_net
+from hospitalos.latent_world.model import GraphWorld
+from hospitalos.latent_world.scenario_contract import Candidate, Readout, ScenarioRequest
+from hospitalos.latent_world.scenarios import (
+    Array,
+    common_tape,
+    cost,
+    heads,
+    initial_state,
+    simulate,
+)
+from scripts.latent_bed_turnover_data import TEST_SITES, eight_hours, realized, shifts
+
+MODES = ("legacy", "instant_matched", "no_latent", "work_only", "full_state")
+ROOT = Path(learning.__file__).parent
+
+
+@lru_cache(maxsize=1)
+def graph() -> GraphWorld:
+    return load_net(decode_blob((ROOT / "synthetic_initial.pt").read_bytes())["weights"])
+
+
+def bed_channels(path: Array, beds: Array) -> tuple[Array, Array]:
+    if path.shape[-1] == 6:
+        return np.zeros_like(path[..., 1]), beds - path[..., 1]
+    return path[..., 6], path[..., 7]
+
+
+def check_conservation(req: ScenarioRequest, path: Array) -> None:
+    beds = np.array([w.beds for w in req.origin.wards])
+    blocked, ready = bed_channels(path, beds)
+    q, occ = path[..., 0], path[..., 1]
+    initial = initial_state(req)
+    assert np.all(path >= 0) and np.all(ready >= 0) and np.all(occ + blocked + ready == beds)
+    assert np.all(q == initial[:, 0] + np.cumsum(path[..., 3] - path[..., 4], axis=0))
+    assert np.all(occ == initial[:, 1] + np.cumsum(path[..., 4] - path[..., 5], axis=0))
+
+
+def forecast(
+    req: ScenarioRequest, mode: str, plan: Candidate | None, tape: tuple[Array, ...]
+) -> Array:
+    # The historical chain can only evaluate the nursing portion of a plan.
+    physical = mode not in {"legacy", "instant_matched"}
+    readout = "work_only" if mode == "instant_matched" else mode
+    r = req.model_copy(
+        update={
+            "bed_turnover": req.bed_turnover if physical else None,
+            "flow_readout": None if mode == "legacy" else cast(Readout, readout),
+        }
+    )
+    # Cleaning controls and the census are always supplied together on the public route.
+    p = simulate(
+        r,
+        graph(),
+        plan.moves if plan else (),
+        heads(),
+        tape,
+        plan.cleaning_priority if plan and physical else None,
+    )
+    check_conservation(req, p)
+    return p
+
+
+def site_score(site: int) -> dict[str, Any]:
+    torch.set_num_threads(1)
+    metrics: dict[str, list[float]] = defaultdict(list)
+    choices: dict[str, Counter[str]] = {mode: Counter() for mode in MODES}
+    ward_ready: list[float] = []
+    for i, req in enumerate(shifts(site)):
+        plans: list[Candidate | None] = [None, *sorted(req.plans, key=lambda p: p.id)]
+        names = [p.id if p else "no_op" for p in plans]
+        seed = 60_000_000 + site * 128 + i * 8
+        truth = [np.stack([realized(req, p, seed + j) for j in range(4)], axis=1) for p in plans]
+        for path in truth:
+            check_conservation(req, path)
+        real_cost = np.array([cost(req, path).mean() for path in truth])
+        truth_ready = truth[0][..., 7]
+        beds = np.array([w.beds for w in req.origin.wards])
+        tape = common_tape(req, heads())
+        picks = {}
+        for mode in MODES:
+            forecasts = [forecast(req, mode, p, tape) for p in plans]
+            losses = np.array([cost(req, path).mean() for path in forecasts])
+            eligible = [
+                j
+                for j, p in enumerate(plans)
+                if mode not in {"legacy", "instant_matched"}
+                or p is None
+                or p.cleaning_priority is None
+            ]
+            k = min(eligible, key=lambda j: losses[j])
+            picks[mode] = k
+            choices[mode][names[k]] += 1
+            ready = bed_channels(forecasts[0], beds)[1]
+            metrics[mode + "/ready_mae"].append(
+                float(np.abs(ready.mean(1, keepdims=True) - truth_ready).mean())
+            )
+            metrics[mode + "/queue_mae"].append(
+                float(np.abs(forecasts[0][..., 0].mean(1, keepdims=True) - truth[0][..., 0]).mean())
+            )
+            metrics[mode + "/effect_mae"].append(
+                float(np.abs((losses[1:] - losses[0]) - (real_cost[1:] - real_cost[0])).mean())
+            )
+            metrics[mode + "/chosen_wait_vs_hold"].append(float(real_cost[k] - real_cost[0]))
+            metrics[mode + "/regret"].append(float(real_cost[k] - np.min(real_cost)))
+        metrics["full_choice_changed"].append(float(picks["full_state"] != picks["work_only"]))
+        extended = eight_hours(req)
+        future = np.stack([realized(extended, None, seed + j) for j in range(4)], axis=1)
+        check_conservation(extended, future)
+        h8 = forecast(extended, "work_only", None, common_tape(extended, heads()))[8:]
+        assert req.bed_turnover is not None
+        dirty = Counter(j.unit_id for j in req.bed_turnover.jobs)
+        obs = initial_state(req)
+        ready0 = beds - obs[:, 1] - np.array([dirty[w.id] for w in req.origin.wards])
+        for j, name, constant in ((0, "queue", obs[:, 0]), (7, "ready", ready0)):
+            target = future[8:, :, :, j]
+            metrics["h8/" + name].append(
+                float(np.abs(h8[..., j].mean(1, keepdims=True) - target).mean())
+            )
+            metrics["h8/" + name + "_persistence"].append(float(np.abs(constant - target).mean()))
+        ward_ready.append(float(truth_ready.mean()))
+    return {
+        "site": site,
+        "metrics": {k: float(np.mean(v)) for k, v in metrics.items()},
+        "decisions": choices,
+        "shifts": len(ward_ready),
+    }
+
+
+def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
+    rng = np.random.default_rng(8261)
+    indices = rng.integers(len(rows), size=(3000, len(rows)))
+
+    def measure(key: str, other: str | None = None) -> dict[str, Any]:
+        by_site = np.array(
+            [r["metrics"][key] - (r["metrics"][other] if other else 0) for r in rows]
+        )
+        return {
+            "mean": float(by_site.mean()),
+            "ci95": np.quantile(by_site[indices].mean(1), [0.025, 0.975]).tolist(),
+        }
+
+    metrics = {k: measure(k) for k in rows[0]["metrics"]}
+    pairs = {
+        "ready_vs_legacy": ("work_only/ready_mae", "legacy/ready_mae"),
+        "ready_vs_same_weights_instant": ("work_only/ready_mae", "instant_matched/ready_mae"),
+        "effect_full_vs_work": ("full_state/effect_mae", "work_only/effect_mae"),
+        "effect_full_vs_no_latent": ("full_state/effect_mae", "no_latent/effect_mae"),
+        "chosen_wait_full_vs_work": (
+            "full_state/chosen_wait_vs_hold",
+            "work_only/chosen_wait_vs_hold",
+        ),
+        "chosen_wait_work_vs_legacy": (
+            "work_only/chosen_wait_vs_hold",
+            "legacy/chosen_wait_vs_hold",
+        ),
+        "h8_ready_vs_persistence": ("h8/ready", "h8/ready_persistence"),
+        "h8_queue_vs_persistence": ("h8/queue", "h8/queue_persistence"),
+    }
+    diffs = {k: measure(*v) for k, v in pairs.items()}
+
+    def upper(key: str) -> float:
+        return float(diffs[key]["ci95"][1])
+
+    return {
+        "scope": "Independent synthetic evaluation; no hospital outcomes",
+        "base_main": "36c1f6abde7d29a3294e212bc403d3606ee952cf",
+        "protocol": "a6d3cd2",
+        "sites": len(rows),
+        "shifts": sum(r["shifts"] for r in rows),
+        "forecast_draws": 32,
+        "evaluation_draws": 4,
+        "gates": {
+            "bed_turnover": upper("ready_vs_legacy") < 0,
+            "default_full_state": upper("effect_full_vs_work") < 0
+            and upper("effect_full_vs_no_latent") < 0
+            and upper("chosen_wait_full_vs_work") <= 0,
+            "h8_exploratory_both_better_than_persistence": upper("h8_ready_vs_persistence") < 0
+            and upper("h8_queue_vs_persistence") < 0,
+        },
+        "weights_sha256": {
+            x: hashlib.sha256((ROOT / x).read_bytes()).hexdigest()
+            for x in ("synthetic_initial.pt", "flow_stay_weights.json")
+        },
+        "metrics": metrics,
+        "paired": diffs,
+        "decisions": {
+            mode: sum((Counter(r["decisions"][mode]) for r in rows), Counter()) for mode in MODES
+        },
+        "site_rows": rows,
+    }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--workers", type=int, default=1)
+    parser.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    with ProcessPoolExecutor(max_workers=args.workers) as pool:
+        report = summarize(list(pool.map(site_score, TEST_SITES)))
+    args.output.write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")
+    print(json.dumps(report["gates"]))
+
+
+if __name__ == "__main__":
+    main()

@@ -6,6 +6,7 @@ import argparse
 import json
 import time
 from collections import defaultdict
+from collections.abc import Callable
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
@@ -85,9 +86,9 @@ def fit_stay(rows: tuple[Array, ...], conditional: bool) -> Array:
     return np.asarray(result.x)
 
 
-def make_requests(site: int, n: int, stream: int) -> list[ScenarioRequest]:
+def make_requests(site: int, n: int, stream: int, *, nodes: int = 4) -> list[ScenarioRequest]:
     rng = np.random.default_rng([site, stream, 903])
-    batch = simulate_site(site, n, stream=stream)
+    batch = simulate_site(site, n, stream=stream, nodes=nodes)
     out = []
     for i in range(n):
         at = START + timedelta(days=site, hours=5 * i)
@@ -151,7 +152,12 @@ def make_requests(site: int, n: int, stream: int) -> list[ScenarioRequest]:
     return out
 
 
-def meter(req: ScenarioRequest, moves: tuple[Move, ...], seed: int) -> tuple[Array, Array]:
+def meter(
+    req: ScenarioRequest,
+    moves: tuple[Move, ...],
+    seed: int,
+    cleaning_census: Callable[[int, Array], Array] | None = None,
+) -> tuple[Array, Array]:
     """One independent future at half-hour resolution. Every arm consumes the same random tape."""
     from scipy.stats import binom  # type: ignore[import-untyped]
 
@@ -167,14 +173,14 @@ def meter(req: ScenarioRequest, moves: tuple[Move, ...], seed: int) -> tuple[Arr
     )
     xf, rates = arrivals_design(req)
     # Independent process, nonlinear demand, weather forecast error and a site-wide shock.
-    weather_error = rng.normal(0, 0.25, (8, 1))
+    weather_error = rng.normal(0, 0.25, (req.steps, 1))
     rate = rates * np.exp(
         0.25 * xf[..., 1]
         + 0.35 * xf[..., 2]
         + 0.27 * (xf[..., 3] + weather_error)
         + 0.49 * xf[..., 4]
         + 0.09 * xf[..., 2] * xf[..., 4]
-        + rng.normal(-0.025, 0.22, (8, 1))
+        + rng.normal(-0.025, 0.22, (req.steps, 1))
     )
     arrivals = rng.poisson(rate)
     old_exit = np.zeros_like(arrivals)
@@ -183,14 +189,14 @@ def meter(req: ScenarioRequest, moves: tuple[Move, ...], seed: int) -> tuple[Arr
         age = (req.origin.at - s.admitted_at).total_seconds() / 3600
         t = float(quantile(s.planned, s.complex_discharge_at_admission, age, rng.random(1))[0])
         residual.append(t)
-        if t < 4:
+        if t < req.horizon_hours:
             old_exit[int(t * 2), next(j for j, w in enumerate(wards) if w.id == s.unit_id)] += 1
-    ua = rng.uniform(1e-9, 1 - 1e-9, (8, u))
-    ue = rng.uniform(1e-9, 1 - 1e-9, (8, 8, u))
-    noise = rng.normal(0, 3, (8, u))
+    ua = rng.uniform(1e-9, 1 - 1e-9, (req.steps, u))
+    ue = rng.uniform(1e-9, 1 - 1e-9, (req.steps, req.steps, u))
+    noise = rng.normal(0, 3, (req.steps, u))
     cohorts: list[Array] = []
     out = []
-    for h in range(8):
+    for h in range(req.steps):
         lo = 30 * h
         hi = lo + 30
         staff = np.array([w.nurses for w in wards])
@@ -210,7 +216,8 @@ def meter(req: ScenarioRequest, moves: tuple[Move, ...], seed: int) -> tuple[Arr
             exit_ += left
             group -= left
         before = occ.copy()
-        avail = np.minimum(q + arrivals[h], static - before + exit_)
+        blocked = cleaning_census(h, exit_) if cleaning_census is not None else 0
+        avail = np.minimum(q + arrivals[h], static - before + exit_ - blocked)
         odds = expit(-1.3 + 1.7 * (staff * 4 / static) - 0.75 * np.tanh(work / (10 * static)))
         adm = binom.ppf(ua[h], avail, odds)
         cohorts.append(adm.copy())
@@ -219,8 +226,29 @@ def meter(req: ScenarioRequest, moves: tuple[Move, ...], seed: int) -> tuple[Arr
         work = np.maximum(
             0, 0.72 * work + 1.95 * occ + 3.4 * q + 4.4 * adm - 7.5 * staff + noise[h]
         )
-        out.append(np.stack((q, occ, work, arrivals[h], adm, exit_), axis=1))
+        channels = [q, occ, work, arrivals[h], adm, exit_]
+        if isinstance(blocked, np.ndarray):
+            channels.extend([blocked, static - occ - blocked])
+        out.append(np.stack(channels, axis=1))
     return np.stack(out), np.array(residual)
+
+
+def regress(X: Array, y: Array, offset: Array, binomial: bool) -> Array:
+    def objective(w: Array) -> tuple[float, Array]:
+        z = X @ w
+        if binomial:
+            value = offset * np.logaddexp(0, z) - y * z
+            grad = offset * expit(z) - y
+        else:
+            mu = offset * np.exp(z)
+            value = mu - y * z
+            grad = mu - y
+        return float(value.mean() + 0.0003 * w @ w), X.T @ grad / len(y) + 0.0006 * w
+
+    res = minimize(objective, np.zeros(X.shape[1]), jac=True, method="L-BFGS-B")
+    if not res.success:
+        raise RuntimeError(res.message)
+    return np.asarray(res.x)
 
 
 def fit(model: Any) -> dict[str, Any]:
@@ -256,23 +284,6 @@ def fit(model: Any) -> dict[str, Any]:
     fa = np.array(arrival)
     ft = np.array(transfer)
     fw = np.array(care)
-
-    def regress(X: Array, y: Array, offset: Array, binomial: bool) -> Array:
-        def objective(w: Array) -> tuple[float, Array]:
-            z = X @ w
-            if binomial:
-                value = offset * np.logaddexp(0, z) - y * z
-                grad = offset * expit(z) - y
-            else:
-                mu = offset * np.exp(z)
-                value = mu - y * z
-                grad = mu - y
-            return float(value.mean() + 0.0003 * w @ w), X.T @ grad / len(y) + 0.0006 * w
-
-        res = minimize(objective, np.zeros(X.shape[1]), jac=True, method="L-BFGS-B")
-        if not res.success:
-            raise RuntimeError(res.message)
-        return np.asarray(res.x)
 
     short = regress(fa[:, :3], fa[:, -1], fa[:, -2], False)
     work = np.linalg.lstsq(fw[:, :-2], fw[:, -2], rcond=None)[0]
