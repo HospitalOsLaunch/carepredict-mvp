@@ -370,7 +370,7 @@ export interface OperationalScenarios {
   knowledge_at: string;
   decision_at: string;
   action_reference_at: string;
-  recommendation_status: "ready" | "elapsed_horizon";
+  recommendation_status: "ready" | "review_required" | "elapsed_horizon";
   risk_resources: string[];
   observed_at: string;
   observations_available_at: string;
@@ -388,15 +388,26 @@ export interface OperationalScenarios {
     queue_patients: number;
     occupied_fraction: number;
     outstanding_nursing_minutes: number;
+    max_added_wait_patient_minutes?: number;
+    max_wait_exceedance_probability?: number;
   }>;
   unit_ids: string[];
   selected_plan: string;
+  review_plan_id?: string | null;
   plans: Array<{
     id: string;
     moves: Array<{source:string; target:string; fte:number; start_min:number; end_min:number}>;
     cleaning_priority?: {unit_id:string; start_min:number; end_min:number} | null;
     cleaning_block_probability?: number[][] | null;
     available_to_recommend: boolean;
+    executable_at_issue?: boolean;
+    requires_unit_review?: boolean;
+    unit_wait_effects?: Record<string, {
+      expected_added_patient_minutes: number;
+      probability_worse: number;
+      probability_above_limit: number;
+      requires_review: boolean;
+    }>;
     expected_wait_patient_minutes: number;
     gain_vs_no_op: number;
     probability_worse: number;

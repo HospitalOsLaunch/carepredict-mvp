@@ -53,6 +53,8 @@ class Thresholds(Closed):
     queue_patients: Annotated[int, Field(strict=True, ge=1)]
     occupied_fraction: Annotated[float, Field(strict=True, gt=0, le=1)]
     outstanding_nursing_minutes: Annotated[float, Field(strict=True, gt=0, allow_inf_nan=False)]
+    max_added_wait_patient_minutes: Nonneg = 0.0
+    max_wait_exceedance_probability: Probability = 0.0
 
 
 class DirtyBed(Closed):

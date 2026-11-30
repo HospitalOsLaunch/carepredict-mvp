@@ -4,6 +4,8 @@
 
 ## Les lits et les décisions
 
+L’évaluation des recommandations livrées utilise désormais les plans exécutables à l’émission, les tolérances par unité et la relecture de chaque archive. Les deux essais ci-dessous caractérisent le modèle sur un menu fixé à l’instant de décision. Le chiffre de 32,21 minutes-patients se rapporte à ce menu. [Protocole opérationnel et résultats](LATENT_ISSUED_PLANS.md)
+
 À chaque demi-heure, chaque lit appartient à un seul stock, occupé, en attente ou en cours de bionettoyage, ou prêt à recevoir un patient. Un départ déplace le lit dans la file de nettoyage. Les équipes communes aux unités terminent leurs interventions en cours avant de choisir leur tâche suivante. Par défaut, elles prennent le lit en attente depuis le plus longtemps. Une priorité change cette sélection lorsqu’une équipe se libère. La simulation conserve les horaires de fin estimés des interventions commencées et la priorité déjà confirmée. Un plan peut modifier cette priorité pour une fenêtre précise, y compris en combinaison avec un prêt infirmier.
 
 Le cockpit affiche les stocks observés, leurs trajectoires projetées et la probabilité par unité d’avoir simultanément une file de patients, des lits au nettoyage et aucun lit prêt. Cette probabilité décrit une coïncidence de conditions. Plusieurs causes de retard peuvent coexister. Une demande antérieure sans inventaire de bionettoyage utilise l’hypothèse historique de disponibilité immédiate.

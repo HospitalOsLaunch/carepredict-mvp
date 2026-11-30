@@ -14,7 +14,7 @@ from hospitalos.operational.contract import instant
 
 from .learning import OnlineWorld, decode_blob, encode_blob, load_net
 from .scenario_contract import ScenarioRequest
-from .scenarios import explore, heads
+from .scenarios import explore, heads, select_plans
 
 
 class RetryConflict(ValueError):
@@ -189,19 +189,19 @@ def issue(
             actions = [*plan["moves"]]
             if plan.get("cleaning_priority"):
                 actions.append(plan["cleaning_priority"])
-            plan["available_to_recommend"] = issued_at < last_target and all(
+            executable = issued_at < last_target and all(
                 cutoff + timedelta(minutes=m["start_min"]) >= issued_at for m in actions
             )
-        eligible = [p for p in result["plans"] if p["available_to_recommend"]]
+            plan["executable_at_issue"] = executable
+            plan["available_to_recommend"] = executable and not plan["requires_unit_review"]
+        on_time = [p for p in result["plans"] if p["executable_at_issue"]]
         result["selected_at_decision"] = result["selected_plan"]
-        result["selected_plan"] = (
-            min(eligible, key=lambda p: p["expected_wait_patient_minutes"])["id"]
-            if eligible
-            else "no_op"
-        )
+        result["review_plan_at_decision"] = result["review_plan_id"]
+        result["selected_plan"], result["review_plan_id"] = select_plans(on_time)
+        status = "review_required" if result["review_plan_id"] is not None else "ready"
         result.update(
             action_reference_at=cutoff.isoformat(),
-            recommendation_status="ready" if eligible else "elapsed_horizon",
+            recommendation_status=status if on_time else "elapsed_horizon",
             forecast_id=fid,
             hospital_id=req.origin.hospital_id,
             mode=mode,

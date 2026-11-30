@@ -133,6 +133,35 @@ test("missing archive is reported without substituting the synthetic shift", asy
   expect(demo).not.toHaveBeenCalled();
 });
 
+test("identifies the disadvantaged unit and keeps the arbitration separate from the applicable plan", async () => {
+  const result = example("2026-05-20T08:00:00Z");
+  result.mode = "live";
+  result.recommendation_status = "review_required";
+  result.selected_plan = "no_op";
+  result.review_plan_id = "priority";
+  result.unit_ids = ["U2", "U1"];
+  const limits = { ...result.thresholds.U2!, max_added_wait_patient_minutes: 0, max_wait_exceedance_probability: 0 };
+  result.thresholds = { U2: limits, U1: limits };
+  const zero = { expected_added_patient_minutes: 0, probability_worse: 0, probability_above_limit: 0, requires_review: false };
+  const template = result.plans[0]!;
+  const hold = { ...template, id: "no_op", moves: [], executable_at_issue: true,
+    requires_unit_review: false, unit_wait_effects: { U2: zero, U1: zero } };
+  result.plans = [hold, { ...hold, id: "priority", available_to_recommend: false, requires_unit_review: true,
+    cleaning_priority: { unit_id: "U2", start_min: 30, end_min: 150 },
+    unit_wait_effects: { U2: { ...zero, expected_added_patient_minutes: -296 },
+      U1: { expected_added_patient_minutes: 276, probability_worse: 1, probability_above_limit: 1, requires_review: true } } }];
+  vi.spyOn(api, "archivedLatentScenarios").mockResolvedValue(result);
+  render(<LatentForecast archiveId="tradeoff" />);
+  await screen.findByRole("heading", { name: "Plan à arbitrer" });
+  expect(screen.queryByRole("heading", { name: "Plan recommandé" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Plan applicable en attendant l’arbitrage" })).toBeTruthy();
+  expect(screen.getByText(/U1 · \+276 patients·min en moyenne/)).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Comparer le plan à arbitrer" }));
+  const table = screen.getByRole("table", { name: /Effet du plan affiché/ });
+  expect(within(table).getByRole("row", { name: /U1.*\+276.*Arbitrage requis/ })).toBeTruthy();
+  expect(screen.queryByText(/hypothèse rétrospective/)).toBeNull();
+});
+
 test("live archive separates an elapsed action from an eligible plan, and suppresses recommendations after H4", async () => {
   const result = example("2026-05-20T08:00:00Z");
   result.mode = "live";
@@ -144,7 +173,8 @@ test("live archive separates an elapsed action from an eligible plan, and suppre
     ...result, issued_at: "2026-05-20T13:00:00Z", recommendation_status: "elapsed_horizon",
   });
   const { rerender } = render(<LatentForecast archiveId="partial" />);
-  await screen.findByText("Plan recommandé");
+  await screen.findByRole("heading", { name: "Choix archivé" });
+  expect(screen.getByText(/avant l’introduction du contrôle d’attente par unité/)).toBeTruthy();
   expect(screen.getByText("Maintenir les affectations", { selector: "strong" })).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Plan affiché"), { target: { value: "loan" } });
   expect(screen.getByText(/hypothèse rétrospective/)).toBeTruthy();

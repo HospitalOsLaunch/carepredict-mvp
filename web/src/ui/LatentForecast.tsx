@@ -7,6 +7,7 @@ import operations from "../fixtures/latent-operations.json";
 import bedTurnover from "../fixtures/latent-bed-turnover.json";
 
 const num = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const signed = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
 const pct = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 0 });
 
 const dateTime = new Intl.DateTimeFormat("fr-FR", {
@@ -182,6 +183,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
   const i = result.unit_ids.indexOf(unit);
   const limits = result.thresholds[unit];
   const selected = result.plans.find(p => p.id === result.selected_plan)!;
+  const review = result.plans.find(p => p.id === result.review_plan_id);
   const shown = result.plans.find(p => p.id === choice) ?? selected;
   const path = sample >= 0 ? shown.examples[sample]! : shown.mean;
   const cell = shown.first_incident_mass.flatMap((rows, h) =>
@@ -195,6 +197,8 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
   const issued = Date.parse(result.issued_at);
   const delayedDelivery = issued > Date.parse(result.decision_at);
   const eligible = result.plans.filter(p => p.available_to_recommend).length;
+  const olderArchive = archived && !selected.unit_wait_effects;
+  const planHeading = olderArchive ? "Choix archivé" : "Plan recommandé";
   return <>
     <p>Mesure le <time dateTime={result.observed_at}>{dateTime.format(new Date(result.observed_at))}</time>
       {" · reçue le "}<time dateTime={result.observations_available_at}>{dateTime.format(new Date(result.observations_available_at))}</time>
@@ -218,21 +222,44 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     </>}
     {elapsedHorizon
       ? <><h2>Recommandation indisponible</h2><p>L’horizon simulé était écoulé à l’émission de la prévision.</p></>
-      : <><h2>Plan recommandé</h2><p>
+      : <>{review && <section aria-label="Arbitrage entre unités">
+        <h2>Plan à arbitrer</h2>
+        <p><strong>{planName(review, result.action_reference_at)}</strong> réduirait davantage l’attente totale. Le plan dépasse la tolérance des unités suivantes.</p>
+        <ul>{Object.entries(review.unit_wait_effects ?? {}).filter(([, effect]) => effect.requires_review).map(([uid, effect]) =>
+          <li key={uid}>{uid} · {signed.format(effect.expected_added_patient_minutes)} patients·min en moyenne · dépassement dans {pct.format(effect.probability_above_limit)} des futurs simulés.</li>
+        )}</ul>
+        <button type="button" onClick={() => setChoice(review.id)}>Comparer le plan à arbitrer</button>
+      </section>}
+        <h2>{review ? "Plan applicable en attendant l’arbitrage" : planHeading}</h2><p>
           <strong>{planName(selected, result.action_reference_at)}</strong>
-          {eligible === 1 ? " est le seul plan réalisable à l’émission." :
+          {selected.unit_wait_effects
+            ? eligible === 1 ? " est le seul plan exécutable à l’émission qui respecte les tolérances de chaque unité." :
+              ` minimise l’attente moyenne parmi les ${eligible} plans exécutables à l’émission qui respectent les tolérances de chaque unité.`
+            : eligible === 1 ? " est le seul plan réalisable à l’émission." :
             ` minimise l’attente moyenne parmi les ${eligible} plans encore réalisables à l’émission.`}
           {" "}{result.plans.length} {result.plans.length === 1 ? "plan simulé." : "plans simulés."}
         </p></>}
+    {olderArchive && <p>Cette émission a été archivée avant l’introduction du contrôle d’attente par unité.</p>}
     <label>Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : "selected"}
       onChange={e => setChoice(e.target.value)}>
-      <option value="selected">{elapsedHorizon ? "Référence" : "Recommandation"}</option>
+      <option value="selected">{elapsedHorizon ? "Référence" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
       {result.plans.map(p => <option key={p.id} value={p.id}>{planName(p, result.action_reference_at)}</option>)}
     </select></label>
-    {!elapsedHorizon && !shown.available_to_recommend && <p>
+    {!elapsedHorizon && !(shown.executable_at_issue ?? shown.available_to_recommend) && <p>
       Le début de ce plan précède l’émission. Son gain correspond à une hypothèse rétrospective.
     </p>}
+    {shown.executable_at_issue && shown.requires_unit_review && <p>Ce plan nécessite un arbitrage entre unités avant son application.</p>}
     <p>{num.format(shown.expected_wait_patient_minutes)} patients·min d’attente simulée sur l’horizon · gain de {num.format(shown.gain_vs_no_op)} patients·min face au maintien · risque d’aggraver l’attente {pct.format(shown.probability_worse)}.</p>
+    {shown.unit_wait_effects && <div className="table-wrap"><table className="table">
+      <caption>Effet du plan affiché sur l’attente de chaque unité face au maintien</caption>
+      <thead><tr><th>Unité</th><th>Écart moyen (patients·min)</th><th>Risque de hausse</th><th>Tolérance (patients·min)</th><th>Risque de dépassement</th><th>Risque toléré</th><th>Décision</th></tr></thead>
+      <tbody>{Object.entries(shown.unit_wait_effects).map(([uid, effect]) => {
+        const limit = result.thresholds[uid];
+        return <tr key={uid}><th scope="row">{uid}</th><td>{signed.format(effect.expected_added_patient_minutes)}</td><td>{pct.format(effect.probability_worse)}</td>
+          <td>{limit?.max_added_wait_patient_minutes == null ? "—" : num.format(limit.max_added_wait_patient_minutes)}</td><td>{pct.format(effect.probability_above_limit)}</td>
+          <td>{limit?.max_wait_exceedance_probability == null ? "—" : pct.format(limit.max_wait_exceedance_probability)}</td><td>{effect.requires_review ? "Arbitrage requis" : "Dans la tolérance"}</td></tr>;
+      })}</tbody>
+    </table></div>}
     <h2>{delayedDelivery ? "Premier franchissement dans l’horizon simulé" : "Premier franchissement futur"}</h2>
     {cell && cell.p > 0 && <p>{names[result.risk_resources[cell.k]!] ?? result.risk_resources[cell.k]} · unité {result.unit_ids[cell.w]} · créneau se terminant à <time dateTime={result.target_times[cell.h]}>{clock(result.target_times[cell.h]!)}</time> · {pct.format(cell.p)} des futurs pour cette première localisation.</p>}
     <p>Probabilité de traverser l’horizon de {result.horizon_hours ?? 4} h sans nouveau franchissement : {pct.format(shown.no_new_incident_probability)}.</p>

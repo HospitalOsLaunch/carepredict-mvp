@@ -391,10 +391,47 @@ def first_incident(
     return mass, float(np.mean(total == 0))
 
 
+def wait_by_unit(req: ScenarioRequest, path: Array, initial: Array | None = None) -> Array:
+    """Trapezoidal patient-minutes over the decision horizon, per paired future and ward."""
+    initial_queue = (initial_state(req) if initial is None else initial)[..., 0]
+    queue = path[..., 0]
+    return np.asarray(30 * queue.sum(axis=0) + 15 * (initial_queue - queue[-1]))
+
+
 def cost(req: ScenarioRequest, path: Array, initial: Array | None = None) -> Array:
-    queues = (initial_state(req) if initial is None else initial)[..., 0].sum(axis=-1)
-    q = path[..., 0].sum(axis=-1)
-    return np.asarray(30 * q.sum(axis=0) + 15 * (queues - q[-1]))
+    return np.asarray(wait_by_unit(req, path, initial).sum(axis=-1))
+
+
+def unit_wait_effects(req: ScenarioRequest, delta: Array) -> dict[str, dict[str, Any]]:
+    effects = {}
+    for i, ward in enumerate(req.origin.wards):
+        limits = req.thresholds[ward.id]
+        samples = delta[:, i]
+        mean = float(samples.mean())
+        exceedance = float((samples > limits.max_added_wait_patient_minutes).mean())
+        effects[ward.id] = {
+            "expected_added_patient_minutes": mean,
+            "probability_worse": float((samples > 0).mean()),
+            "probability_above_limit": exceedance,
+            "requires_review": mean > limits.max_added_wait_patient_minutes
+            or exceedance > limits.max_wait_exceedance_probability,
+        }
+    return effects
+
+
+def select_plans(executable: list[dict[str, Any]]) -> tuple[str, str | None]:
+    """Choose the best automatic option and, separately, a better option needing arbitration."""
+    if not executable:
+        return "no_op", None
+
+    # no_op is first, always within the unit limits and executable until the horizon ends.
+    def wait(plan: dict[str, Any]) -> float:
+        return float(plan["expected_wait_patient_minutes"])
+
+    selected = min((p for p in executable if not p["requires_unit_review"]), key=wait)
+    best = min(executable, key=wait)
+    review_id = str(best["id"]) if wait(best) < wait(selected) else None
+    return str(selected["id"]), review_id
 
 
 def propose(req: ScenarioRequest, baseline: Array) -> list[tuple[str, tuple[Move, ...]]]:
@@ -523,15 +560,17 @@ def explore(
     # Stable tie break: keep existing commitments first, then plan identifier.
     plans = [plans[0], *sorted(plans[1:])]
     runs = []
-    costs = []
+    reference_wait = wait_by_unit(req, baseline[bridge:], initial)
     for pid, moves in plans:
         priority = cleaning_actions.get(pid)
         arr = (
             simulate(req, model, moves, weights, tape, priority) if moves or priority else baseline
         )
         arr = arr[bridge:]
-        losses = cost(req, arr, initial)
-        costs.append(losses)
+        wait = wait_by_unit(req, arr, initial)
+        delta = wait - reference_wait
+        net_delta = delta.sum(axis=-1)
+        unit_effects = unit_wait_effects(req, delta)
         risks = events(req, arr).mean(axis=1)
         onset, none = first_incident(req, arr, initial)
         alerts = [
@@ -558,9 +597,11 @@ def explore(
                     if req.bed_turnover
                     else None
                 ),
-                "expected_wait_patient_minutes": float(losses.mean()),
-                "gain_vs_no_op": float((costs[0] - losses).mean()),
-                "probability_worse": float((losses > costs[0]).mean()),
+                "expected_wait_patient_minutes": float(wait.sum(axis=-1).mean()),
+                "gain_vs_no_op": float(-net_delta.mean()),
+                "probability_worse": float((net_delta > 0).mean()),
+                "unit_wait_effects": unit_effects,
+                "requires_unit_review": any(e["requires_review"] for e in unit_effects.values()),
                 "first_incident_mass": onset.tolist(),
                 "no_new_incident_probability": none,
                 "mean": arr.mean(1).tolist(),
@@ -569,7 +610,7 @@ def explore(
                 "examples": arr[:, : min(3, req.samples)].transpose(1, 0, 2, 3).tolist(),
             }
         )
-    winner = int(np.argmin([c.mean() for c in costs]))
+    selected, review_id = select_plans(runs)
     stock = None
     if req.bed_turnover is not None:
         dirty = Counter(j.unit_id for j in req.bed_turnover.jobs)
@@ -619,7 +660,8 @@ def explore(
             *(["beds_awaiting_cleaning_or_in_progress", "ready_beds"] if req.bed_turnover else []),
         ],
         "risk_resources": RESOURCES,
-        "selected_plan": runs[winner]["id"],
+        "selected_plan": selected,
+        "review_plan_id": review_id,
         "plans": runs,
         "arrival_expectations": expected_arrivals(req, np.asarray(weights["arrivals"])).tolist(),
         "stays": stay_forecasts(req, np.asarray(weights["stay"]), weights.get("interval_margins")),

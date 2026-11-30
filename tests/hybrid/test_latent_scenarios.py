@@ -37,7 +37,10 @@ def test_scenarios_react_to_inputs_and_preserve_physical_trajectories(tmp_path: 
         assert post(shuffled) == r
         assert (
             r["selected_plan"]
-            == min(r["plans"], key=lambda p: p["expected_wait_patient_minutes"])["id"]
+            == min(
+                (p for p in r["plans"] if p["available_to_recommend"]),
+                key=lambda p: p["expected_wait_patient_minutes"],
+            )["id"]
         )
         for p in r["plans"]:
             mass = np.asarray(p["first_incident_mass"])
