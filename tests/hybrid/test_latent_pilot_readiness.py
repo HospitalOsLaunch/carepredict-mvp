@@ -251,3 +251,23 @@ def test_pilot_loan_uses_physical_start_and_does_not_shift_a_missed_slot() -> No
     report, requests = inspect([missed], [revised], [], "synthetic")
     assert report["valid_inputs"] == 1 and not requests[0].plans
     assert report["loan_exclusions_at_decision"] == {"start_already_passed": 1}
+
+
+def test_h4_pilot_does_not_count_an_h8_followup_as_matched() -> None:
+    shift, capture, label = example()
+    frames = label.truth.frames
+    tail = tuple(
+        f.model_copy(
+            update={
+                "at": f.at + timedelta(hours=4),
+                "available_at": f.available_at + timedelta(hours=4),
+            }
+        )
+        for f in frames
+    )
+    full = label.model_copy(
+        update={"truth": label.truth.model_copy(update={"frames": frames + tail})}
+    )
+    result, _ = inspect([shift], [capture], [full], "synthetic")
+    assert result["followup_for_valid_inputs"]["mismatch"] == 1
+    assert result["replayable_with_observed_followup"] == 0

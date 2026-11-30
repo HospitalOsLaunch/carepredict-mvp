@@ -391,6 +391,7 @@ def inspect(
             follow_counts["invalid" if key in invalid_follows else "missing"] += 1
         elif (
             truth.origin_at != req.origin.at
+            or len(truth.frames) != req.steps
             or any(set(f.wards) != set(units) for f in truth.frames)
             or truth.origin_observation is not None
             and set(truth.origin_observation.wards) != set(units)
