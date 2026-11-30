@@ -2,45 +2,17 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Annotated, Self
 
 from pydantic import Field, field_validator, model_validator
 
 from hospitalos.operational.contract import Closed, Identifier, instant
 
-from .contract import Nonneg
+from .observations import Followup as Followup
+from .observations import Observed as Observed
+from .observations import check_grid as check_grid
 from .scenario_contract import OperationalControls
-
-
-class Observed(Closed):
-    waiting: Annotated[int, Field(ge=0, strict=True)]
-    occupied: Annotated[int, Field(ge=0, strict=True)]
-    nursing_backlog_minutes: Nonneg
-
-
-class Followup(Closed):
-    at: datetime
-    available_at: datetime
-    wards: dict[Identifier, Observed]
-
-    @field_validator("at", "available_at")
-    @classmethod
-    def timezone_required(cls, value: datetime) -> datetime:
-        return instant(value)
-
-    @model_validator(mode="after")
-    def received(self) -> Self:
-        if self.available_at < self.at:
-            raise ValueError("Outcome received before its observation")
-        return self
-
-
-def check_grid(origin: datetime, frames: tuple[Followup, ...]) -> None:
-    if len(frames) not in (8, 16) or any(
-        frame.at != origin + timedelta(minutes=30 * i) for i, frame in enumerate(frames, 1)
-    ):
-        raise ValueError("Require a complete grid of eight or sixteen half-hour observations")
 
 
 class ScenarioOutcome(Closed):
