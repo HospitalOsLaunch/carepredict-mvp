@@ -259,7 +259,7 @@ class Ledger:
         )
         if not valid:
             raise Refused("Autorisation absente ou expirée.")
-        return json.loads(row["intent"])
+        return cast(dict[str, str], json.loads(row["intent"]))
 
     def desk_write(self, episode: str, token: str, unit: str) -> dict[str, str]:
         with self.tx() as db:
