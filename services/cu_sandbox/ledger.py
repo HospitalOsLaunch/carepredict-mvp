@@ -10,7 +10,7 @@ from collections.abc import Callable, Iterator
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 MODEL = "Qwen/Qwen3.5-27B"
@@ -41,7 +41,10 @@ def moment(value: str) -> datetime:
 def command(archive: dict[str, Any], site: str) -> dict[str, str] | None:
     """Derive the action only from the immutable server archive, never from Qwen."""
     plan = archive.get("shift_plan") or {}
-    arm = next((row for row in archive.get("plans", ()) if row.get("id") == "shift-change"), {})
+    arm: dict[str, Any] = next(
+        (row for row in archive.get("plans", ()) if row.get("id") == "shift-change"),
+        {},
+    )
     priority = arm.get("cleaning_priority") or {}
     unit = plan.get("alternative_unit_id")
     live_record = plan.get("live_record") or {}
@@ -152,12 +155,12 @@ class Ledger:
         row = db.execute("SELECT * FROM tasks WHERE episode=?", (episode,)).fetchone()
         if row is None:
             raise Refused("Épisode inconnu du bac à sable.")
-        return row
+        return cast(sqlite3.Row, row)
 
     @staticmethod
     def order(db: sqlite3.Connection, episode: str) -> dict[str, str] | None:
         row = db.execute("SELECT receipt FROM desk_orders WHERE episode=?", (episode,)).fetchone()
-        return json.loads(row[0]) if row else None
+        return cast(dict[str, str], json.loads(row[0])) if row else None
 
     def timely(self, intent: dict[str, str]) -> bool:
         return moment(intent["issued_at"]) <= self.clock() < moment(intent["start"])

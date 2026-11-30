@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import os
+from importlib import import_module
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import quote
 
 from services.cu_sandbox.controller import Snapshot, execute, planner_from_env
@@ -21,8 +22,7 @@ class PlaywrightDesk:
         self.page: Any = None
 
     def open(self, episode: str, token: str) -> None:
-        from playwright.sync_api import sync_playwright
-
+        sync_playwright = import_module("playwright.sync_api").sync_playwright
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(headless=True)
         self.page = self.browser.new_page(viewport={"width": 1024, "height": 768})
@@ -47,7 +47,7 @@ class PlaywrightDesk:
         row = self.page.locator("pre[data-cu-receipt]:visible")
         if row.count() != 1:
             return None
-        return json.loads(row.text_content())
+        return cast(dict[str, Any], json.loads(row.text_content()))
 
     def close(self) -> None:
         if self.browser is not None:

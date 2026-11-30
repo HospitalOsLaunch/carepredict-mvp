@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -144,7 +145,7 @@ class Desk:
         elif target == "submit":
             self.ledger.desk_write(self.episode, self.token, self.selected)
 
-    def receipt(self) -> dict[str, object] | None:
+    def receipt(self) -> dict[str, Any] | None:
         return self.ledger.readback(self.episode, self.token)
 
     def close(self) -> None:
