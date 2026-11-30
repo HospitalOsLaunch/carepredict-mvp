@@ -45,13 +45,21 @@ def bed_channels(path: Array, beds: Array) -> tuple[Array, Array]:
 
 
 def check_conservation(req: ScenarioRequest, path: Array) -> None:
-    beds = np.array([w.beds for w in req.origin.wards])
+    check_stocks(np.array([w.beds for w in req.origin.wards]), initial_state(req), path)
+
+
+def check_stocks(beds: Array, initial: Array, path: Array) -> None:
     blocked, ready = bed_channels(path, beds)
     q, occ = path[..., 0], path[..., 1]
-    initial = initial_state(req)
-    assert np.all(path >= 0) and np.all(ready >= 0) and np.all(occ + blocked + ready == beds)
-    assert np.all(q == initial[:, 0] + np.cumsum(path[..., 3] - path[..., 4], axis=0))
-    assert np.all(occ == initial[:, 1] + np.cumsum(path[..., 4] - path[..., 5], axis=0))
+    if not (
+        np.isfinite(path).all()
+        and np.all(path >= 0)
+        and np.all(ready >= 0)
+        and np.all(occ + blocked + ready == beds)
+        and np.all(q == initial[:, 0] + np.cumsum(path[..., 3] - path[..., 4], axis=0))
+        and np.all(occ == initial[:, 1] + np.cumsum(path[..., 4] - path[..., 5], axis=0))
+    ):
+        raise ValueError("Patient stocks, bed stocks or physical flows are inconsistent")
 
 
 def forecast(

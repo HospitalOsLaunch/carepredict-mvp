@@ -327,6 +327,16 @@ def from_archive(result: dict[str, Any], arm_id: str = "no_op") -> dict[str, Any
         effective_issue = result["issued_at"]
         clock = "simulated_decision"
     components = {k: result.get(k) for k in ("graph_sha256", "heads_sha256", "calibration_sha256")}
+    binding = ("heads_reference_graph_sha256", "heads_trained_until", "heads_available_at")
+    if any(k in result for k in binding) and (
+        not all(isinstance(result.get(k), str) for k in binding)
+        or result[binding[0]] != components["graph_sha256"]
+        or not timestamp(result["graph_available_at"])
+        <= timestamp(result[binding[1]])
+        <= timestamp(result[binding[2]])
+        <= timestamp(result["decision_at"])
+    ):
+        raise ValueError("Fitted heads are incompatible with the graph or the decision cutoff")
     if result.get("bundle_id") is not None:
         hashes = list(components.values())
         if any(

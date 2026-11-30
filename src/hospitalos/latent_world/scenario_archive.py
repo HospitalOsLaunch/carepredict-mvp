@@ -37,6 +37,48 @@ def bundle_id(graph_sha256: str, heads_sha256: str, calibration_sha256: str) -> 
     return _sha(_json([graph_sha256, heads_sha256, calibration_sha256]).encode())
 
 
+def register_heads(
+    world: OnlineWorld,
+    hospital_id: str,
+    channel: str,
+    graph_sha256: str,
+    coefficients: dict[str, Any],
+    trained_until: datetime,
+    available_at: datetime,
+) -> str:
+    """Publish fitted coefficients for one local graph and scenario channel."""
+    trained, available = instant(trained_until), instant(available_at)
+    if not channel or not (
+        instant(datetime.fromisoformat(coefficients["available_from"])) <= available
+        and trained <= available
+    ):
+        raise ValueError("Coefficients cannot precede their required inputs")
+    content = _json(coefficients).encode()
+    fingerprint = _sha(content)
+    key = (hospital_id, channel, graph_sha256, available.isoformat())
+    with closing(world.db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute(
+            "SELECT trained_until,heads_sha FROM scenario_head_versions "
+            "WHERE hospital_id=? AND channel=? AND graph_sha=? AND available_at=?",
+            key,
+        ).fetchone()
+        if previous is not None:
+            if previous != (trained.isoformat(), fingerprint):
+                raise ValueError("Conflicting coefficients at the same publication time")
+            return fingerprint
+        _, graph_at, state = world.weights(db, hospital_id)
+        current_sha = _sha(encode_blob(decode_blob(state)["weights"]))
+        if graph_sha256 != current_sha or trained < datetime.fromisoformat(graph_at):
+            raise ValueError("Fitted heads require the declared graph at training time")
+        db.execute("INSERT OR IGNORE INTO scenario_artifacts VALUES(?,?)", (fingerprint, content))
+        db.execute(
+            "INSERT OR IGNORE INTO scenario_head_versions VALUES(?,?,?,?,?,?)",
+            (*key, trained.isoformat(), fingerprint),
+        )
+    return fingerprint
+
+
 def receive_request(body: dict[str, Any], received: datetime) -> tuple[ScenarioRequest, datetime]:
     """Live data become usable at receipt; retain the caller's bulletin time axis."""
     origin = body.get("origin")
@@ -170,7 +212,32 @@ def issue(
         else:
             weight_map = decode_blob(state)["weights"]
             model_bytes = encode_blob(weight_map)
-    coefficients = heads()
+        model_hash = _sha(model_bytes)
+        fitted = None
+        if mode == "live":
+            fitted = db.execute(
+                "SELECT v.trained_until,v.available_at,v.heads_sha,a.content "
+                "FROM scenario_head_versions v "
+                "LEFT JOIN scenario_artifacts a ON a.sha=v.heads_sha "
+                "WHERE v.hospital_id=? AND v.channel=? AND v.graph_sha=? AND v.available_at<=? "
+                "ORDER BY v.available_at DESC LIMIT 1",
+                (req.origin.hospital_id, scenario_channel(req), model_hash, cutoff.isoformat()),
+            ).fetchone()
+    provenance = {}
+    if fitted is None:
+        coefficients = heads()
+        head_bytes = _json(coefficients).encode()
+        head_hash = _sha(head_bytes)
+    else:
+        horizon, published, head_hash, head_bytes = fitted
+        if head_bytes is None or _sha(head_bytes) != head_hash:
+            raise ValueError("Registered coefficients do not match their archived artifact")
+        coefficients = json.loads(head_bytes)
+        provenance = {
+            "heads_reference_graph_sha256": model_hash,
+            "heads_trained_until": horizon,
+            "heads_available_at": published,
+        }
     next_slot = cutoff.replace(
         minute=30 * (cutoff.minute // 30), second=0, microsecond=0
     ) + timedelta(minutes=30)
@@ -182,8 +249,6 @@ def issue(
         residuals=residuals,
         next_action_minute=(next_slot - cutoff).total_seconds() / 60 if mode == "live" else None,
     )
-    head_bytes = _json(coefficients).encode()
-    model_hash, head_hash = _sha(model_bytes), _sha(head_bytes)
     # Missing leads in a partial historical receipt are NaN in memory and null in JSON.
     history = []
     for residual in residuals:
@@ -259,6 +324,7 @@ def issue(
             heads_sha256=head_hash,
             calibration_sha256=calibration_hash,
             bundle_id=bundle_id(model_hash, head_hash, calibration_hash),
+            **provenance,
         )
         db.execute(
             "INSERT INTO scenario_issues VALUES(?,?,?,?,?,?,?)",

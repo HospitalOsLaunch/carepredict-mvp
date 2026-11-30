@@ -15,7 +15,7 @@ import numpy as np
 import torch
 from fastapi.testclient import TestClient
 
-from hospitalos.latent_world.scenario_contract import Candidate, CleaningPriority
+from hospitalos.latent_world.scenario_contract import Candidate, CleaningPriority, ScenarioRequest
 from scripts.evaluate_latent_factual_decisions import observed_frames
 from scripts.evaluate_latent_issued_plans import issued
 from scripts.evaluate_latent_world import stats
@@ -35,14 +35,53 @@ def write_rows(path: Path, rows: list[dict[str, Any]]) -> None:
             )
 
 
-def site_cases(site: int, database_dir: Path) -> dict[str, list[dict[str, Any]]]:
-    cases: dict[str, list[dict[str, Any]]] = {policy: [] for policy in POLICIES}
-    version = 0
+def study_request(base: ScenarioRequest, index: int) -> tuple[ScenarioRequest, Candidate | None]:
     clean = Candidate(
         id="clean-U0", cleaning_priority=CleaningPriority(unit_id="U0", start_min=30, end_min=150)
     )
+    req = base.model_copy(update={"plans": (clean,), "generate_plans": False, "samples": 64})
+    return req, clean if index in (2, 5) else None
+
+
+def factual_truth(
+    archive: dict[str, Any], plan_id: str, frames: list[dict[str, Any]]
+) -> dict[str, Any]:
+    return {
+        "hospital_id": archive["hospital_id"],
+        "origin_at": archive["decision_at"],
+        "forecast_id": archive["forecast_id"],
+        "bundle_id": archive["bundle_id"],
+        "executed_plan_id": plan_id,
+        "new_action_during_followup": plan_id != "no_op",
+        "frames": frames,
+    }
+
+
+def deliver_outcome(database: Path, truth: dict[str, Any], issued_version: int) -> dict[str, Any]:
+    factual = {
+        k: v for k, v in truth.items() if k not in {"origin_at", "new_action_during_followup"}
+    }
+    factual["available_at"] = factual["frames"][-1]["available_at"]
+    available = datetime.fromisoformat(factual["available_at"])
+    with TestClient(create_app(latent_database=database, clock=lambda: available)) as client:
+        update = client.post("/hybrid/latent/outcome", json=factual)
+        update.raise_for_status()
+        receipt: dict[str, Any] = update.json()
+    if (
+        receipt["executed_arm"] != truth["executed_plan_id"]
+        or receipt["bundle_id"] != factual["bundle_id"]
+        or receipt["issued_model_version"] != issued_version
+        or receipt["graph_updated"] != (truth["executed_plan_id"] == "no_op")
+    ):
+        raise ValueError("Factual receipt did not confirm the issued exposure and version")
+    return receipt
+
+
+def site_cases(site: int, database_dir: Path) -> dict[str, list[dict[str, Any]]]:
+    cases: dict[str, list[dict[str, Any]]] = {policy: [] for policy in POLICIES}
+    version = 0
     for i, base in enumerate(shifts(site, training=False)):
-        req = base.model_copy(update={"plans": (clean,), "generate_plans": False, "samples": 64})
+        req, action = study_request(base, i)
         # Both forecasts are delivered and read back before revealing the independent observation.
         archives = {
             p: issued(req, database_dir / f"{site}-{p}.sqlite", True, use_request_plans=True)
@@ -55,44 +94,16 @@ def site_cases(site: int, database_dir: Path) -> dict[str, list[dict[str, Any]]]
             raise ValueError("Unexpected pre-outcome model version")
         if archives["adaptive"]["input_sha256"] != archives["frozen"]["input_sha256"]:
             raise ValueError("A paired issue received different inputs")
-        action = clean if i in (2, 5) else None
         plan_id = action.id if action else "no_op"
         measured = realized(req, action, 14_000_000 + site * 8 + i)
         frames = observed_frames(req, measured, timedelta(minutes=2))
         for policy, archive in archives.items():
-            truth = {
-                "hospital_id": req.origin.hospital_id,
-                "origin_at": req.origin.at.isoformat(),
-                "forecast_id": archive["forecast_id"],
-                "bundle_id": archive["bundle_id"],
-                "executed_plan_id": plan_id,
-                "new_action_during_followup": action is not None,
-                "frames": frames,
-            }
-            cases[policy].append({"archive": archive, "truth": truth})
-        factual = {
-            k: v
-            for k, v in cases["adaptive"][-1]["truth"].items()
-            if k not in {"origin_at", "new_action_during_followup"}
-        }
-        factual["available_at"] = frames[-1]["available_at"]
-        available = datetime.fromisoformat(factual["available_at"])
-        with TestClient(
-            create_app(
-                latent_database=database_dir / f"{site}-adaptive.sqlite",
-                clock=iter((available,)).__next__,
+            cases[policy].append(
+                {"archive": archive, "truth": factual_truth(archive, plan_id, frames)}
             )
-        ) as client:
-            update = client.post("/hybrid/latent/outcome", json=factual)
-            update.raise_for_status()
-            receipt = update.json()
-        if (
-            receipt["executed_arm"] != plan_id
-            or receipt["bundle_id"] != factual["bundle_id"]
-            or receipt["issued_model_version"] != version
-            or receipt["graph_updated"] != (action is None)
-        ):
-            raise ValueError("Factual receipt did not confirm the issued exposure and version")
+        receipt = deliver_outcome(
+            database_dir / f"{site}-adaptive.sqlite", cases["adaptive"][-1]["truth"], version
+        )
         version = receipt["model_version"]
     return cases
 

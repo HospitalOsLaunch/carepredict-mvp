@@ -156,6 +156,12 @@ class OnlineWorld:
                 "content BLOB NOT NULL)"
             )
             db.execute(
+                "CREATE TABLE IF NOT EXISTS scenario_head_versions("
+                "hospital_id TEXT, channel TEXT, graph_sha TEXT, available_at TEXT, "
+                "trained_until TEXT NOT NULL, heads_sha TEXT NOT NULL, "
+                "PRIMARY KEY(hospital_id,channel,graph_sha,available_at))"
+            )
+            db.execute(
                 "CREATE TABLE IF NOT EXISTS scenario_issues(id TEXT PRIMARY KEY, "
                 "input_hash TEXT NOT NULL, "
                 "packet TEXT NOT NULL, effective_request TEXT NOT NULL, graph_sha TEXT NOT NULL, "

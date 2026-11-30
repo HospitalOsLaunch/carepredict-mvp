@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from heapq import heapify, heapreplace
 from typing import Any
@@ -230,39 +230,51 @@ def realized(req: ScenarioRequest, plan: Candidate | None, seed: int) -> Array:
     )[0]
 
 
-def fit_turnover_heads(model: GraphWorld) -> dict[str, Any]:
-    admit_rows: list[Array] = []
-    work_rows: list[Array] = []
+TurnoverCase = tuple[ScenarioRequest, tuple[Move, ...], Array]
+
+
+def turnover_fit_cases() -> Iterator[TurnoverCase]:
     for site in TRAIN_SITES:
         for i, req in enumerate(shifts(site)):
             menu = [None, *req.plans]
             plan = menu[(i + site) % len(menu)]
             moves = plan.moves if plan else ()
             path = realized(req, plan, 810000 + site * 64 + i)
-            forecast = latent_path(model, req, moves)
-            staff = available_staff(req, moves)
-            beds = np.array([w.beds for w in req.origin.wards], dtype=float)
-            prev = initial_state(req)
-            for h, row in enumerate(path):
-                q, occ, work, arrivals, admitted, exits, blocked, _ = row.T
-                possible = np.minimum(prev[:, 0] + arrivals, beds - prev[:, 1] + exits - blocked)
-                af = transfer_features(staff[h], prev[:, 2], beds, forecast[h, :, 2])
-                wf = work_features(prev[:, 2], occ, q, admitted, staff[h], beds, forecast[h, :, 2])
-                admit_rows.append(
-                    np.column_stack(
-                        (readout_features(af, forecast[h], beds, "full_state"), possible, admitted)
-                    )
+            yield req, moves, path
+
+
+def fit_turnover_heads(
+    model: GraphWorld,
+    cases: Iterable[TurnoverCase] | None = None,
+    modes: tuple[Readout, ...] = READOUTS,
+) -> dict[str, Any]:
+    admit_rows: list[Array] = []
+    work_rows: list[Array] = []
+    for req, moves, path in turnover_fit_cases() if cases is None else cases:
+        forecast = latent_path(model, req, moves)
+        staff = available_staff(req, moves)
+        beds = np.array([w.beds for w in req.origin.wards], dtype=float)
+        prev = initial_state(req)
+        for h, row in enumerate(path):
+            q, occ, work, arrivals, admitted, exits, blocked, _ = row.T
+            possible = np.minimum(prev[:, 0] + arrivals, beds - prev[:, 1] + exits - blocked)
+            af = transfer_features(staff[h], prev[:, 2], beds, forecast[h, :, 2])
+            wf = work_features(prev[:, 2], occ, q, admitted, staff[h], beds, forecast[h, :, 2])
+            admit_rows.append(
+                np.column_stack(
+                    (readout_features(af, forecast[h], beds, "full_state"), possible, admitted)
                 )
-                work_rows.append(
-                    np.column_stack(
-                        (readout_features(wf, forecast[h], beds, "full_state"), work / beds, beds)
-                    )
+            )
+            work_rows.append(
+                np.column_stack(
+                    (readout_features(wf, forecast[h], beds, "full_state"), work / beds, beds)
                 )
-                prev = row[:, :3]
+            )
+            prev = row[:, :3]
     a, w = np.vstack(admit_rows), np.vstack(work_rows)
     result: dict[str, Any] = {}
     # The three nested fits see identical factual targets, including identical beds and shifts.
-    for mode in READOUTS:
+    for mode in modes:
         a_width, w_width = {"full_state": (6, 9), "work_only": (4, 7), "no_latent": (3, 6)}[mode]
         xa, xw = a[:, :a_width], w[:, :w_width]
         admit = regress(xa, a[:, -1], a[:, -2], True)
