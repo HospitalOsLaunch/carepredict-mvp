@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from math import ceil
-from typing import Annotated, Literal, Self
+from typing import Annotated, Any, Literal, Self
 
 from pydantic import Field, field_validator, model_validator
 
@@ -65,7 +65,9 @@ class DepartureOffer(Closed):
     @model_validator(mode="after")
     def ordered(self) -> Self:
         if not self.available_at <= self.accept_at <= self.slot_at:
-            raise ValueError("An offered slot must follow its disclosure and acceptance appointment")
+            raise ValueError(
+                "An offered slot must follow its disclosure and acceptance appointment"
+            )
         return self
 
 
@@ -181,11 +183,24 @@ class CleaningPriority(Closed):
         return self
 
 
-class Candidate(Closed):
-    id: Identifier
+class OperationalControls(Closed):
     moves: Annotated[tuple[Move, ...], Field(max_length=12)] = ()
     cleaning_priority: CleaningPriority | None = None
     departure_offer_ids: Annotated[tuple[Identifier, ...], Field(max_length=2)] = ()
+
+    @classmethod
+    def from_issued(cls, arm: dict[str, Any]) -> Self:
+        return cls.model_validate(
+            {
+                "moves": arm["moves"],
+                "cleaning_priority": arm.get("cleaning_priority"),
+                "departure_offer_ids": tuple(o["id"] for o in arm.get("departure_offers", [])),
+            }
+        )
+
+
+class Candidate(OperationalControls):
+    id: Identifier
     reference_at: datetime | None = None
 
     @field_validator("reference_at")
@@ -312,12 +327,18 @@ class ScenarioRequest(Closed):
         offers = {}
         by_stay = {s.id: s for s in self.stays}
         for b in self.departure_bookings:
-            if not (by_stay[b.stay_id].admitted_at <= b.ready_at <= self.origin.observed_at
-                    and b.ready_at <= b.available_at <= self.origin.at):
+            if not (
+                by_stay[b.stay_id].admitted_at <= b.ready_at <= self.origin.observed_at
+                and b.ready_at <= b.available_at <= self.origin.at
+            ):
                 raise ValueError("Departure readiness must already be observed and available")
             for offer in b.offers:
                 original = b.transport_at if offer.resource == "transport" else b.smr_at
-                if offer.id in offers or offer.slot_at >= original or offer.available_at > self.origin.at:
+                if (
+                    offer.id in offers
+                    or offer.slot_at >= original
+                    or offer.available_at > self.origin.at
+                ):
                     raise ValueError("Require a unique, already offered, earlier dedicated slot")
                 offers[offer.id] = (b.stay_id, offer.resource)
         counts = Counter(s.unit_id for s in self.stays)
@@ -330,10 +351,16 @@ class ScenarioRequest(Closed):
             raise ValueError("Distinct plan identifiers required; no_op is implicit")
         for p in self.plans:
             accepted = p.departure_offer_ids
-            if any(key not in offers for key in accepted) or len({offers[key] for key in accepted}) != len(accepted):
+            if any(key not in offers for key in accepted) or len(
+                {offers[key] for key in accepted}
+            ) != len(accepted):
                 raise ValueError("Unknown or conflicting dedicated departure offer")
-            if any(o.accept_at > self.origin.at + timedelta(hours=self.horizon_hours)
-                   for b in self.departure_bookings for o in b.offers if o.id in accepted):
+            if any(
+                o.accept_at > self.origin.at + timedelta(hours=self.horizon_hours)
+                for b in self.departure_bookings
+                for o in b.offers
+                if o.id in accepted
+            ):
                 raise ValueError("Acceptance appointment extends beyond the forecast")
             priority = p.cleaning_at(self.origin.at)
             if p.cleaning_priority is not None and (
@@ -348,6 +375,19 @@ class ScenarioRequest(Closed):
             if aligned is not None:
                 self.check_plan(aligned)
         return self
+
+    def control_starts(self, controls: OperationalControls) -> list[datetime]:
+        starts = [self.origin.at + timedelta(minutes=m.start_min) for m in controls.moves]
+        priority = controls.cleaning_priority
+        if priority:
+            starts.append(self.origin.at + timedelta(minutes=priority.start_min))
+        starts.extend(
+            o.accept_at
+            for b in self.departure_bookings
+            for o in b.offers
+            if o.id in controls.departure_offer_ids
+        )
+        return starts
 
     def check_plan(self, moves: tuple[Move, ...]) -> None:
         if any(m.end_min > 60 * self.horizon_hours for m in moves):

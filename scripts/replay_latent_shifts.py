@@ -48,8 +48,10 @@ class Truth(Closed):
     def span(self) -> Self:
         if self.origin_observation is not None and self.origin_observation.at != self.origin_at:
             raise ValueError("Independent initial observation must refer to the decision instant")
-        if self.executed_plan_id is not None and self.new_action_during_followup is not None and (
-            (self.executed_plan_id != "no_op") != self.new_action_during_followup
+        if (
+            self.executed_plan_id is not None
+            and self.new_action_during_followup is not None
+            and ((self.executed_plan_id != "no_op") != self.new_action_during_followup)
         ):
             raise ValueError("Executed plan conflicts with the declared exposure")
         check_grid(self.origin_at, self.frames)
@@ -75,12 +77,12 @@ def forecast(origins: list[dict[str, Any]]) -> list[dict[str, Any]]:
     state_hash = hashlib.sha256(learning.encode_blob(pack["weights"])).hexdigest()
     issued = []
     last: dict[str, datetime] = {}
-    seen: set[tuple[str,datetime,int]] = set()
+    seen: set[tuple[str, datetime, int]] = set()
     for body in origins:
         request = ScenarioRequest.model_validate(body)
         origin = request.origin
         prev = last.get(origin.hospital_id)
-        identity = (origin.hospital_id,origin.at,request.steps)
+        identity = (origin.hospital_id, origin.at, request.steps)
         if (prev is not None and origin.at < prev) or identity in seen:
             raise ValueError(
                 "Site decision times must be strictly increasing; duplicate or out of order"
@@ -262,7 +264,9 @@ def from_archive(result: dict[str, Any], arm_id: str = "no_op") -> dict[str, Any
     if len(reference) != 1:
         raise ValueError("Expected exactly one matching sealed arm")
     keep = reference[0]
-    if arm_id != "no_op" and not keep.get("executable_at_issue",keep.get("available_to_recommend")):
+    if arm_id != "no_op" and not keep.get(
+        "executable_at_issue", keep.get("available_to_recommend")
+    ):
         raise ValueError("Executed plan had elapsed at issue")
     if result["mode"] == "live":
         # Server delivery is an optimistic bound on receipt by the user.
@@ -298,7 +302,7 @@ def score(
     keys = set()
     forecasts = []
     for source in issued:
-        row = {**from_archive(source), "source_archive":source} if "plans" in source else source
+        row = {**from_archive(source), "source_archive": source} if "plans" in source else source
         origin = timestamp(row["origin_at"])
         issue = timestamp(row["issued_at"]) if row.get("issued_at") is not None else None
         if issue is not None and (
@@ -308,7 +312,7 @@ def score(
         times = [timestamp(t) for t in row.get("target_times", [])]
         if "target_times" in row and (
             len(times) not in (8, 16)
-            or times != [origin + timedelta(minutes=30*i) for i in range(1, len(times)+1)]
+            or times != [origin + timedelta(minutes=30 * i) for i in range(1, len(times) + 1)]
         ):
             raise ValueError("Invalid archived target instants")
         end = times[-1] if times else origin + timedelta(hours=4)

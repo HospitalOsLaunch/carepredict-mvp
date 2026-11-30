@@ -1,4 +1,4 @@
-import type { OperationalScenarios, LiveSnapshot, ObservationOrigin, ObservedError, Plan, PlanRequest, PlanningOptions, ShadowEpisode } from "./types";
+import type { FactualReceipt, OperationalScenarios, LiveSnapshot, ObservationOrigin, ObservedError, Plan, PlanRequest, PlanningOptions, ShadowEpisode } from "./types";
 
 // Local FastAPI hybrid app, proxied by Vite under /api (see vite.config.ts).
 // The API has no authentication and no execution endpoint by design.
@@ -44,6 +44,10 @@ export const api = {
     call<OperationalScenarios>("/hybrid/latent/scenarios/replay", { method: "POST", body: JSON.stringify(body) }),
   archivedLatentScenarios: (forecastId: string) =>
     call<OperationalScenarios>(`/hybrid/latent/scenarios/${encodeURIComponent(forecastId)}`),
+  submitScenarioOutcome: (body: unknown) =>
+    call<FactualReceipt>("/hybrid/latent/outcome", {method: "POST", body: JSON.stringify(body)}),
+  scenarioOutcome: (id: string) =>
+    call<FactualReceipt | null>(`/hybrid/latent/scenarios/${encodeURIComponent(id)}/outcome`),
   latentForecast: (origin: unknown, action: unknown[]) => call<{unit_ids: string[]; model_version: number; minutes: number[]; mean: number[][][]; lower90: number[][][]; upper90: number[][][]}>("/hybrid/latent/forecast", {method: "POST", body: JSON.stringify({origin, action})}),
   observationOrigins: () => call<ObservationOrigin[]>("/hybrid/dynamics/monitor"),
   observationScores: (episodeId: string) => call<ObservedError[]>(`/hybrid/dynamics/monitor/${encodeURIComponent(episodeId)}`),

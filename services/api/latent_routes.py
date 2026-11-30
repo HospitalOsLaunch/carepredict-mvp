@@ -104,6 +104,10 @@ def register_latent_routes(
             raise HTTPException(status_code=404, detail="Unknown scenario forecast")
         return archived
 
+    @app.get("/hybrid/latent/scenarios/{forecast_id}/outcome")
+    def read_receipt(forecast_id: str) -> dict[str, Any] | None:
+        return world().receipt(forecast_id)
+
     @app.post("/hybrid/latent/outcome")
     def receive(request: Realization | ScenarioOutcome) -> dict[str, Any]:
         try:

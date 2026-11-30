@@ -205,7 +205,7 @@ def meter(
             serial = int.from_bytes(s.id.encode(), "little") % (2**32)
             noise_rng = np.random.default_rng([seed, serial, 991])
             delay = b.handoff_median_minutes * noise_rng.uniform(0.5, 1.7)
-            t = (opens-req.origin.at).total_seconds()/3600 + delay/60
+            t = (opens - req.origin.at).total_seconds() / 3600 + delay / 60
         residual.append(t)
         if t < req.horizon_hours:
             old_exit[int(t * 2), next(j for j, w in enumerate(wards) if w.id == s.unit_id)] += 1

@@ -186,3 +186,34 @@ test("live archive separates an elapsed action from an eligible plan, and suppre
   expect(screen.queryByText("Plan recommandé")).toBeNull();
   expect(screen.queryByRole("option", { name: "Recommandation" })).toBeNull();
 });
+
+test("imports only factual follow-up bound to this live archive", async () => {
+  const r = example(origin.at);
+  r.mode = "live";
+  r.hospital_id = "site-A";
+  vi.spyOn(api, "archivedLatentScenarios").mockResolvedValue(r);
+  vi.spyOn(api, "scenarioOutcome").mockResolvedValue(null);
+  const post = vi.spyOn(api, "submitScenarioOutcome").mockResolvedValue({forecast_id:r.forecast_id,
+    model_version:1,graph_updated:true,intervals_updated:true,executed_arm:"no_op",horizon_hours:4});
+  render(<LatentForecast archiveId={r.forecast_id}/>);
+  await screen.findByText("Suivi du plan exécuté");
+  fireEvent.click(screen.getByText("Suivi du plan exécuté"));
+  const input = screen.getByLabelText("Suivi observé");
+  const button = screen.getByRole("button",{name:"Enregistrer le suivi"});
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  const label = {forecast_id:r.forecast_id,hospital_id:r.hospital_id,executed_plan_id:"no_op",
+    available_at:r.target_times.at(-1),frames:r.target_times.map(at=>({at,available_at:at,wards:{U2:{waiting:2,occupied:8,nursing_backlog_minutes:30}}}))};
+  function attach(data:unknown) {
+    const file = new File([],"observations.json",{type:"application/json"});
+    Object.defineProperty(file,"text",{value:async()=>JSON.stringify(data)});
+    fireEvent.change(input,{target:{files:[file]}});
+  }
+  attach({...label,hospital_id:"site-B"});
+  fireEvent.click(button);
+  await screen.findByRole("alert");
+  expect(post).not.toHaveBeenCalled();
+  attach(label);
+  fireEvent.click(button);
+  await screen.findByText(/Suivi enregistré pour 4 h/);
+  expect(post).toHaveBeenCalledWith(label);
+});

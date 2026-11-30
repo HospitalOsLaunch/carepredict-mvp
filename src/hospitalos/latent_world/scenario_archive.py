@@ -14,7 +14,7 @@ from hospitalos.operational.contract import instant
 
 from .calibration import residual_history
 from .learning import OnlineWorld, decode_blob, encode_blob, load_net, scenario_channel
-from .scenario_contract import ScenarioRequest
+from .scenario_contract import OperationalControls, ScenarioRequest
 from .scenarios import explore, heads, select_plans
 
 
@@ -139,7 +139,9 @@ def issue(
         cached = _cached(db, fid, packet_hash)
         if cached is not None:
             return cached
-        residuals = residual_history(db, req.origin.hospital_id, scenario_channel(req), cutoff) if mode == "live" else []
+        residuals = (
+            residual_history(db, req.origin, scenario_channel(req)) if mode == "live" else []
+        )
         if mode == "live":
             version, trained_at, state = world.weights(db, req.origin.hospital_id)
         else:
@@ -189,17 +191,16 @@ def issue(
         issued_at = ready_at if mode == "live" else cutoff
         last_target = cutoff + timedelta(hours=req.horizon_hours)
         for plan in result["plans"]:
-            actions = [*plan["moves"]]
-            if plan.get("cleaning_priority"):
-                actions.append(plan["cleaning_priority"])
+            controls = OperationalControls.from_issued(plan)
             executable = issued_at < last_target and all(
-                cutoff + timedelta(minutes=m["start_min"]) >= issued_at for m in actions
-            )
-            executable = executable and all(
-                datetime.fromisoformat(o["accept_at"]) >= issued_at for o in plan.get("departure_offers", [])
+                start >= issued_at for start in req.control_starts(controls)
             )
             plan["executable_at_issue"] = executable
-            plan["available_to_recommend"] = executable and not plan["requires_unit_review"]
+            plan["available_to_recommend"] = (
+                executable
+                and not plan["requires_unit_review"]
+                and not plan.get("benefit_unconfirmed", False)
+            )
         on_time = [p for p in result["plans"] if p["executable_at_issue"]]
         result["selected_at_decision"] = result["selected_plan"]
         result["review_plan_at_decision"] = result["review_plan_id"]

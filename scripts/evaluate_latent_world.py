@@ -143,12 +143,14 @@ def evaluate(models: dict[str, GraphWorld], bands: Tensor) -> dict[str, Any]:
     return {"models": res, "graph_minus_reference": contrasts}
 
 
-def online(ckpt: Path, directory: Path, *, sites: range = range(500,508), alternating: bool = False) -> dict[str, Any]:
+def online(
+    ckpt: Path, directory: Path, *, sites: range = range(500, 508), alternating: bool = False
+) -> dict[str, Any]:
     obs = []
     retention = []
     coverage = []
     widths = []
-    by_regime: dict[str,list[Any]] = {"raised":[], "ordinary":[]}
+    by_regime: dict[str, list[Any]] = {"raised": [], "ordinary": []}
     for s in sites:
         db = OnlineWorld(directory / f"online-{s}.db", ckpt)
         fixed = OnlineWorld(directory / f"fixed-{s}.db", ckpt)
@@ -158,9 +160,9 @@ def online(ckpt: Path, directory: Path, *, sites: range = range(500,508), altern
         site = []
         covered = []
         width = []
-        regime_scores: dict[str,list[Any]] = {key:[] for key in by_regime}
+        regime_scores: dict[str, list[Any]] = {key: [] for key in by_regime}
         for i in range(26):
-            raised = ordinary is None or (i//6)%2 == 0
+            raised = ordinary is None or (i // 6) % 2 == 0
             b = changed if raised or ordinary is None else ordinary
             at = START + timedelta(days=20 + i)
             origin = b.origin(i, s, at)
@@ -176,7 +178,12 @@ def online(ckpt: Path, directory: Path, *, sites: range = range(500,508), altern
                 ]
             )
             site.append([np.abs(np.asarray(p["mean"]) - target).mean((0, 1)) for p in predictions])
-            width.append([(np.asarray(p["upper90"])-np.asarray(p["lower90"])).mean((0,1)) for p in predictions])
+            width.append(
+                [
+                    (np.asarray(p["upper90"]) - np.asarray(p["lower90"])).mean((0, 1))
+                    for p in predictions
+                ]
+            )
             regime_scores["raised" if raised else "ordinary"].append(covered[-1])
             receipt = Realization(
                 forecast_id=predictions[1]["forecast_id"],
@@ -187,10 +194,10 @@ def online(ckpt: Path, directory: Path, *, sites: range = range(500,508), altern
                 available_at=at + timedelta(hours=4, minutes=15),
             )
             db.update(receipt, receipt.available_at)
-        widths.append(np.mean(width,axis=0))
+        widths.append(np.mean(width, axis=0))
         for regime, values in regime_scores.items():
             if values:
-                by_regime[regime].append(np.mean(values,axis=0))
+                by_regime[regime].append(np.mean(values, axis=0))
         obs.append(np.mean(site, axis=0))
         coverage.append(np.mean(covered, axis=0))
         old = []
@@ -223,7 +230,7 @@ def online(ckpt: Path, directory: Path, *, sites: range = range(500,508), altern
         "retention": results(retention),
         "drift_coverage90": results(coverage),
         "interval_width": results(widths),
-        "coverage_by_regime": {k:results(v) for k,v in by_regime.items() if v},
+        "coverage_by_regime": {k: results(v) for k, v in by_regime.items() if v},
     }
 
 

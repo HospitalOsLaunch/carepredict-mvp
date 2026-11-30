@@ -357,7 +357,26 @@ export interface ObservedError {
   brier_score: number | null;
 }
 
+export interface FactualReceipt {
+  forecast_id: string;
+  model_version: number;
+  graph_updated: boolean;
+  intervals_updated: boolean;
+  executed_arm: string | null;
+  horizon_hours: number;
+}
+
+export interface UnitWaitEffect {
+  expected_added_patient_minutes: number;
+  probability_worse: number;
+  probability_above_limit: number;
+  requires_review: boolean;
+}
+
 export interface OperationalScenarios {
+  hospital_id?: string;
+  interval_source?: "scenario_draws" | "local_factual_residuals";
+  planning_policy?: "standard" | "verified_short_actions";
   horizon_hours?: 4 | 8;
   bed_availability?: "immediate_after_discharge" | "clean_after_discharge";
   observed_bed_availability?: Record<string, {unavailable:number; ready:number}> | null;
@@ -402,12 +421,13 @@ export interface OperationalScenarios {
     available_to_recommend: boolean;
     executable_at_issue?: boolean;
     requires_unit_review?: boolean;
-    unit_wait_effects?: Record<string, {
-      expected_added_patient_minutes: number;
-      probability_worse: number;
-      probability_above_limit: number;
-      requires_review: boolean;
-    }>;
+    unit_wait_effects?: Record<string, UnitWaitEffect>;
+    departure_offers?: Array<{id:string; stay_id:string; resource:"transport" | "smr"; accept_at:string; slot_at:string}>;
+    verification?: {samples:number; gain_lower_95:number; unit_wait_effects:Record<string, UnitWaitEffect>};
+    benefit_unconfirmed?: boolean;
+    lower90?: number[][][];
+    upper90?: number[][][];
+    calibration_origins_by_lead?: number[];
     expected_wait_patient_minutes: number;
     gain_vs_no_op: number;
     probability_worse: number;

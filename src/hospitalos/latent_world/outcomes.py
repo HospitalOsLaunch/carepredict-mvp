@@ -10,6 +10,7 @@ from pydantic import Field, field_validator, model_validator
 from hospitalos.operational.contract import Closed, Identifier, instant
 
 from .contract import Nonneg
+from .scenario_contract import OperationalControls
 
 
 class Observed(Closed):
@@ -45,7 +46,8 @@ def check_grid(origin: datetime, frames: tuple[Followup, ...]) -> None:
 class ScenarioOutcome(Closed):
     forecast_id: Identifier
     hospital_id: Identifier
-    executed_plan_id: Identifier
+    executed_plan_id: Identifier | None = None
+    executed_exposure: OperationalControls | None = None
     frames: Annotated[tuple[Followup, ...], Field(min_length=8, max_length=16)]
     available_at: datetime
 
@@ -56,6 +58,8 @@ class ScenarioOutcome(Closed):
 
     @model_validator(mode="after")
     def availability(self) -> Self:
+        if (self.executed_plan_id is None) == (self.executed_exposure is None):
+            raise ValueError("Specify the executed plan or the observed controls exactly once")
         if any(f.available_at > self.available_at for f in self.frames):
             raise ValueError("Execution receipt precedes an observed result")
         return self
