@@ -77,7 +77,8 @@ class CleaningQueue:
             while self.active and self.active[0][0] <= clock:
                 _, unit = heappop(self.active)
                 self.blocked[unit] -= 1
-        for unit in np.flatnonzero(exits):
+        for index in np.flatnonzero(exits):
+            unit = int(index)
             count = int(exits[unit])
             self.waiting[unit].extend([stop] * count)
             self.blocked[unit] += count
