@@ -68,12 +68,25 @@ class DirtyBed(Closed):
         return instant(value) if value is not None else None
 
 
+class ConfirmedCleaningPriority(Closed):
+    unit_id: Identifier
+    start_at: datetime
+    end_at: datetime
+    available_at: datetime
+
+    @field_validator("start_at", "end_at", "available_at")
+    @classmethod
+    def utc(cls, value: datetime) -> datetime:
+        return instant(value)
+
+
 class BedTurnover(Closed):
     observed_at: datetime
     available_at: datetime
     teams: Annotated[int, Field(strict=True, ge=1, le=16)]
     service_minutes: dict[Identifier, Annotated[Positive, Field(ge=1, le=480)]]
     jobs: Annotated[tuple[DirtyBed, ...], Field(max_length=3000)]
+    confirmed_priority: ConfirmedCleaningPriority | None = None
 
     @field_validator("observed_at", "available_at")
     @classmethod
@@ -99,6 +112,13 @@ class BedTurnover(Closed):
                 raise ValueError("Active cleaning times inconsistent with the observation")
         if sum(j.started_at is not None for j in self.jobs) > self.teams:
             raise ValueError("More cleanings in progress than teams")
+        p = self.confirmed_priority
+        if p and (
+            p.unit_id not in self.service_minutes
+            or p.end_at <= p.start_at
+            or p.available_at > self.available_at
+        ):
+            raise ValueError("Require a known, dated cleaning priority in the covered units")
         return self
 
 

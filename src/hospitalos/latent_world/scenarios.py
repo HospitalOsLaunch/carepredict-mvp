@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -526,12 +527,20 @@ def explore(
             }
         )
     winner = int(np.argmin([c.mean() for c in costs]))
+    stock = None
+    if req.bed_turnover is not None:
+        dirty = Counter(j.unit_id for j in req.bed_turnover.jobs)
+        stock = {
+            w.id: {"unavailable": dirty[w.id], "ready": int(w.beds - observed[i, 1]) - dirty[w.id]}
+            for i, w in enumerate(req.origin.wards)
+        }
     return {
         "elapsed_candidate_ids": [pid for pid, moves in declared if moves is None],
         "origin": req.origin.at.isoformat(),
         "observed_at": req.origin.observed_at.isoformat(),
         "target_times": times,
         "observed_state": observed.tolist(),
+        "observed_bed_availability": stock,
         "decision_state_mean": initial.mean(axis=0).tolist(),
         "decision_state_examples": initial[:3].tolist(),
         "observed_tensions": [

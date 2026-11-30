@@ -23,6 +23,16 @@ class CleaningQueue:
         self.active: list[tuple[float, int]] = []
         self.blocked = np.zeros(len(units))
         self.at = 0.0
+        p = snapshot.confirmed_priority
+        self.confirmed = units.index(p.unit_id) if p else None
+        self.confirmed_window = (
+            (
+                (p.start_at - snapshot.observed_at).total_seconds() / 60,
+                (p.end_at - snapshot.observed_at).total_seconds() / 60,
+            )
+            if p
+            else (0.0, 0.0)
+        )
         for job in sorted(snapshot.jobs, key=lambda j: (j.dirty_since, j.unit_id, j.bed_id)):
             unit = units.index(job.unit_id)
             self.blocked[unit] += 1
@@ -43,13 +53,16 @@ class CleaningQueue:
         # that boundary and can start service in the next interval, never before exit.
         clock = self.at
         while clock < stop:
+            preferred = (
+                priority
+                if window[0] <= clock < window[1]
+                else self.confirmed
+                if self.confirmed_window[0] <= clock < self.confirmed_window[1]
+                else None
+            )
             while len(self.active) < self.teams:
-                if (
-                    priority is not None
-                    and window[0] <= clock < window[1]
-                    and self.waiting[priority]
-                ):
-                    unit = priority
+                if preferred is not None and self.waiting[preferred]:
+                    unit = preferred
                 else:
                     eligible = ((q[0], i) for i, q in enumerate(self.waiting) if q)
                     oldest = min(eligible, default=None)

@@ -59,6 +59,7 @@ function SyntheticShift() {
   const [horizon, setHorizon] = useState(4);
   const [cleaning, setCleaning] = useState(true);
   const [readout, setReadout] = useState("default");
+  const [cleanUnit, setCleanUnit] = useState("");
   const [result, setResult] = useState<OperationalScenarios | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(true);
@@ -83,19 +84,22 @@ function SyntheticShift() {
       weather_anomaly: series(b.weather_anomaly, id === edge.target ? weather : 0),
     }]));
     const custom = dose ? [{ id: "custom", moves: [{ ...edge, fte: dose / 60, end_min: duration }] }] : [];
+    const cleanPlan = cleaning && cleanUnit ? [{ id: "custom-clean", cleaning_priority: {
+      unit_id: cleanUnit, start_min: 0, end_min: 120,
+    } }] : [];
     const timer = setTimeout(() => {
       void api.replayLatentScenarios({
         ...operations, origin: { ...origin, at: decision, history }, context,
         horizon_hours: horizon, bed_turnover: cleaning ? bedTurnover : null,
         flow_readout: readout === "default" ? null : readout,
-        generate_plans: true, plans: [...operations.plans, ...custom],
+        generate_plans: true, plans: [...operations.plans, ...custom, ...cleanPlan],
       }).then(
         r => { if (active) { setResult(r); setPending(false); } },
         () => { if (active) { setFailed(true); setPending(false); } },
       );
     }, 100);
     return () => { active = false; clearTimeout(timer); };
-  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout]);
+  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout, cleanUnit]);
 
   return <>
     <p>Garde synthétique · {origin.wards.length} unités · {operations.samples} futurs simulés par plan · heures de Paris</p>
@@ -105,6 +109,10 @@ function SyntheticShift() {
     {horizon === 8 && <p>De la quatrième à la huitième heure, le bulletin synthétique de référence suppose une activité ordinaire.</p>}
     <label><input type="checkbox" checked={cleaning} onChange={e => setCleaning(e.target.checked)} /> Tenir compte du bionettoyage</label>
     {cleaning && <p>Une équipe partagée termine le lit en cours avant de passer au suivant. Une priorité d’unité change l’ordre des tâches en attente.</p>}
+    {cleaning && <label>Priorité de bionettoyage à comparer <select value={cleanUnit} onChange={e => setCleanUnit(e.target.value)}>
+      <option value="">Plans proposés par le moteur</option>
+      {origin.wards.map(w => <option value={w.id} key={w.id}>{w.id} pendant deux heures</option>)}
+    </select></label>}
     <label>Sorties du réseau utilisées pour les flux <select value={readout} onChange={e => setReadout(e.target.value)}>
       <option value="default">Réglage du moteur</option><option value="full_state">File, occupation et charge · expérimental</option>
       <option value="work_only">Charge seule</option><option value="no_latent">Aucune · comparaison</option>
@@ -189,6 +197,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     <label>Unité <select value={unit} onChange={e => setUnit(e.target.value)}>{result.unit_ids.map(u => <option key={u}>{u}</option>)}</select></label>
     <h2>État de l’unité {unit}</h2>
     <p>Dernier relevé confirmé · {stateSummary(observed)}</p>
+    {result.observed_bed_availability?.[unit] && <p>Au relevé, {result.observed_bed_availability[unit]!.unavailable} lits à nettoyer ou en cours et {result.observed_bed_availability[unit]!.ready} lits prêts.</p>}
     <p>{confirmed.length ? `Seuils atteints au relevé : ${confirmed.map(t => names[t.resource] ?? t.resource).join(", ")}.` : "Aucun seuil atteint au dernier relevé."}</p>
     {gap && <>
       <p>Estimation à la décision · {stateSummary(estimated)}</p>
