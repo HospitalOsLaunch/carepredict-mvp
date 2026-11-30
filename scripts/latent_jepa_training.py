@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -41,7 +42,7 @@ def train_variant(name: str, directory: Path) -> None:
         ix = torch.randint(len(y), (48,), generator=sampler)
         optimizer.zero_grad()
         loss = model.objective(tuple(v[ix] for v in x), y[ix], BOUNDS)
-        loss.backward()
+        torch.autograd.backward(loss)
         torch.nn.utils.clip_grad_norm_(model.parameters(), 2.0)
         optimizer.step()
         model.update_targets()
@@ -60,7 +61,7 @@ def train_variant(name: str, directory: Path) -> None:
     artifact = {
         "variant": name,
         "weights": state,
-        "heads": fit_calibrated_heads(model),
+        "heads_json": json.dumps(fit_calibrated_heads(model), allow_nan=False),
         "selected_step": selected,
         "validation_weighted_mse": best,
         "validation_target_embedding_mean_sd": spread,

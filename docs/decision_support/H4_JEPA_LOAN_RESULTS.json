@@ -1,0 +1,5039 @@
+{
+  "scope": "synthetic H4; no hospital shifts or executed loans",
+  "main_revision": "36c1f6abde7d29a3294e212bc403d3606ee952cf",
+  "population": {
+    "origins": 192,
+    "inherited": 84,
+    "eligible_arms": 229,
+    "any_loan_feasible": 118,
+    "excluded_arms": 155
+  },
+  "sites": 16,
+  "versions": {
+    "python": "3.12.14",
+    "torch": "2.15.0+cpu",
+    "numpy": "2.3.5",
+    "scipy": "1.17.0"
+  },
+  "donor_event": "peak outstanding care is >15 minutes above the matched no-new-loan peak",
+  "population_weighting": "equal-weight sites; 12 origins per site; contrasts on eligible loan arms within sites",
+  "intervals": "pointwise paired 95% percentile bootstrap of sites; 3000 resamples",
+  "forecasts_no_new_loan": {
+    "persistence": {
+      "receiver_queue_mae_patients": {
+        "mean": 5.544921875,
+        "ci95": [
+          4.070719401041667,
+          7.1048339843749995
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": 36.675564318015105,
+        "ci95": [
+          27.92313869356513,
+          44.985575895732666
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "main_guarded": {
+      "receiver_queue_mae_patients": {
+        "mean": 1.9646402994791667,
+        "ci95": [
+          1.6128492567274306,
+          2.343985324435764
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": 14.244615421463498,
+        "ci95": [
+          11.947337159822107,
+          16.63978392502371
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa": {
+      "receiver_queue_mae_patients": {
+        "mean": 1.9644911024305558,
+        "ci95": [
+          1.6128319634331596,
+          2.3433654785156253
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": 14.261412230411107,
+        "ci95": [
+          11.961372733133464,
+          16.653132385813173
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa_seed8143": {
+      "receiver_queue_mae_patients": {
+        "mean": 1.9645589192708333,
+        "ci95": [
+          1.612938435872396,
+          2.3434733072916667
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": 14.255964155793555,
+        "ci95": [
+          11.956738117990982,
+          16.646660182983773
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa_seed9143": {
+      "receiver_queue_mae_patients": {
+        "mean": 1.9645317925347223,
+        "ci95": [
+          1.6129116482204862,
+          2.3434197319878476
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": 14.257893190663706,
+        "ci95": [
+          11.96327355713673,
+          16.646152245844497
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa_no_network": {
+      "receiver_queue_mae_patients": {
+        "mean": 1.9645589192708335,
+        "ci95": [
+          1.6129655626085069,
+          2.343473646375868
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": 14.266126631572522,
+        "ci95": [
+          11.970108496801613,
+          16.663148826091376
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa_no_latent_commitments": {
+      "receiver_queue_mae_patients": {
+        "mean": 1.9644504123263888,
+        "ci95": [
+          1.6127777099609377,
+          2.3433658175998264
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": 14.264103929728915,
+        "ci95": [
+          11.965252197103212,
+          16.65314253112107
+        ]
+      },
+      "evaluated_sites": 16
+    }
+  },
+  "action_contrasts": {
+    "persistence": {
+      "receiver_action_contrast_mae_patient_minutes": {
+        "mean": 22.7049512987013,
+        "ci95": [
+          13.400771103896105,
+          32.30778206168831
+        ]
+      },
+      "donor_action_contrast_mae_minutes": {
+        "mean": 6.90005975779037,
+        "ci95": [
+          6.117965627436681,
+          7.696306095295881
+        ]
+      },
+      "donor_harm_brier": {
+        "mean": 0.01917613636363636,
+        "ci95": [
+          0.005143229166666688,
+          0.037890625000000046
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "main_guarded": {
+      "receiver_action_contrast_mae_patient_minutes": {
+        "mean": 25.341538994859306,
+        "ci95": [
+          19.32228449041193,
+          31.58416748046875
+        ]
+      },
+      "donor_action_contrast_mae_minutes": {
+        "mean": 2.491153339174886,
+        "ci95": [
+          1.8952738881599391,
+          3.0531152337117655
+        ]
+      },
+      "donor_harm_brier": {
+        "mean": 0.020689687871084356,
+        "ci95": [
+          0.006009927137704239,
+          0.0380204364139911
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa": {
+      "receiver_action_contrast_mae_patient_minutes": {
+        "mean": 25.35235305059524,
+        "ci95": [
+          19.326602450284092,
+          31.598469787861877
+        ]
+      },
+      "donor_action_contrast_mae_minutes": {
+        "mean": 2.457013432568151,
+        "ci95": [
+          1.883653586963407,
+          2.996428816018888
+        ]
+      },
+      "donor_harm_brier": {
+        "mean": 0.020661944618243444,
+        "ci95": [
+          0.005992317878609383,
+          0.03796239129048577
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa_seed8143": {
+      "receiver_action_contrast_mae_patient_minutes": {
+        "mean": 25.345724262716452,
+        "ci95": [
+          19.335771040482953,
+          31.587225685284768
+        ]
+      },
+      "donor_action_contrast_mae_minutes": {
+        "mean": 2.471777504920507,
+        "ci95": [
+          1.9056943130409665,
+          3.0076239813956622
+        ]
+      },
+      "donor_harm_brier": {
+        "mean": 0.020686297029070464,
+        "ci95": [
+          0.006009719503677023,
+          0.03799767564385485
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa_seed9143": {
+      "receiver_action_contrast_mae_patient_minutes": {
+        "mean": 25.322789840367964,
+        "ci95": [
+          19.308816435842804,
+          31.54225297407671
+        ]
+      },
+      "donor_action_contrast_mae_minutes": {
+        "mean": 2.464841706137697,
+        "ci95": [
+          1.8926861309664682,
+          3.0012732825766113
+        ]
+      },
+      "donor_harm_brier": {
+        "mean": 0.020677665794853292,
+        "ci95": [
+          0.006001833373964723,
+          0.03797287978135146
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa_no_network": {
+      "receiver_action_contrast_mae_patient_minutes": {
+        "mean": 25.410236573322514,
+        "ci95": [
+          19.379743145038557,
+          31.629242551068725
+        ]
+      },
+      "donor_action_contrast_mae_minutes": {
+        "mean": 2.4598687258061087,
+        "ci95": [
+          1.8829782254094003,
+          2.999093430090182
+        ]
+      },
+      "donor_harm_brier": {
+        "mean": 0.020669856582942518,
+        "ci95": [
+          0.005998598642794199,
+          0.03799053527920105
+        ]
+      },
+      "evaluated_sites": 16
+    },
+    "jepa_no_latent_commitments": {
+      "receiver_action_contrast_mae_patient_minutes": {
+        "mean": 25.361408448322514,
+        "ci95": [
+          19.292913633404357,
+          31.610521985338885
+        ]
+      },
+      "donor_action_contrast_mae_minutes": {
+        "mean": 2.4769357041357454,
+        "ci95": [
+          1.9296756438427483,
+          3.0007897646210706
+        ]
+      },
+      "donor_harm_brier": {
+        "mean": 0.02070625162055826,
+        "ci95": [
+          0.005979150402368175,
+          0.03805200823572406
+        ]
+      },
+      "evaluated_sites": 16
+    }
+  },
+  "policies": {
+    "keep": {
+      "receiver_gain_patient_minutes": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.6145833333333333,
+        "ci95": [
+          0.4270833333333333,
+          0.796875
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "no_op": 192
+      },
+      "loans": 0,
+      "donor_harms": 0,
+      "donor_harm_per_loan": null,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": null
+    },
+    "margin": {
+      "receiver_gain_patient_minutes": {
+        "mean": 3.125,
+        "ci95": [
+          0.46875,
+          6.5625
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 1.0890923589367925,
+        "ci95": [
+          0.5487585352802973,
+          1.7357529627586792
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.010416666666666666,
+        "ci95": [
+          0.0,
+          0.026041666666666664
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": -5.078125,
+        "ci95": [
+          -8.830078125,
+          -2.03125
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.19270833333333334,
+        "ci95": [
+          0.08854166666666667,
+          0.3125
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.4947916666666667,
+        "ci95": [
+          0.33333333333333337,
+          0.6510416666666667
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 8.203125,
+        "ci95": [
+          3.75,
+          13.4375
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "no_op": 155,
+        "loan-now": 34,
+        "loan-plus-30": 3
+      },
+      "loans": 37,
+      "donor_harms": 2,
+      "donor_harm_per_loan": 0.05405405405405406,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": 0.0
+    },
+    "main_guarded": {
+      "receiver_gain_patient_minutes": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 4.021106762593029,
+        "ci95": [
+          2.762210354743094,
+          5.284117231840783
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.010416666666666666,
+        "ci95": [
+          0.0,
+          0.026041666666666664
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": -12.5,
+        "ci95": [
+          -27.578125,
+          -0.0761718749999929
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.6145833333333333,
+        "ci95": [
+          0.4270833333333333,
+          0.796875
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 26.640625,
+        "ci95": [
+          14.609375,
+          41.484375
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "loan-now": 62,
+        "loan-plus-30": 56,
+        "no_op": 74
+      },
+      "loans": 118,
+      "donor_harms": 2,
+      "donor_harm_per_loan": 0.01694915254237288,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": 0.0
+    },
+    "main_native": {
+      "receiver_gain_patient_minutes": {
+        "mean": 6.09375,
+        "ci95": [
+          2.265625,
+          10.470703125000007
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 0.8370850171563942,
+        "ci95": [
+          0.35641947404529734,
+          1.4020330591923142
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": 2.34375,
+        "ci95": [
+          -0.46875,
+          5.783203125000007
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.16666666666666669,
+        "ci95": [
+          0.07291666666666667,
+          0.2760416666666667
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.47916666666666663,
+        "ci95": [
+          0.31770833333333337,
+          0.640625
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 3.75,
+        "ci95": [
+          1.0898437500000013,
+          7.03125
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "no_op": 160,
+        "loan-plus-30": 18,
+        "loan-now": 14
+      },
+      "loans": 32,
+      "donor_harms": 0,
+      "donor_harm_per_loan": 0.0,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": 0.0
+    },
+    "jepa": {
+      "receiver_gain_patient_minutes": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 4.021106762593029,
+        "ci95": [
+          2.762210354743094,
+          5.284117231840783
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.010416666666666666,
+        "ci95": [
+          0.0,
+          0.026041666666666664
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": -12.5,
+        "ci95": [
+          -27.578125,
+          -0.0761718749999929
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.6145833333333333,
+        "ci95": [
+          0.4270833333333333,
+          0.796875
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.005208333333333333,
+        "ci95": [
+          0.0,
+          0.015625
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 26.640625,
+        "ci95": [
+          14.609375,
+          41.484375
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "loan-now": 63,
+        "loan-plus-30": 55,
+        "no_op": 74
+      },
+      "loans": 118,
+      "donor_harms": 2,
+      "donor_harm_per_loan": 0.01694915254237288,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": 0.0
+    },
+    "jepa_seed8143": {
+      "receiver_gain_patient_minutes": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 4.021106762593029,
+        "ci95": [
+          2.762210354743094,
+          5.284117231840783
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.010416666666666666,
+        "ci95": [
+          0.0,
+          0.026041666666666664
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": -12.5,
+        "ci95": [
+          -27.578125,
+          -0.0761718749999929
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.6145833333333333,
+        "ci95": [
+          0.4270833333333333,
+          0.796875
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 26.640625,
+        "ci95": [
+          14.609375,
+          41.484375
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "loan-now": 62,
+        "loan-plus-30": 56,
+        "no_op": 74
+      },
+      "loans": 118,
+      "donor_harms": 2,
+      "donor_harm_per_loan": 0.01694915254237288,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": 0.0
+    },
+    "jepa_seed9143": {
+      "receiver_gain_patient_minutes": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 4.021106762593029,
+        "ci95": [
+          2.762210354743094,
+          5.284117231840783
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.010416666666666666,
+        "ci95": [
+          0.0,
+          0.026041666666666664
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": -12.5,
+        "ci95": [
+          -27.578125,
+          -0.0761718749999929
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.6145833333333333,
+        "ci95": [
+          0.4270833333333333,
+          0.796875
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.005208333333333333,
+        "ci95": [
+          0.0,
+          0.015625
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 26.640625,
+        "ci95": [
+          14.609375,
+          41.484375
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "loan-now": 63,
+        "loan-plus-30": 55,
+        "no_op": 74
+      },
+      "loans": 118,
+      "donor_harms": 2,
+      "donor_harm_per_loan": 0.01694915254237288,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": 0.0
+    },
+    "jepa_no_network": {
+      "receiver_gain_patient_minutes": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 4.021106762593029,
+        "ci95": [
+          2.762210354743094,
+          5.284117231840783
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.010416666666666666,
+        "ci95": [
+          0.0,
+          0.026041666666666664
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": -12.5,
+        "ci95": [
+          -27.578125,
+          -0.0761718749999929
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.6145833333333333,
+        "ci95": [
+          0.4270833333333333,
+          0.796875
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.005208333333333333,
+        "ci95": [
+          0.0,
+          0.015625
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 26.640625,
+        "ci95": [
+          14.609375,
+          41.484375
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "loan-now": 63,
+        "loan-plus-30": 55,
+        "no_op": 74
+      },
+      "loans": 118,
+      "donor_harms": 2,
+      "donor_harm_per_loan": 0.01694915254237288,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": 0.0
+    },
+    "jepa_no_latent_commitments": {
+      "receiver_gain_patient_minutes": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      },
+      "donor_extra_peak_minutes": {
+        "mean": 4.037913754388229,
+        "ci95": [
+          2.770160216159998,
+          5.328890107240851
+        ]
+      },
+      "donor_harm_per_origin": {
+        "mean": 0.010416666666666666,
+        "ci95": [
+          0.0,
+          0.026041666666666664
+        ]
+      },
+      "network_gain_patient_minutes": {
+        "mean": -12.65625,
+        "ci95": [
+          -28.046875,
+          -0.0761718749999929
+        ]
+      },
+      "loan_rate": {
+        "mean": 0.6145833333333333,
+        "ci95": [
+          0.4270833333333333,
+          0.796875
+        ]
+      },
+      "floor_breach_per_origin": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "different_choice_from_main_guarded": {
+        "mean": 0.005208333333333333,
+        "ci95": [
+          0.0,
+          0.015625
+        ]
+      },
+      "donor_extra_wait_patient_minutes": {
+        "mean": 26.796875,
+        "ci95": [
+          14.609375,
+          41.953125
+        ]
+      },
+      "evaluated_sites": 16,
+      "choices": {
+        "loan-now": 61,
+        "loan-plus-30": 57,
+        "no_op": 74
+      },
+      "loans": 118,
+      "donor_harms": 2,
+      "donor_harm_per_loan": 0.01694915254237288,
+      "additional_staff_floor_breaches": 0,
+      "additional_staff_floor_breaches_per_origin": 0.0,
+      "additional_staff_floor_breaches_per_loan": 0.0
+    }
+  },
+  "paired_receiver_gain": {
+    "jepa": {
+      "main_guarded": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "margin": {
+        "mean": 11.015625,
+        "ci95": [
+          5.154296875000001,
+          17.734375
+        ]
+      },
+      "main_native": {
+        "mean": 8.046875,
+        "ci95": [
+          4.294921875000001,
+          12.423828125000007
+        ]
+      },
+      "keep": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      }
+    },
+    "jepa_seed8143": {
+      "main_guarded": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "margin": {
+        "mean": 11.015625,
+        "ci95": [
+          5.154296875000001,
+          17.734375
+        ]
+      },
+      "main_native": {
+        "mean": 8.046875,
+        "ci95": [
+          4.294921875000001,
+          12.423828125000007
+        ]
+      },
+      "keep": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      }
+    },
+    "jepa_seed9143": {
+      "main_guarded": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "margin": {
+        "mean": 11.015625,
+        "ci95": [
+          5.154296875000001,
+          17.734375
+        ]
+      },
+      "main_native": {
+        "mean": 8.046875,
+        "ci95": [
+          4.294921875000001,
+          12.423828125000007
+        ]
+      },
+      "keep": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      }
+    },
+    "jepa_no_network": {
+      "main_guarded": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "margin": {
+        "mean": 11.015625,
+        "ci95": [
+          5.154296875000001,
+          17.734375
+        ]
+      },
+      "main_native": {
+        "mean": 8.046875,
+        "ci95": [
+          4.294921875000001,
+          12.423828125000007
+        ]
+      },
+      "keep": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      }
+    },
+    "jepa_no_latent_commitments": {
+      "main_guarded": {
+        "mean": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "margin": {
+        "mean": 11.015625,
+        "ci95": [
+          5.154296875000001,
+          17.734375
+        ]
+      },
+      "main_native": {
+        "mean": 8.046875,
+        "ci95": [
+          4.294921875000001,
+          12.423828125000007
+        ]
+      },
+      "keep": {
+        "mean": 14.140625,
+        "ci95": [
+          7.578125,
+          21.40625
+        ]
+      }
+    }
+  },
+  "paired_primary_minus_main_errors": {
+    "forecasts": {
+      "receiver_queue_mae_patients": {
+        "mean": -0.00014919704861110494,
+        "ci95": [
+          -0.00044759114583323156,
+          0.00010850694444436426
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": 0.016796808947608877,
+        "ci95": [
+          0.006882127330767563,
+          0.027426903832060368
+        ]
+      }
+    },
+    "action_contrasts": {
+      "receiver_action_contrast_mae_patient_minutes": {
+        "mean": 0.010814055735931305,
+        "ci95": [
+          -0.08457919034090923,
+          0.0986717058982698
+        ]
+      },
+      "donor_action_contrast_mae_minutes": {
+        "mean": -0.03413990660673549,
+        "ci95": [
+          -0.08347131212142965,
+          0.012782146815587196
+        ]
+      },
+      "donor_harm_brier": {
+        "mean": -2.7743252840908646e-05,
+        "ci95": [
+          -5.580247050584075e-05,
+          -5.5486505681811085e-06
+        ]
+      }
+    }
+  },
+  "post_primary_direct_no_loan": {
+    "physical_readouts": {
+      "main_guarded": {
+        "receiver_queue_mae_patients": {
+          "mean": 5.717242630181393,
+          "ci95": [
+            4.198618689556276,
+            7.306915744194714
+          ]
+        },
+        "donor_backlog_mae_minutes": {
+          "mean": 40.53293677174583,
+          "ci95": [
+            31.595964581837634,
+            48.834521149217366
+          ]
+        },
+        "evaluated_sites": 16
+      },
+      "jepa": {
+        "receiver_queue_mae_patients": {
+          "mean": 5.580496949552375,
+          "ci95": [
+            4.124128937980761,
+            7.091602821739343
+          ]
+        },
+        "donor_backlog_mae_minutes": {
+          "mean": 38.64727615137437,
+          "ci95": [
+            30.084053805517875,
+            46.605019867780925
+          ]
+        },
+        "evaluated_sites": 16
+      },
+      "jepa_seed8143": {
+        "receiver_queue_mae_patients": {
+          "mean": 5.558719135335801,
+          "ci95": [
+            4.1103529776556265,
+            7.058849210227829
+          ]
+        },
+        "donor_backlog_mae_minutes": {
+          "mean": 38.63844256351026,
+          "ci95": [
+            30.17490932505117,
+            46.53884833660442
+          ]
+        },
+        "evaluated_sites": 16
+      },
+      "jepa_seed9143": {
+        "receiver_queue_mae_patients": {
+          "mean": 5.506552998065066,
+          "ci95": [
+            4.073181510947264,
+            6.9809221302174596
+          ]
+        },
+        "donor_backlog_mae_minutes": {
+          "mean": 37.99567918981006,
+          "ci95": [
+            29.663340593552697,
+            45.742513032005014
+          ]
+        },
+        "evaluated_sites": 16
+      },
+      "jepa_no_network": {
+        "receiver_queue_mae_patients": {
+          "mean": 5.679509112926704,
+          "ci95": [
+            4.174163725370999,
+            7.250224345269029
+          ]
+        },
+        "donor_backlog_mae_minutes": {
+          "mean": 38.860820569714406,
+          "ci95": [
+            30.057429162537098,
+            47.03985616203209
+          ]
+        },
+        "evaluated_sites": 16
+      },
+      "jepa_no_latent_commitments": {
+        "receiver_queue_mae_patients": {
+          "mean": 5.578758473147899,
+          "ci95": [
+            4.128977049535417,
+            7.077660168547058
+          ]
+        },
+        "donor_backlog_mae_minutes": {
+          "mean": 39.048583982283915,
+          "ci95": [
+            30.624416384810328,
+            46.96342790247122
+          ]
+        },
+        "evaluated_sites": 16
+      }
+    },
+    "jepa_minus_main": {
+      "receiver_queue_mae_patients": {
+        "mean": -0.1367456806290192,
+        "ci95": [
+          -0.2896097494311524,
+          -0.04337711472777725
+        ]
+      },
+      "donor_backlog_mae_minutes": {
+        "mean": -1.8856606203714656,
+        "ci95": [
+          -2.6591607638799797,
+          -1.121074464331312
+        ]
+      }
+    }
+  },
+  "gates": {
+    "jepa": {
+      "positive_paired_gain_both": false,
+      "upper_donor_risk_at_most_5pct": true,
+      "pass": false
+    },
+    "jepa_seed8143": {
+      "positive_paired_gain_both": false,
+      "upper_donor_risk_at_most_5pct": true,
+      "pass": false
+    },
+    "jepa_seed9143": {
+      "positive_paired_gain_both": false,
+      "upper_donor_risk_at_most_5pct": true,
+      "pass": false
+    },
+    "jepa_no_network": {
+      "positive_paired_gain_both": false,
+      "upper_donor_risk_at_most_5pct": true,
+      "pass": false
+    },
+    "jepa_no_latent_commitments": {
+      "positive_paired_gain_both": false,
+      "upper_donor_risk_at_most_5pct": true,
+      "pass": false
+    }
+  },
+  "verdict": "NO_GO",
+  "site_results": [
+    {
+      "site": 700,
+      "population": {
+        "origins": 12,
+        "inherited": 5,
+        "eligible_arms": 24,
+        "any_loan_feasible": 12,
+        "excluded_arms": 0
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 3.0520833333333335,
+          "donor_backlog_mae_minutes": 15.33302745135002
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.9398871527777777,
+          "donor_backlog_mae_minutes": 6.794267784239647
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.9398871527777777,
+          "donor_backlog_mae_minutes": 6.800898976900615
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.9398871527777777,
+          "donor_backlog_mae_minutes": 6.794533290497434
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.9398871527777777,
+          "donor_backlog_mae_minutes": 6.80050296550197
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.9398871527777777,
+          "donor_backlog_mae_minutes": 6.792567613495148
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.9398871527777777,
+          "donor_backlog_mae_minutes": 6.793888149168393
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 3.085801808728623,
+          "donor_backlog_mae_minutes": 18.40295187891601
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 3.075936346935729,
+          "donor_backlog_mae_minutes": 17.30141458299133
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 3.080656328937039,
+          "donor_backlog_mae_minutes": 17.48658536013338
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 3.083443906662675,
+          "donor_backlog_mae_minutes": 17.334313303626455
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 3.082730734255165,
+          "donor_backlog_mae_minutes": 17.23076224965237
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 3.072828405924762,
+          "donor_backlog_mae_minutes": 17.61116302645577
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 12.5,
+          "donor_action_contrast_mae_minutes": 7.320711308898921,
+          "donor_harm_brier": 0.041666666666666664
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 17.3046875,
+          "donor_action_contrast_mae_minutes": 3.625633573556403,
+          "donor_harm_brier": 0.037181712962962965
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 17.3046875,
+          "donor_action_contrast_mae_minutes": 3.6271608215940625,
+          "donor_harm_brier": 0.03712745949074074
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 17.3046875,
+          "donor_action_contrast_mae_minutes": 3.6240517327460466,
+          "donor_harm_brier": 0.037181712962962965
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 17.3046875,
+          "donor_action_contrast_mae_minutes": 3.621664703621537,
+          "donor_harm_brier": 0.037181712962962965
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 17.3046875,
+          "donor_action_contrast_mae_minutes": 3.638373738516161,
+          "donor_harm_brier": 0.03721788194444444
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 17.278645833333332,
+          "donor_action_contrast_mae_minutes": 3.6314841900331225,
+          "donor_harm_brier": 0.037109375
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 1.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 1.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 12.5,
+          "donor_extra_peak_minutes": 7.154890454535245,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -53.75,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 66.25
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 0.20243439298069776,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.8333333333333334,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 12.5,
+          "donor_extra_peak_minutes": 7.154890454535245,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -53.75,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 66.25
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 12.5,
+          "donor_extra_peak_minutes": 7.154890454535245,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -53.75,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 66.25
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 12.5,
+          "donor_extra_peak_minutes": 7.154890454535245,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -53.75,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 66.25
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 12.5,
+          "donor_extra_peak_minutes": 7.154890454535245,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -53.75,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 66.25
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 12.5,
+          "donor_extra_peak_minutes": 7.154890454535245,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -53.75,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 66.25
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 12
+        },
+        "main_guarded": {
+          "loan-now": 6,
+          "loan-plus-30": 6
+        },
+        "main_native": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa": {
+          "loan-now": 6,
+          "loan-plus-30": 6
+        },
+        "jepa_seed8143": {
+          "loan-now": 6,
+          "loan-plus-30": 6
+        },
+        "jepa_seed9143": {
+          "loan-now": 6,
+          "loan-plus-30": 6
+        },
+        "jepa_no_network": {
+          "loan-now": 6,
+          "loan-plus-30": 6
+        },
+        "jepa_no_latent_commitments": {
+          "loan-now": 6,
+          "loan-plus-30": 6
+        }
+      }
+    },
+    {
+      "site": 701,
+      "population": {
+        "origins": 12,
+        "inherited": 6,
+        "eligible_arms": 24,
+        "any_loan_feasible": 12,
+        "excluded_arms": 0
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 6.541666666666667,
+          "donor_backlog_mae_minutes": 10.53830102763688
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 2.4913194444444446,
+          "donor_backlog_mae_minutes": 8.272710489885721
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 2.4913194444444446,
+          "donor_backlog_mae_minutes": 8.266697604595892
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 2.4921875000000004,
+          "donor_backlog_mae_minutes": 8.268864244400943
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 2.491970486111111,
+          "donor_backlog_mae_minutes": 8.268316552937009
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 2.4917534722222223,
+          "donor_backlog_mae_minutes": 8.273255179065933
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 2.4915364583333335,
+          "donor_backlog_mae_minutes": 8.268454565280342
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 6.908172775719625,
+          "donor_backlog_mae_minutes": 10.846526204427478
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 6.651794307089101,
+          "donor_backlog_mae_minutes": 10.234763815984953
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 6.6281458224790795,
+          "donor_backlog_mae_minutes": 10.204179469869837
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 6.505895299060891,
+          "donor_backlog_mae_minutes": 10.46233072047398
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 6.821780575516944,
+          "donor_backlog_mae_minutes": 10.14352658931823
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 6.713794770961006,
+          "donor_backlog_mae_minutes": 10.792600081598588
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 27.5,
+          "donor_action_contrast_mae_minutes": 6.629986427260441,
+          "donor_harm_brier": 0.08333333333333333
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 29.0625,
+          "donor_action_contrast_mae_minutes": 3.94568356317048,
+          "donor_harm_brier": 0.07391131365740741
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 29.166666666666668,
+          "donor_action_contrast_mae_minutes": 3.932581814212591,
+          "donor_harm_brier": 0.07385706018518519
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 28.984375,
+          "donor_action_contrast_mae_minutes": 3.9308540827391627,
+          "donor_harm_brier": 0.07385706018518519
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 29.088541666666668,
+          "donor_action_contrast_mae_minutes": 3.929786585248701,
+          "donor_harm_brier": 0.07385706018518519
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 29.244791666666668,
+          "donor_action_contrast_mae_minutes": 3.923955155596906,
+          "donor_harm_brier": 0.07391131365740741
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 29.401041666666668,
+          "donor_action_contrast_mae_minutes": 3.917711068109752,
+          "donor_harm_brier": 0.07553891782407407
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 1.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 22.5,
+          "donor_extra_peak_minutes": 4.3364038721082006,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -10.0,
+          "loan_rate": 0.8333333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.5833333333333334,
+          "donor_extra_wait_patient_minutes": 32.5
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 6.290900264835945,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 32.5
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 15.0,
+          "donor_extra_peak_minutes": 1.7980855312891368,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 2.5,
+          "loan_rate": 0.5,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.6666666666666666,
+          "donor_extra_wait_patient_minutes": 12.5
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 6.290900264835945,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 32.5
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 6.290900264835945,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 32.5
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 6.290900264835945,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 32.5
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 6.290900264835945,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 32.5
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 6.290900264835945,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 32.5
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "loan-now": 10,
+          "no_op": 2
+        },
+        "main_guarded": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        },
+        "main_native": {
+          "loan-now": 4,
+          "loan-plus-30": 2,
+          "no_op": 6
+        },
+        "jepa": {
+          "loan-plus-30": 5,
+          "loan-now": 7
+        },
+        "jepa_seed8143": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        },
+        "jepa_seed9143": {
+          "loan-plus-30": 5,
+          "loan-now": 7
+        },
+        "jepa_no_network": {
+          "loan-plus-30": 5,
+          "loan-now": 7
+        },
+        "jepa_no_latent_commitments": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        }
+      }
+    },
+    {
+      "site": 702,
+      "population": {
+        "origins": 12,
+        "inherited": 4,
+        "eligible_arms": 22,
+        "any_loan_feasible": 11,
+        "excluded_arms": 2
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 11.072916666666666,
+          "donor_backlog_mae_minutes": 55.81826559162324
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 2.647786458333333,
+          "donor_backlog_mae_minutes": 13.622807932953576
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 2.6469184027777777,
+          "donor_backlog_mae_minutes": 13.694680186149013
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 2.6471354166666665,
+          "donor_backlog_mae_minutes": 13.684209247257542
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 2.6471354166666665,
+          "donor_backlog_mae_minutes": 13.682603048385383
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 2.6469184027777777,
+          "donor_backlog_mae_minutes": 13.681283945783155
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 2.6469184027777777,
+          "donor_backlog_mae_minutes": 13.708672487460243
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 11.63393344314924,
+          "donor_backlog_mae_minutes": 51.79846674673238
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 10.45785019143174,
+          "donor_backlog_mae_minutes": 45.93223896049065
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 10.459164966829121,
+          "donor_backlog_mae_minutes": 45.01973976192921
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 10.165549450709173,
+          "donor_backlog_mae_minutes": 44.56078334594472
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 11.406250772687295,
+          "donor_backlog_mae_minutes": 50.8932052308551
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 10.330514992276827,
+          "donor_backlog_mae_minutes": 45.93893819773839
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 2.727272727272727,
+          "donor_action_contrast_mae_minutes": 6.6141151232343995,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 8.707386363636363,
+          "donor_action_contrast_mae_minutes": 2.529796109101979,
+          "donor_harm_brier": 1.9728535353535352e-05
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 8.849431818181818,
+          "donor_action_contrast_mae_minutes": 2.360342297564162,
+          "donor_harm_brier": 1.9728535353535352e-05
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 8.792613636363637,
+          "donor_action_contrast_mae_minutes": 2.425663677445471,
+          "donor_harm_brier": 1.9728535353535352e-05
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 8.792613636363637,
+          "donor_action_contrast_mae_minutes": 2.4664400922534897,
+          "donor_harm_brier": 1.9728535353535352e-05
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 8.948863636363637,
+          "donor_action_contrast_mae_minutes": 2.3128020344480644,
+          "donor_harm_brier": 1.9728535353535352e-05
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 8.849431818181818,
+          "donor_action_contrast_mae_minutes": 2.4465162029944696,
+          "donor_harm_brier": 1.9728535353535352e-05
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 1.916741491675979,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 2.5,
+          "loan_rate": 0.4166666666666667,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.5833333333333334,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 5.138491346496912,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 5.138491346496912,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 5.138491346496912,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 5.138491346496912,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 5.138491346496912,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 5.138491346496912,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 7,
+          "loan-now": 5
+        },
+        "main_guarded": {
+          "loan-now": 8,
+          "loan-plus-30": 3,
+          "no_op": 1
+        },
+        "main_native": {
+          "no_op": 12
+        },
+        "jepa": {
+          "loan-now": 8,
+          "loan-plus-30": 3,
+          "no_op": 1
+        },
+        "jepa_seed8143": {
+          "loan-now": 8,
+          "loan-plus-30": 3,
+          "no_op": 1
+        },
+        "jepa_seed9143": {
+          "loan-now": 8,
+          "loan-plus-30": 3,
+          "no_op": 1
+        },
+        "jepa_no_network": {
+          "loan-now": 8,
+          "loan-plus-30": 3,
+          "no_op": 1
+        },
+        "jepa_no_latent_commitments": {
+          "loan-now": 8,
+          "loan-plus-30": 3,
+          "no_op": 1
+        }
+      }
+    },
+    {
+      "site": 703,
+      "population": {
+        "origins": 12,
+        "inherited": 8,
+        "eligible_arms": 1,
+        "any_loan_feasible": 1,
+        "excluded_arms": 23
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 1.3229166666666667,
+          "donor_backlog_mae_minutes": 20.87131640626881
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 0.8018663194444443,
+          "donor_backlog_mae_minutes": 11.978926826385475
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 0.8018663194444443,
+          "donor_backlog_mae_minutes": 12.027147396766571
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 0.8018663194444443,
+          "donor_backlog_mae_minutes": 12.01868219605626
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 0.8018663194444443,
+          "donor_backlog_mae_minutes": 12.021951109356003
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 0.8018663194444443,
+          "donor_backlog_mae_minutes": 12.018528177819924
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 0.8016493055555555,
+          "donor_backlog_mae_minutes": 12.003019369352208
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.4084884316046857,
+          "donor_backlog_mae_minutes": 23.05360201681762
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.3865439915680327,
+          "donor_backlog_mae_minutes": 20.175015430524542
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.3899835624809687,
+          "donor_backlog_mae_minutes": 20.428533533230112
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.379648745758459,
+          "donor_backlog_mae_minutes": 19.619948211815842
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.3876160073947783,
+          "donor_backlog_mae_minutes": 20.18735259582838
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.3933599484929193,
+          "donor_backlog_mae_minutes": 21.01347501144575
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 60.0,
+          "donor_action_contrast_mae_minutes": 10.23437333058596,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 19.375,
+          "donor_action_contrast_mae_minutes": 0.7930062363412205,
+          "donor_harm_brier": 0.006944444444444444
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 19.375,
+          "donor_action_contrast_mae_minutes": 0.9340086214274503,
+          "donor_harm_brier": 0.006944444444444444
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 19.375,
+          "donor_action_contrast_mae_minutes": 0.912359522525028,
+          "donor_harm_brier": 0.006944444444444444
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 19.375,
+          "donor_action_contrast_mae_minutes": 0.962343150444168,
+          "donor_harm_brier": 0.006944444444444444
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 19.375,
+          "donor_action_contrast_mae_minutes": 0.9473608768160418,
+          "donor_harm_brier": 0.006944444444444444
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 20.0,
+          "donor_action_contrast_mae_minutes": 1.0284636636575453,
+          "donor_harm_brier": 0.006944444444444444
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 0.8528644442154967,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 0.8528644442154967,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 0.8528644442154967,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 0.8528644442154967,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 0.8528644442154967,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 0.8528644442154967,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 12
+        },
+        "main_guarded": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "main_native": {
+          "no_op": 12
+        },
+        "jepa": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_seed8143": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_seed9143": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_no_network": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_no_latent_commitments": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        }
+      }
+    },
+    {
+      "site": 704,
+      "population": {
+        "origins": 12,
+        "inherited": 4,
+        "eligible_arms": 22,
+        "any_loan_feasible": 11,
+        "excluded_arms": 2
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 6.302083333333333,
+          "donor_backlog_mae_minutes": 29.146238110462516
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 2.5332031250000004,
+          "donor_backlog_mae_minutes": 13.372325213756548
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 2.534071180555556,
+          "donor_backlog_mae_minutes": 13.390064353169207
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 2.534071180555556,
+          "donor_backlog_mae_minutes": 13.403520136380388
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 2.534071180555556,
+          "donor_backlog_mae_minutes": 13.429690399292719
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 2.533854166666667,
+          "donor_backlog_mae_minutes": 13.39312615592853
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 2.533637152777778,
+          "donor_backlog_mae_minutes": 13.468130004411053
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 5.978674579741589,
+          "donor_backlog_mae_minutes": 30.357252553374675
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 5.914649762989332,
+          "donor_backlog_mae_minutes": 31.361425479072636
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 5.869083992516001,
+          "donor_backlog_mae_minutes": 31.585866598006564
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 5.828706746920943,
+          "donor_backlog_mae_minutes": 31.202352429227513
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 5.912057989432166,
+          "donor_backlog_mae_minutes": 29.403893429476724
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 5.985045911278576,
+          "donor_backlog_mae_minutes": 33.11310844684473
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 46.36363636363637,
+          "donor_action_contrast_mae_minutes": 6.2114364984597294,
+          "donor_harm_brier": 0.09090909090909091
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 46.06534090909091,
+          "donor_action_contrast_mae_minutes": 3.609509194862585,
+          "donor_harm_brier": 0.09146148989898988
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 46.02272727272727,
+          "donor_action_contrast_mae_minutes": 3.406649396905108,
+          "donor_harm_brier": 0.09148121843434343
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 45.80965909090909,
+          "donor_action_contrast_mae_minutes": 3.4243974455713713,
+          "donor_harm_brier": 0.0915798611111111
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 45.78125,
+          "donor_action_contrast_mae_minutes": 3.4359150422247042,
+          "donor_harm_brier": 0.0915798611111111
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 45.83806818181818,
+          "donor_action_contrast_mae_minutes": 3.493676656876865,
+          "donor_harm_brier": 0.0915798611111111
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 46.26420454545455,
+          "donor_action_contrast_mae_minutes": 3.4307626358230934,
+          "donor_harm_brier": 0.09148121843434343
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 1.7647958797922587,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": -7.5,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.75,
+          "donor_extra_wait_patient_minutes": 7.5
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 42.5,
+          "donor_extra_peak_minutes": 5.871118494415924,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": 17.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 25.0
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 22.5,
+          "donor_extra_peak_minutes": 2.8613896416920626,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 12.5,
+          "loan_rate": 0.5,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.5,
+          "donor_extra_wait_patient_minutes": 10.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 42.5,
+          "donor_extra_peak_minutes": 5.871118494415924,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": 17.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 25.0
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 42.5,
+          "donor_extra_peak_minutes": 5.871118494415924,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": 17.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 25.0
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 42.5,
+          "donor_extra_peak_minutes": 5.871118494415924,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": 17.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 25.0
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 42.5,
+          "donor_extra_peak_minutes": 5.871118494415924,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": 17.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 25.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 42.5,
+          "donor_extra_peak_minutes": 5.871118494415924,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": 17.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 25.0
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "loan-plus-30": 1,
+          "no_op": 10,
+          "loan-now": 1
+        },
+        "main_guarded": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "main_native": {
+          "no_op": 6,
+          "loan-now": 2,
+          "loan-plus-30": 4
+        },
+        "jepa": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "jepa_seed8143": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "jepa_seed9143": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "jepa_no_network": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "jepa_no_latent_commitments": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        }
+      }
+    },
+    {
+      "site": 705,
+      "population": {
+        "origins": 12,
+        "inherited": 4,
+        "eligible_arms": 22,
+        "any_loan_feasible": 11,
+        "excluded_arms": 2
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 4.895833333333333,
+          "donor_backlog_mae_minutes": 44.16388873205963
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.7688802083333333,
+          "donor_backlog_mae_minutes": 20.83848930664152
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.7688802083333333,
+          "donor_backlog_mae_minutes": 20.867646881805587
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.7686631944444444,
+          "donor_backlog_mae_minutes": 20.828329235706917
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.7688802083333333,
+          "donor_backlog_mae_minutes": 20.857407455906465
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.7684461805555554,
+          "donor_backlog_mae_minutes": 20.92134694100434
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.768012152777778,
+          "donor_backlog_mae_minutes": 20.908399885759504
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 5.138978692943056,
+          "donor_backlog_mae_minutes": 51.63729544113152
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 5.142995552353871,
+          "donor_backlog_mae_minutes": 48.66684653538048
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 5.144460722648849,
+          "donor_backlog_mae_minutes": 48.53799988628182
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 5.157790870851993,
+          "donor_backlog_mae_minutes": 48.14544393795311
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 5.2498593961354345,
+          "donor_backlog_mae_minutes": 50.69119097965538
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 4.994344168187429,
+          "donor_backlog_mae_minutes": 50.59504069564323
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 33.40909090909091,
+          "donor_action_contrast_mae_minutes": 6.230373518422408,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 35.96590909090909,
+          "donor_action_contrast_mae_minutes": 2.0129356340679583,
+          "donor_harm_brier": 0.0014796401515151513
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 35.85227272727273,
+          "donor_action_contrast_mae_minutes": 2.0057449015886943,
+          "donor_harm_brier": 0.001341540404040404
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 35.90909090909091,
+          "donor_action_contrast_mae_minutes": 2.0306275130365727,
+          "donor_harm_brier": 0.001341540404040404
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 35.90909090909091,
+          "donor_action_contrast_mae_minutes": 1.9811504845068781,
+          "donor_harm_brier": 0.001341540404040404
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 35.73863636363637,
+          "donor_action_contrast_mae_minutes": 1.961878728888091,
+          "donor_harm_brier": 0.0012626262626262625
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 35.76704545454545,
+          "donor_action_contrast_mae_minutes": 1.9558097999314412,
+          "donor_harm_brier": 0.001341540404040404
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 1.6782572122089146,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -23.75,
+          "loan_rate": 0.3333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.8333333333333334,
+          "donor_extra_wait_patient_minutes": 23.75
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 30.0,
+          "donor_extra_peak_minutes": 6.33047025649734,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -12.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 42.5
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 8.75,
+          "donor_extra_peak_minutes": 0.609245245439998,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 8.75,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 30.0,
+          "donor_extra_peak_minutes": 6.33047025649734,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -12.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 42.5
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 30.0,
+          "donor_extra_peak_minutes": 6.33047025649734,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -12.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 42.5
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 30.0,
+          "donor_extra_peak_minutes": 6.33047025649734,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -12.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 42.5
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 30.0,
+          "donor_extra_peak_minutes": 6.33047025649734,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -12.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 42.5
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 30.0,
+          "donor_extra_peak_minutes": 6.33047025649734,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -12.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 42.5
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "loan-now": 4,
+          "no_op": 8
+        },
+        "main_guarded": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "main_native": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "jepa_seed8143": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "jepa_seed9143": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "jepa_no_network": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        },
+        "jepa_no_latent_commitments": {
+          "loan-plus-30": 7,
+          "loan-now": 4,
+          "no_op": 1
+        }
+      }
+    },
+    {
+      "site": 706,
+      "population": {
+        "origins": 12,
+        "inherited": 7,
+        "eligible_arms": 2,
+        "any_loan_feasible": 2,
+        "excluded_arms": 22
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 1.34375,
+          "donor_backlog_mae_minutes": 44.84624166871411
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.1074218750000002,
+          "donor_backlog_mae_minutes": 17.331814674821867
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.1074218750000002,
+          "donor_backlog_mae_minutes": 17.319191692609795
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.1074218750000002,
+          "donor_backlog_mae_minutes": 17.326105569575976
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.1074218750000002,
+          "donor_backlog_mae_minutes": 17.341663249461032
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.1074218750000002,
+          "donor_backlog_mae_minutes": 17.393149116662066
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.1074218750000002,
+          "donor_backlog_mae_minutes": 17.35940355593441
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.3518628668668196,
+          "donor_backlog_mae_minutes": 51.053530936668835
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.3374966766374807,
+          "donor_backlog_mae_minutes": 49.631778005646716
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.3364318747383852,
+          "donor_backlog_mae_minutes": 49.774250144154315
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.3322550167407219,
+          "donor_backlog_mae_minutes": 48.212389117709876
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.3436217850927885,
+          "donor_backlog_mae_minutes": 48.732668960482364
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.3422708458577592,
+          "donor_backlog_mae_minutes": 49.871263963621146
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 45.0,
+          "donor_action_contrast_mae_minutes": 7.22052553703125,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 49.6875,
+          "donor_action_contrast_mae_minutes": 0.2432283503600141,
+          "donor_harm_brier": 0.0
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 49.6875,
+          "donor_action_contrast_mae_minutes": 0.28908902843270123,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 49.6875,
+          "donor_action_contrast_mae_minutes": 0.30716511149059844,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 49.6875,
+          "donor_action_contrast_mae_minutes": 0.25675367486039447,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 49.6875,
+          "donor_action_contrast_mae_minutes": 0.27186332391082235,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 49.6875,
+          "donor_action_contrast_mae_minutes": 0.10576765740694238,
+          "donor_harm_brier": 0.0
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.16666666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.16666666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 1.2034209228385417,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 7.5
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.16666666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 1.2034209228385417,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 7.5
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 1.2034209228385417,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 7.5
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 1.2034209228385417,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 7.5
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 1.2034209228385417,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 7.5
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 1.2034209228385417,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 7.5
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 12
+        },
+        "main_guarded": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "main_native": {
+          "no_op": 12
+        },
+        "jepa": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa_seed8143": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa_seed9143": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa_no_network": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa_no_latent_commitments": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        }
+      }
+    },
+    {
+      "site": 707,
+      "population": {
+        "origins": 12,
+        "inherited": 7,
+        "eligible_arms": 22,
+        "any_loan_feasible": 11,
+        "excluded_arms": 2
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 1.4895833333333333,
+          "donor_backlog_mae_minutes": 46.38742318805669
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.1575520833333335,
+          "donor_backlog_mae_minutes": 10.41398431422879
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.1575520833333335,
+          "donor_backlog_mae_minutes": 10.422404722992425
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.1575520833333335,
+          "donor_backlog_mae_minutes": 10.423978239815147
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.1575520833333335,
+          "donor_backlog_mae_minutes": 10.416486226795845
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.1575520833333335,
+          "donor_backlog_mae_minutes": 10.427997158608642
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.1575520833333335,
+          "donor_backlog_mae_minutes": 10.419512144750703
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.528719985839416,
+          "donor_backlog_mae_minutes": 49.650467756013846
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.5177558526629582,
+          "donor_backlog_mae_minutes": 48.11474167185005
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.5196671435454239,
+          "donor_backlog_mae_minutes": 48.02394164527456
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.5271429457158472,
+          "donor_backlog_mae_minutes": 47.327544209755224
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.5239611885044724,
+          "donor_backlog_mae_minutes": 48.26612183507276
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.5185901538740534,
+          "donor_backlog_mae_minutes": 48.056510414242666
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 9.545454545454545,
+          "donor_action_contrast_mae_minutes": 6.890010788335432,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 14.985795454545455,
+          "donor_action_contrast_mae_minutes": 2.0211130936367154,
+          "donor_harm_brier": 0.0003551136363636364
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 14.985795454545455,
+          "donor_action_contrast_mae_minutes": 2.030478756750894,
+          "donor_harm_brier": 0.00029592803030303037
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 14.985795454545455,
+          "donor_action_contrast_mae_minutes": 2.030827848377326,
+          "donor_harm_brier": 0.00029592803030303037
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 14.985795454545455,
+          "donor_action_contrast_mae_minutes": 2.039237482756918,
+          "donor_harm_brier": 0.000276199494949495
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 14.985795454545455,
+          "donor_action_contrast_mae_minutes": 2.033296914346231,
+          "donor_harm_brier": 0.000276199494949495
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 14.985795454545455,
+          "donor_action_contrast_mae_minutes": 2.0433600020730207,
+          "donor_harm_brier": 0.000276199494949495
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6954421653504047,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -10.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 10.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 5.996683603480048,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -47.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 55.0
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 5.996683603480048,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -47.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 55.0
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 5.996683603480048,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -47.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 55.0
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 5.996683603480048,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -47.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 55.0
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 5.996683603480048,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -47.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 55.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 7.5,
+          "donor_extra_peak_minutes": 5.996683603480048,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -47.5,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 55.0
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 11,
+          "loan-now": 1
+        },
+        "main_guarded": {
+          "loan-plus-30": 3,
+          "loan-now": 8,
+          "no_op": 1
+        },
+        "main_native": {
+          "no_op": 12
+        },
+        "jepa": {
+          "loan-plus-30": 3,
+          "loan-now": 8,
+          "no_op": 1
+        },
+        "jepa_seed8143": {
+          "loan-plus-30": 3,
+          "loan-now": 8,
+          "no_op": 1
+        },
+        "jepa_seed9143": {
+          "loan-plus-30": 3,
+          "loan-now": 8,
+          "no_op": 1
+        },
+        "jepa_no_network": {
+          "loan-plus-30": 3,
+          "loan-now": 8,
+          "no_op": 1
+        },
+        "jepa_no_latent_commitments": {
+          "loan-plus-30": 3,
+          "loan-now": 8,
+          "no_op": 1
+        }
+      }
+    },
+    {
+      "site": 708,
+      "population": {
+        "origins": 12,
+        "inherited": 4,
+        "eligible_arms": 22,
+        "any_loan_feasible": 11,
+        "excluded_arms": 2
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 8.375,
+          "donor_backlog_mae_minutes": 52.52309009467324
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 2.900173611111111,
+          "donor_backlog_mae_minutes": 25.242458717799295
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 2.900173611111111,
+          "donor_backlog_mae_minutes": 25.27428489225864
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 2.900173611111111,
+          "donor_backlog_mae_minutes": 25.2588090799445
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 2.900173611111111,
+          "donor_backlog_mae_minutes": 25.258073767211062
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 2.900173611111111,
+          "donor_backlog_mae_minutes": 25.28152538926193
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 2.9006076388888893,
+          "donor_backlog_mae_minutes": 25.261090499013466
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 9.003711809889259,
+          "donor_backlog_mae_minutes": 63.91853220259399
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 8.908048426577201,
+          "donor_backlog_mae_minutes": 60.26118379460701
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 8.845811486865083,
+          "donor_backlog_mae_minutes": 60.648592793712304
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 8.79411481670104,
+          "donor_backlog_mae_minutes": 58.946494857372215
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 8.983622428883487,
+          "donor_backlog_mae_minutes": 60.35529285050361
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 8.893105679191649,
+          "donor_backlog_mae_minutes": 60.52052719520458
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 4.090909090909091,
+          "donor_action_contrast_mae_minutes": 9.306466362693904,
+          "donor_harm_brier": 0.09090909090909091
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 15.596590909090908,
+          "donor_action_contrast_mae_minutes": 3.6608861090786053,
+          "donor_harm_brier": 0.08950836489898989
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 15.852272727272727,
+          "donor_action_contrast_mae_minutes": 3.600018322442307,
+          "donor_harm_brier": 0.0893505366161616
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 15.823863636363637,
+          "donor_action_contrast_mae_minutes": 3.5953202408013922,
+          "donor_harm_brier": 0.08937026515151515
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 15.823863636363637,
+          "donor_action_contrast_mae_minutes": 3.5934191808900735,
+          "donor_harm_brier": 0.08925189393939394
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 15.852272727272727,
+          "donor_action_contrast_mae_minutes": 3.6077787367581333,
+          "donor_harm_brier": 0.0893505366161616
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 15.653409090909092,
+          "donor_action_contrast_mae_minutes": 3.6368620508290124,
+          "donor_harm_brier": 0.08937026515151515
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 2.5,
+          "donor_extra_peak_minutes": 3.2767514712170223,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": -17.5,
+          "loan_rate": 0.3333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.6666666666666666,
+          "donor_extra_wait_patient_minutes": 20.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 7.983055848151175,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": -91.25,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 96.25
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.9166666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 7.983055848151175,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": -91.25,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 96.25
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 7.983055848151175,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": -91.25,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 96.25
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 7.983055848151175,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": -91.25,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 96.25
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 7.983055848151175,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": -91.25,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 96.25
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 5.0,
+          "donor_extra_peak_minutes": 8.251967716874374,
+          "donor_harm_per_origin": 0.08333333333333333,
+          "network_gain_patient_minutes": -93.75,
+          "loan_rate": 0.9166666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 98.75
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 8,
+          "loan-now": 4
+        },
+        "main_guarded": {
+          "loan-now": 10,
+          "loan-plus-30": 1,
+          "no_op": 1
+        },
+        "main_native": {
+          "no_op": 12
+        },
+        "jepa": {
+          "loan-now": 10,
+          "loan-plus-30": 1,
+          "no_op": 1
+        },
+        "jepa_seed8143": {
+          "loan-now": 10,
+          "loan-plus-30": 1,
+          "no_op": 1
+        },
+        "jepa_seed9143": {
+          "loan-now": 10,
+          "loan-plus-30": 1,
+          "no_op": 1
+        },
+        "jepa_no_network": {
+          "loan-now": 10,
+          "loan-plus-30": 1,
+          "no_op": 1
+        },
+        "jepa_no_latent_commitments": {
+          "loan-now": 9,
+          "loan-plus-30": 2,
+          "no_op": 1
+        }
+      }
+    },
+    {
+      "site": 709,
+      "population": {
+        "origins": 12,
+        "inherited": 2,
+        "eligible_arms": 1,
+        "any_loan_feasible": 1,
+        "excluded_arms": 23
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 5.0625,
+          "donor_backlog_mae_minutes": 50.6913613941335
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.6260850694444446,
+          "donor_backlog_mae_minutes": 17.38326556874704
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.6260850694444446,
+          "donor_backlog_mae_minutes": 17.408023116089073
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.6260850694444446,
+          "donor_backlog_mae_minutes": 17.403945749861013
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.6260850694444446,
+          "donor_backlog_mae_minutes": 17.410023281951375
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.6263020833333333,
+          "donor_backlog_mae_minutes": 17.451686479598216
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.6263020833333333,
+          "donor_backlog_mae_minutes": 17.409786114089442
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 5.274603935540654,
+          "donor_backlog_mae_minutes": 57.71488323453699
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 5.261376795824617,
+          "donor_backlog_mae_minutes": 54.24884861147342
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 5.278972548743089,
+          "donor_backlog_mae_minutes": 54.44143617089528
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 5.183792293382187,
+          "donor_backlog_mae_minutes": 53.14641636406416
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 5.407678008389969,
+          "donor_backlog_mae_minutes": 54.66369607766388
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 5.300697850839545,
+          "donor_backlog_mae_minutes": 54.25798838770328
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 0.0,
+          "donor_action_contrast_mae_minutes": 8.362979160883185,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 13.75,
+          "donor_action_contrast_mae_minutes": 4.2417997058316335,
+          "donor_harm_brier": 0.021267361111111115
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 13.75,
+          "donor_action_contrast_mae_minutes": 4.028170776235987,
+          "donor_harm_brier": 0.021267361111111115
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 13.75,
+          "donor_action_contrast_mae_minutes": 4.044263746735892,
+          "donor_harm_brier": 0.021267361111111115
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 13.75,
+          "donor_action_contrast_mae_minutes": 4.002047214319388,
+          "donor_harm_brier": 0.021267361111111115
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 13.75,
+          "donor_action_contrast_mae_minutes": 3.9873399538293857,
+          "donor_harm_brier": 0.021267361111111115
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 13.75,
+          "donor_action_contrast_mae_minutes": 3.923068437553466,
+          "donor_harm_brier": 0.021267361111111115
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6969149300735987,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6969149300735987,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6969149300735987,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6969149300735987,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6969149300735987,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6969149300735987,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6969149300735987,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 5.0
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "main_guarded": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "main_native": {
+          "no_op": 12
+        },
+        "jepa": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_seed8143": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_seed9143": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_no_network": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_no_latent_commitments": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        }
+      }
+    },
+    {
+      "site": 710,
+      "population": {
+        "origins": 12,
+        "inherited": 4,
+        "eligible_arms": 20,
+        "any_loan_feasible": 10,
+        "excluded_arms": 4
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 11.854166666666666,
+          "donor_backlog_mae_minutes": 16.010389715468346
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 3.850694444444444,
+          "donor_backlog_mae_minutes": 9.056956750452217
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 3.8489583333333335,
+          "donor_backlog_mae_minutes": 9.05815535107261
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 3.8489583333333335,
+          "donor_backlog_mae_minutes": 9.061085246662698
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 3.8489583333333335,
+          "donor_backlog_mae_minutes": 9.059370145210558
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 3.8489583333333335,
+          "donor_backlog_mae_minutes": 9.058582636988614
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 3.8489583333333335,
+          "donor_backlog_mae_minutes": 9.058458906647262
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 11.713123833906138,
+          "donor_backlog_mae_minutes": 16.753713484886333
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 11.559805439629903,
+          "donor_backlog_mae_minutes": 16.45087269510871
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 11.450293722562492,
+          "donor_backlog_mae_minutes": 16.362684345994598
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 11.376170344961187,
+          "donor_backlog_mae_minutes": 16.512068396573067
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 11.493743365164846,
+          "donor_backlog_mae_minutes": 16.547163341781687
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 11.541049637831748,
+          "donor_backlog_mae_minutes": 16.520673641970216
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 37.5,
+          "donor_action_contrast_mae_minutes": 3.8681059629875634,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 26.125,
+          "donor_action_contrast_mae_minutes": 3.4594477111105477,
+          "donor_harm_brier": 2.1701388888888886e-05
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 26.125,
+          "donor_action_contrast_mae_minutes": 3.4530224521606043,
+          "donor_harm_brier": 2.1701388888888886e-05
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 26.0,
+          "donor_action_contrast_mae_minutes": 3.455133300974038,
+          "donor_harm_brier": 2.1701388888888886e-05
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 26.0,
+          "donor_action_contrast_mae_minutes": 3.4564367185357967,
+          "donor_harm_brier": 2.1701388888888886e-05
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 26.03125,
+          "donor_action_contrast_mae_minutes": 3.4513228803797107,
+          "donor_harm_brier": 2.1701388888888886e-05
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 26.15625,
+          "donor_action_contrast_mae_minutes": 3.449307612892595,
+          "donor_harm_brier": 2.1701388888888886e-05
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.8333333333333334,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 12.5,
+          "donor_extra_peak_minutes": 0.8772112148950887,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.4166666666666667,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.5833333333333334,
+          "donor_extra_wait_patient_minutes": 15.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 3.8500552324100674,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 3.75,
+          "loan_rate": 0.8333333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 23.75
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 25.0,
+          "donor_extra_peak_minutes": 1.9550092858331272,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 22.5,
+          "loan_rate": 0.5833333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.25,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 3.8500552324100674,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 3.75,
+          "loan_rate": 0.8333333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 23.75
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 3.8500552324100674,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 3.75,
+          "loan_rate": 0.8333333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 23.75
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 3.8500552324100674,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 3.75,
+          "loan_rate": 0.8333333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 23.75
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 3.8500552324100674,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 3.75,
+          "loan_rate": 0.8333333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 23.75
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 27.5,
+          "donor_extra_peak_minutes": 3.8500552324100674,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 3.75,
+          "loan_rate": 0.8333333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 23.75
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 7,
+          "loan-now": 5
+        },
+        "main_guarded": {
+          "loan-plus-30": 6,
+          "no_op": 2,
+          "loan-now": 4
+        },
+        "main_native": {
+          "loan-plus-30": 4,
+          "no_op": 5,
+          "loan-now": 3
+        },
+        "jepa": {
+          "loan-plus-30": 6,
+          "no_op": 2,
+          "loan-now": 4
+        },
+        "jepa_seed8143": {
+          "loan-plus-30": 6,
+          "no_op": 2,
+          "loan-now": 4
+        },
+        "jepa_seed9143": {
+          "loan-plus-30": 6,
+          "no_op": 2,
+          "loan-now": 4
+        },
+        "jepa_no_network": {
+          "loan-plus-30": 6,
+          "no_op": 2,
+          "loan-now": 4
+        },
+        "jepa_no_latent_commitments": {
+          "loan-plus-30": 6,
+          "no_op": 2,
+          "loan-now": 4
+        }
+      }
+    },
+    {
+      "site": 711,
+      "population": {
+        "origins": 12,
+        "inherited": 6,
+        "eligible_arms": 1,
+        "any_loan_feasible": 1,
+        "excluded_arms": 23
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 5.5,
+          "donor_backlog_mae_minutes": 42.67666390406393
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.912109375,
+          "donor_backlog_mae_minutes": 19.80531618560597
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.912109375,
+          "donor_backlog_mae_minutes": 19.822301649503274
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.9123263888888886,
+          "donor_backlog_mae_minutes": 19.80506678681569
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.912109375,
+          "donor_backlog_mae_minutes": 19.765346589703196
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.912109375,
+          "donor_backlog_mae_minutes": 19.745178041475224
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.912326388888889,
+          "donor_backlog_mae_minutes": 19.761027169596115
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 6.166504676706002,
+          "donor_backlog_mae_minutes": 54.28470533441533
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 6.113769314213035,
+          "donor_backlog_mae_minutes": 51.75905353678272
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 6.111597386809687,
+          "donor_backlog_mae_minutes": 51.26007249057823
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 6.123845364665613,
+          "donor_backlog_mae_minutes": 50.152472104446844
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 6.321388268067191,
+          "donor_backlog_mae_minutes": 51.73547976895127
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 6.1954214382761466,
+          "donor_backlog_mae_minutes": 50.458341003236605
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 0.0,
+          "donor_action_contrast_mae_minutes": 7.751330198323188,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 8.125,
+          "donor_action_contrast_mae_minutes": 0.4625611283505888,
+          "donor_harm_brier": 0.0
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 8.125,
+          "donor_action_contrast_mae_minutes": 0.5205871461690164,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 8.125,
+          "donor_action_contrast_mae_minutes": 0.6340907479129934,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 8.125,
+          "donor_action_contrast_mae_minutes": 0.5765753547441781,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 8.125,
+          "donor_action_contrast_mae_minutes": 0.48471567236290536,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 7.5,
+          "donor_action_contrast_mae_minutes": 0.7872579211636745,
+          "donor_harm_brier": 0.0
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.645944183193599,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.645944183193599,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.645944183193599,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.645944183193599,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.645944183193599,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.645944183193599,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.645944183193599,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "main_guarded": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "main_native": {
+          "no_op": 12
+        },
+        "jepa": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_seed8143": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_seed9143": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_no_network": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa_no_latent_commitments": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        }
+      }
+    },
+    {
+      "site": 712,
+      "population": {
+        "origins": 12,
+        "inherited": 4,
+        "eligible_arms": 5,
+        "any_loan_feasible": 3,
+        "excluded_arms": 19
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 9.052083333333334,
+          "donor_backlog_mae_minutes": 16.23027689071625
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.931206597222222,
+          "donor_backlog_mae_minutes": 10.0620242350545
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.930772569444444,
+          "donor_backlog_mae_minutes": 10.066034969124123
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.930772569444444,
+          "donor_backlog_mae_minutes": 10.058977739532251
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.930772569444444,
+          "donor_backlog_mae_minutes": 10.064047134498539
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.9314236111111107,
+          "donor_backlog_mae_minutes": 10.08142396127025
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.930772569444444,
+          "donor_backlog_mae_minutes": 10.057633761571294
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 9.209828501220423,
+          "donor_backlog_mae_minutes": 23.46773359237601
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 9.151257650461048,
+          "donor_backlog_mae_minutes": 22.598191732269
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 9.110468121361919,
+          "donor_backlog_mae_minutes": 22.88777532215066
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 9.066865879887095,
+          "donor_backlog_mae_minutes": 22.326198698908712
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 9.117659314846,
+          "donor_backlog_mae_minutes": 22.430288307717916
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 9.160766897102198,
+          "donor_backlog_mae_minutes": 23.168306764564388
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 0.0,
+          "donor_action_contrast_mae_minutes": 4.277690794489253,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 24.875,
+          "donor_action_contrast_mae_minutes": 3.3731651729452805,
+          "donor_harm_brier": 0.00546875
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 24.375,
+          "donor_action_contrast_mae_minutes": 3.416665860793928,
+          "donor_harm_brier": 0.00546875
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 24.375,
+          "donor_action_contrast_mae_minutes": 3.414989383440789,
+          "donor_harm_brier": 0.00546875
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 24.375,
+          "donor_action_contrast_mae_minutes": 3.4053260083134247,
+          "donor_harm_brier": 0.00546875
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 25.125,
+          "donor_action_contrast_mae_minutes": 3.397785349415426,
+          "donor_harm_brier": 0.00546875
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 24.375,
+          "donor_action_contrast_mae_minutes": 3.36829890136773,
+          "donor_harm_brier": 0.004513888888888889
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.25,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.25,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 1.2811025392668596,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.25,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.6092452454399991,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.16666666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 1.2811025392668596,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.25,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 1.2811025392668596,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.25,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 1.2811025392668596,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.25,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 1.2811025392668596,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.25,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 1.2811025392668596,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.25,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 2.5
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 12
+        },
+        "main_guarded": {
+          "no_op": 9,
+          "loan-plus-30": 2,
+          "loan-now": 1
+        },
+        "main_native": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa": {
+          "no_op": 9,
+          "loan-plus-30": 2,
+          "loan-now": 1
+        },
+        "jepa_seed8143": {
+          "no_op": 9,
+          "loan-plus-30": 2,
+          "loan-now": 1
+        },
+        "jepa_seed9143": {
+          "no_op": 9,
+          "loan-plus-30": 2,
+          "loan-now": 1
+        },
+        "jepa_no_network": {
+          "no_op": 9,
+          "loan-plus-30": 2,
+          "loan-now": 1
+        },
+        "jepa_no_latent_commitments": {
+          "no_op": 9,
+          "loan-plus-30": 2,
+          "loan-now": 1
+        }
+      }
+    },
+    {
+      "site": 713,
+      "population": {
+        "origins": 12,
+        "inherited": 8,
+        "eligible_arms": 14,
+        "any_loan_feasible": 7,
+        "excluded_arms": 10
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 5.083333333333333,
+          "donor_backlog_mae_minutes": 17.751456326236507
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.8289930555555554,
+          "donor_backlog_mae_minutes": 12.74655185954767
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.8292100694444446,
+          "donor_backlog_mae_minutes": 12.773735447862975
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.8292100694444446,
+          "donor_backlog_mae_minutes": 12.755785803863292
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.8292100694444446,
+          "donor_backlog_mae_minutes": 12.77311051568538
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.8292100694444446,
+          "donor_backlog_mae_minutes": 12.758676002073434
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.8292100694444446,
+          "donor_backlog_mae_minutes": 12.77541074614499
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 5.349975191988051,
+          "donor_backlog_mae_minutes": 26.12969563042763
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 5.239808979056154,
+          "donor_backlog_mae_minutes": 23.977623453357698
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 5.190708914616455,
+          "donor_backlog_mae_minutes": 24.40591333495466
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 5.15433939670523,
+          "donor_backlog_mae_minutes": 23.77586586462347
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 5.1981836760727065,
+          "donor_backlog_mae_minutes": 23.64736388064313
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 5.246422910131514,
+          "donor_backlog_mae_minutes": 24.31045628647774
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 32.142857142857146,
+          "donor_action_contrast_mae_minutes": 7.9081359100807065,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 40.825892857142854,
+          "donor_action_contrast_mae_minutes": 2.259838673164952,
+          "donor_harm_brier": 0.0033792162698412695
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 40.736607142857146,
+          "donor_action_contrast_mae_minutes": 2.3079772004806,
+          "donor_harm_brier": 0.0033792162698412695
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 40.736607142857146,
+          "donor_action_contrast_mae_minutes": 2.2947311939410033,
+          "donor_harm_brier": 0.003596230158730159
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 40.736607142857146,
+          "donor_action_contrast_mae_minutes": 2.3004009940517784,
+          "donor_harm_brier": 0.003596230158730159
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 40.736607142857146,
+          "donor_action_contrast_mae_minutes": 2.306399407717872,
+          "donor_harm_brier": 0.0033792162698412695
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 40.736607142857146,
+          "donor_action_contrast_mae_minutes": 2.2961331075277593,
+          "donor_harm_brier": 0.0033792162698412695
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.5833333333333334,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.5833333333333334,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 21.25,
+          "donor_extra_peak_minutes": 3.987743198538084,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -18.75,
+          "loan_rate": 0.5833333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 40.0
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 13.75,
+          "donor_extra_peak_minutes": 1.7623413715259415,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -6.25,
+          "loan_rate": 0.25,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.5,
+          "donor_extra_wait_patient_minutes": 20.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 21.25,
+          "donor_extra_peak_minutes": 3.987743198538084,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -18.75,
+          "loan_rate": 0.5833333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 40.0
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 21.25,
+          "donor_extra_peak_minutes": 3.987743198538084,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -18.75,
+          "loan_rate": 0.5833333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 40.0
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 21.25,
+          "donor_extra_peak_minutes": 3.987743198538084,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -18.75,
+          "loan_rate": 0.5833333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 40.0
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 21.25,
+          "donor_extra_peak_minutes": 3.987743198538084,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -18.75,
+          "loan_rate": 0.5833333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 40.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 21.25,
+          "donor_extra_peak_minutes": 3.987743198538084,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -18.75,
+          "loan_rate": 0.5833333333333334,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 40.0
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 12
+        },
+        "main_guarded": {
+          "loan-now": 5,
+          "no_op": 5,
+          "loan-plus-30": 2
+        },
+        "main_native": {
+          "no_op": 9,
+          "loan-now": 3
+        },
+        "jepa": {
+          "loan-now": 5,
+          "no_op": 5,
+          "loan-plus-30": 2
+        },
+        "jepa_seed8143": {
+          "loan-now": 5,
+          "no_op": 5,
+          "loan-plus-30": 2
+        },
+        "jepa_seed9143": {
+          "loan-now": 5,
+          "no_op": 5,
+          "loan-plus-30": 2
+        },
+        "jepa_no_network": {
+          "loan-now": 5,
+          "no_op": 5,
+          "loan-plus-30": 2
+        },
+        "jepa_no_latent_commitments": {
+          "loan-now": 5,
+          "no_op": 5,
+          "loan-plus-30": 2
+        }
+      }
+    },
+    {
+      "site": 714,
+      "population": {
+        "origins": 12,
+        "inherited": 5,
+        "eligible_arms": 24,
+        "any_loan_feasible": 12,
+        "excluded_arms": 0
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 4.927083333333333,
+          "donor_backlog_mae_minutes": 60.65884280823395
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.7790798611111114,
+          "donor_backlog_mae_minutes": 16.62609441679086
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.7790798611111114,
+          "donor_backlog_mae_minutes": 16.614815106627002
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.7790798611111114,
+          "donor_backlog_mae_minutes": 16.61402420140686
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.7788628472222223,
+          "donor_backlog_mae_minutes": 16.613754133908433
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.7790798611111114,
+          "donor_backlog_mae_minutes": 16.62096705300489
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.7788628472222223,
+          "donor_backlog_mae_minutes": 16.583997536683665
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 4.895634018224276,
+          "donor_backlog_mae_minutes": 59.77508619084882
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 4.824678065100064,
+          "donor_backlog_mae_minutes": 58.523832079723924
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 4.791902301833034,
+          "donor_backlog_mae_minutes": 57.960985429058404
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 4.733313779036204,
+          "donor_backlog_mae_minutes": 57.95302744186714
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 4.848721036221832,
+          "donor_backlog_mae_minutes": 58.38345215327529
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 4.839313553956647,
+          "donor_backlog_mae_minutes": 59.03720319571253
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 32.5,
+          "donor_action_contrast_mae_minutes": 6.1755818362447314,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 27.9296875,
+          "donor_action_contrast_mae_minutes": 2.1157839948940667,
+          "donor_harm_brier": 3.616898148148148e-05
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 27.9296875,
+          "donor_action_contrast_mae_minutes": 1.9769710213036682,
+          "donor_harm_brier": 3.616898148148148e-05
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 27.955729166666668,
+          "donor_action_contrast_mae_minutes": 2.005809249104688,
+          "donor_harm_brier": 3.616898148148148e-05
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 27.9296875,
+          "donor_action_contrast_mae_minutes": 2.0030926686520325,
+          "donor_harm_brier": 3.616898148148148e-05
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 27.903645833333332,
+          "donor_action_contrast_mae_minutes": 2.0929801547756033,
+          "donor_harm_brier": 1.808449074074074e-05
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 27.877604166666668,
+          "donor_action_contrast_mae_minutes": 2.0089288025533096,
+          "donor_harm_brier": 3.616898148148148e-05
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 1.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 10.0,
+          "donor_extra_peak_minutes": 1.5370153224736132,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -5.0,
+          "loan_rate": 0.3333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.75,
+          "donor_extra_wait_patient_minutes": 15.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 37.5,
+          "donor_extra_peak_minutes": 6.142925717577717,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 20.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 17.5
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 10.0,
+          "donor_extra_peak_minutes": 2.9863643148613455,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": -2.5,
+          "loan_rate": 0.4166666666666667,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.5833333333333334,
+          "donor_extra_wait_patient_minutes": 12.5
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 37.5,
+          "donor_extra_peak_minutes": 6.142925717577717,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 20.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 17.5
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 37.5,
+          "donor_extra_peak_minutes": 6.142925717577717,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 20.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 17.5
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 37.5,
+          "donor_extra_peak_minutes": 6.142925717577717,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 20.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 17.5
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 37.5,
+          "donor_extra_peak_minutes": 6.142925717577717,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 20.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 17.5
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 37.5,
+          "donor_extra_peak_minutes": 6.142925717577717,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 20.0,
+          "loan_rate": 1.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 17.5
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 8,
+          "loan-now": 4
+        },
+        "main_guarded": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        },
+        "main_native": {
+          "no_op": 7,
+          "loan-plus-30": 3,
+          "loan-now": 2
+        },
+        "jepa": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        },
+        "jepa_seed8143": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        },
+        "jepa_seed9143": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        },
+        "jepa_no_network": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        },
+        "jepa_no_latent_commitments": {
+          "loan-plus-30": 6,
+          "loan-now": 6
+        }
+      }
+    },
+    {
+      "site": 715,
+      "population": {
+        "origins": 12,
+        "inherited": 6,
+        "eligible_arms": 3,
+        "any_loan_feasible": 2,
+        "excluded_arms": 21
+      },
+      "forecasts": {
+        "persistence": {
+          "receiver_queue_mae_patients": 2.84375,
+          "donor_backlog_mae_minutes": 63.162245778544055
+        },
+        "main_guarded": {
+          "receiver_queue_mae_patients": 1.1579861111111114,
+          "donor_backlog_mae_minutes": 14.36585246650528
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 1.1575520833333333,
+          "donor_backlog_mae_minutes": 14.376513339050916
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 1.1575520833333333,
+          "donor_backlog_mae_minutes": 14.389509724919973
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 1.1575520833333333,
+          "donor_backlog_mae_minutes": 14.363944474814325
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 1.1579861111111112,
+          "donor_backlog_mae_minutes": 14.358732253120046
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 1.1575520833333333,
+          "donor_backlog_mae_minutes": 14.388777979799556
+        }
+      },
+      "direct": {
+        "main_guarded": {
+          "receiver_queue_mae_patients": 2.827867530834434,
+          "donor_backlog_mae_minutes": 59.6825451437659
+        },
+        "jepa": {
+          "receiver_queue_mae_patients": 2.7441838403077177,
+          "donor_backlog_mae_minutes": 59.118588036726074
+        },
+        "jepa_seed8143": {
+          "receiver_queue_mae_patients": 2.7321572684062025,
+          "donor_backlog_mae_minutes": 59.18652472994024
+        },
+        "jepa_seed9143": {
+          "receiver_queue_mae_patients": 2.691973111281792,
+          "donor_backlog_mae_minutes": 58.25321803259865
+        },
+        "jepa_no_network": {
+          "receiver_queue_mae_patients": 2.7732712601621947,
+          "donor_backlog_mae_minutes": 58.46167086455242
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_queue_mae_patients": 2.7326084061836204,
+          "donor_backlog_mae_minutes": 59.511747404083074
+        }
+      },
+      "action_contrasts": {
+        "persistence": {
+          "receiver_action_contrast_mae_patient_minutes": 20.0,
+          "donor_action_contrast_mae_minutes": 5.399133366714835,
+          "donor_harm_brier": 0.0
+        },
+        "main_guarded": {
+          "receiver_action_contrast_mae_patient_minutes": 27.083333333333332,
+          "donor_action_contrast_mae_minutes": 1.50406517632515,
+          "donor_harm_brier": 0.0
+        },
+        "jepa": {
+          "receiver_action_contrast_mae_patient_minutes": 27.5,
+          "donor_action_contrast_mae_minutes": 1.4227465030286375,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_seed8143": {
+          "receiver_action_contrast_mae_patient_minutes": 27.916666666666668,
+          "donor_action_contrast_mae_minutes": 1.4181552818857355,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_seed9143": {
+          "receiver_action_contrast_mae_patient_minutes": 27.5,
+          "donor_action_contrast_mae_minutes": 1.4068779427796911,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_no_network": {
+          "receiver_action_contrast_mae_patient_minutes": 27.916666666666668,
+          "donor_action_contrast_mae_minutes": 1.4463700282595189,
+          "donor_harm_brier": 0.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_action_contrast_mae_patient_minutes": 27.5,
+          "donor_action_contrast_mae_minutes": 1.6012392122549979,
+          "donor_harm_brier": 0.0
+        }
+      },
+      "policies": {
+        "keep": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.16666666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "margin": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.0,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.0,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.16666666666666666,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "main_guarded": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.9111267649619137,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "main_native": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.609245245439998,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.08333333333333333,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.08333333333333333,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.9111267649619137,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa_seed8143": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.9111267649619137,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa_seed9143": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.9111267649619137,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa_no_network": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.9111267649619137,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        },
+        "jepa_no_latent_commitments": {
+          "receiver_gain_patient_minutes": 0.0,
+          "donor_extra_peak_minutes": 0.9111267649619137,
+          "donor_harm_per_origin": 0.0,
+          "network_gain_patient_minutes": 0.0,
+          "loan_rate": 0.16666666666666666,
+          "floor_breach_per_origin": 0.0,
+          "different_choice_from_main_guarded": 0.0,
+          "donor_extra_wait_patient_minutes": 0.0
+        }
+      },
+      "choices": {
+        "keep": {
+          "no_op": 12
+        },
+        "margin": {
+          "no_op": 12
+        },
+        "main_guarded": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "main_native": {
+          "no_op": 11,
+          "loan-plus-30": 1
+        },
+        "jepa": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa_seed8143": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa_seed9143": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa_no_network": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        },
+        "jepa_no_latent_commitments": {
+          "no_op": 10,
+          "loan-plus-30": 2
+        }
+      }
+    }
+  ]
+}

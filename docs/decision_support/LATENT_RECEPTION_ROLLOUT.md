@@ -31,6 +31,8 @@ Le [benchmark apparié](LATENT_RECEPTION_BENCHMARK.json) compare l’état estim
 
 Le score de rejeu sépare un premier franchissement entièrement passé, un franchissement dont l’intervalle chevauche l’émission, et un franchissement entièrement futur. Une prévision émise après le début de l’incident ne reçoit aucun crédit pour son anticipation. Une émission archivée en direct conserve son heure réelle de disponibilité dans ce score.
 
+Le [comparatif H-JEPA du prêt infirmier](H4_JEPA_LOAN_REVIEW.md) mesure l’attente du receveur, l’attente du donneur et son pic de charge sur 192 gardes synthétiques. Le candidat obtient le même gain d’attente que le moteur actuel sous une règle identique.
+
 ## Exécution du pilote
 
 Suivre le [protocole pour le DIM et les cadres](LATENT_PILOT_READINESS.md). Le [reçu de qualification](LATENT_PILOT_READINESS_RESULTS.json) indique les gardes réellement exploitables, les exclusions et la provenance. Le prêt est un candidat simulé. L’appréciation de son effet réel nécessite de connaître son exécution et d’évaluer les résultats dans les deux unités. L’API et ses archives individuelles sont destinées au prototype local dans l’environnement du site.

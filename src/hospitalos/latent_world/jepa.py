@@ -81,7 +81,10 @@ class HierarchicalWorld(GraphWorld):
     def objective(
         self, inputs: tuple[Tensor, ...], future: Tensor, bounds: tuple[int, ...]
     ) -> Tensor:
-        local, network = self.representations(*inputs, bounds)
+        history, static, graph, inherited, proposed, durations = inputs
+        local, network = self.representations(
+            history, static, graph, inherited, proposed, durations, bounds
+        )
         with torch.no_grad():
             target = self.target_observation(future)
             # Each slow target summarizes the two half-hours ending at the hourly boundary.
@@ -92,7 +95,8 @@ class HierarchicalWorld(GraphWorld):
         # Keep the online embedding informative across the observed wards in this training batch.
         encoded = self.observation(inputs[0][:, -1, :, :TARGETS]).flatten(0, 1)
         spread = (0.12 - (encoded.var(0, unbiased=False) + 1e-5).sqrt()).clamp_min(0).mean()
-        return residual.square().mean() + 0.15 * joint + 0.05 * spread
+        loss: Tensor = residual.square().mean() + 0.15 * joint + 0.05 * spread
+        return loss
 
     @torch.no_grad()
     def update_targets(self) -> None:

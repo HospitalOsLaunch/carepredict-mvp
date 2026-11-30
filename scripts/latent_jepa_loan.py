@@ -10,11 +10,11 @@ from collections.abc import Iterable
 from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from functools import partial
+from importlib.metadata import version
 from pathlib import Path
 from typing import Any
 
 import numpy as np
-import scipy
 import torch
 
 from hospitalos.latent_world import learning
@@ -29,6 +29,7 @@ from hospitalos.latent_world.scenarios import (
     cost,
     heads,
     initial_state,
+    latent_path,
     simulate,
 )
 from scripts.evaluate_latent_world import stats
@@ -132,7 +133,7 @@ def load_models(directory: Path) -> dict[str, tuple[GraphWorld, dict[str, Any]]]
             raise ValueError(f"Incorrect weights for {name}")
         challenger = HierarchicalWorld(messages=messages, commitments=commitments)
         challenger.load_state_dict(artifact["weights"])
-        models[name] = (challenger.eval(), artifact["heads"])
+        models[name] = (challenger.eval(), json.loads(artifact["heads_json"]))
     return models
 
 
@@ -179,6 +180,7 @@ def score_site(site: int, directory: Path) -> dict[str, Any]:
     models = load_models(directory)
     policies: dict[str, list[dict[str, float]]] = defaultdict(list)
     forecasts: dict[str, list[dict[str, float]]] = defaultdict(list)
+    direct: dict[str, list[dict[str, float]]] = defaultdict(list)
     effects: dict[str, list[dict[str, float]]] = defaultdict(list)
     choices: dict[str, Counter[str]] = defaultdict(Counter)
     population: Counter[str] = Counter()
@@ -206,6 +208,10 @@ def score_site(site: int, directory: Path) -> dict[str, Any]:
         effects["persistence"].extend(effect_errors(dict.fromkeys(menu, frozen), actual))
         selected = {"keep": KEEP, "margin": margin_choice(req)}
         for name, (model, weights) in models.items():
+            # Post-primary diagnostic of the three physical readouts before the common flow layer.
+            direct[name].append(
+                trajectory_errors(latent_path(model, req, ()), paths[KEEP][:, :, :3])
+            )
             tape = common_tape(req, weights)
             outcomes = {}
             for pid, moves in menu.items():
@@ -243,12 +249,21 @@ def score_site(site: int, directory: Path) -> dict[str, Any]:
                     ),
                     "loan_rate": float(pid != KEEP),
                     "floor_breach_per_origin": float(violations[pid]),
+                    "different_choice_from_main_guarded": float(pid != selected[MAIN]),
+                    # In this closed pair, network wait equals receiver wait plus donor wait.
+                    "donor_extra_wait_patient_minutes": float(
+                        (
+                            (p.network_wait - p.receiver_wait)
+                            - (ref.network_wait - ref.receiver_wait)
+                        ).item()
+                    ),
                 }
             )
     return {
         "site": site,
         "population": dict(population),
         "forecasts": {name: average(rows) for name, rows in forecasts.items()},
+        "direct": {name: average(rows) for name, rows in direct.items()},
         "action_contrasts": {name: average(rows) for name, rows in effects.items()},
         "policies": {name: average(rows) for name, rows in policies.items()},
         "choices": {name: dict(values) for name, values in choices.items()},
@@ -257,7 +272,7 @@ def score_site(site: int, directory: Path) -> dict[str, Any]:
 
 def site_intervals(rows: list[dict[str, Any]], group: str) -> dict[str, Any]:
     names = rows[0][group]
-    result = {}
+    result: dict[str, Any] = {}
     for name in names:
         eligible = [r[group][name] for r in rows if r[group].get(name)]
         if eligible:
@@ -335,7 +350,7 @@ def summarize(sites: Iterable[dict[str, Any]]) -> dict[str, Any]:
             "python": platform.python_version(),
             "torch": str(torch.__version__),
             "numpy": np.__version__,
-            "scipy": scipy.__version__,
+            "scipy": version("scipy"),
         },
         "donor_event": "peak outstanding care is >15 minutes above the matched no-new-loan peak",
         "population_weighting": (
@@ -347,6 +362,12 @@ def summarize(sites: Iterable[dict[str, Any]]) -> dict[str, Any]:
         "policies": policies,
         "paired_receiver_gain": gains,
         "paired_primary_minus_main_errors": primary_errors,
+        "post_primary_direct_no_loan": {
+            "physical_readouts": site_intervals(rows, "direct"),
+            "jepa_minus_main": {
+                key: paired(rows, "direct", "jepa", MAIN, key) for key in rows[0]["direct"]["jepa"]
+            },
+        },
         "gates": gate,
         "verdict": "GO_SYNTHETIC" if gate["jepa"]["pass"] else "NO_GO",
         "site_results": rows,
