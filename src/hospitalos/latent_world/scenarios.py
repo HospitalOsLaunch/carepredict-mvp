@@ -534,7 +534,13 @@ def explore(
     if req.origin.at < datetime.fromisoformat(weights["available_from"]):
         raise ValueError("Origin precedes the contextual model calibration")
     tape = common_tape(req, weights)
-    baseline = simulate(req, model, (), weights, tape)
+    shift = req.shift_plan
+    reference = (
+        shift.priority(shift.planned_unit_id, req.origin.at)
+        if shift and shift.planned_unit_id
+        else None
+    )
+    baseline = simulate(req, model, (), weights, tape, reference)
     bridge = len(baseline) - req.steps
     observed = initial_state(req)
     initial = (
@@ -568,6 +574,10 @@ def explore(
         for pid, moves in declared
     ]
     active = [(pid, moves) for pid, moves in declared if moves is not None]
+    if shift:
+        cleaning_actions["no_op"] = reference
+        cleaning_actions["shift-change"] = shift.priority(shift.alternative_unit_id, req.origin.at)
+        active.append(("shift-change", ()))
     automatic = propose(req, baseline[bridge:]) if req.generate_plans else []
     if automatic and next_action_minute is not None and 0 < next_action_minute <= 30:
         # Permit a feasible start at the next clock slot when a calculated H0
@@ -657,7 +667,7 @@ def explore(
         accepted = departure_actions.get(pid, ())
         arr = (
             simulate(req, model, moves, weights, tape, priority, accepted)
-            if moves or priority or accepted
+            if pid != "no_op" and (moves or priority or accepted)
             else baseline
         )
         arr = arr[bridge:]
@@ -725,13 +735,16 @@ def explore(
                 "examples": arr[:, : min(3, req.samples)].transpose(1, 0, 2, 3).tolist(),
             }
         )
-    if req.planning_policy == "verified_short_actions" or offers:
+    if shift or req.planning_policy == "verified_short_actions" or offers:
         candidates = [
             r
             for r in runs
-            if r["gain_vs_no_op"] > 0
-            and not r["requires_unit_review"]
-            and (req.planning_policy == "verified_short_actions" or r["departure_offers"])
+            if (shift and r["id"] == "shift-change")
+            or (
+                r["gain_vs_no_op"] > 0
+                and not r["requires_unit_review"]
+                and (req.planning_policy == "verified_short_actions" or r["departure_offers"])
+            )
         ]
         if candidates:
             # A second random tape is independent of proposal and ranking. Reuse it
@@ -741,7 +754,7 @@ def explore(
             )
             audit = req.model_copy(update={"seed": audit_seed})
             check_tape = common_tape(audit, weights)
-            held = simulate(audit, model, (), weights, check_tape)
+            held = simulate(audit, model, (), weights, check_tape, reference)
             initial_check = held[bridge - 1, :, :, :3] if bridge else initial
             check_wait = wait_by_unit(audit, held[bridge:], initial_check)
             controls = dict(plans)
@@ -760,7 +773,9 @@ def explore(
                 evidence = unit_wait_effects(audit, delta_check)
                 gains = -delta_check.sum(axis=1)
                 lower = float(gains.mean() - 1.645 * gains.std(ddof=1) / np.sqrt(len(gains)))
-                run["benefit_unconfirmed"] = lower <= 0.0
+                run["benefit_unconfirmed"] = lower <= 0.0 or (
+                    shift is not None and run["gain_vs_no_op"] <= 0.0
+                )
                 run["verification"] = {
                     "gain_lower_95": lower,
                     "seed": audit_seed,
@@ -768,7 +783,9 @@ def explore(
                     "unit_wait_effects": evidence,
                     "gain_vs_no_op": -float(delta_check.sum(axis=1).mean()),
                 }
-                run["requires_unit_review"] = any(e["requires_review"] for e in evidence.values())
+                run["requires_unit_review"] = run["requires_unit_review"] or any(
+                    e["requires_review"] for e in evidence.values()
+                )
     selected, review_id = select_plans(runs)
     stock = None
     if req.bed_turnover is not None:

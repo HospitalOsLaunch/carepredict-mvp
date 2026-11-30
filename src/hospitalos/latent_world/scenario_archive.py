@@ -18,6 +18,7 @@ from .calibration import residual_history
 from .learning import OnlineWorld, decode_blob, encode_blob, load_net, scenario_channel
 from .scenario_contract import OperationalControls, ScenarioRequest
 from .scenarios import explore, heads, select_plans
+from .shift_plan import delayed_transport, review_shift
 
 
 class RetryConflict(ValueError):
@@ -165,6 +166,49 @@ def previous_delivery(world: OnlineWorld, body: dict[str, Any], key: str) -> dic
         return _cached(db, fid, _sha(_source_json(body).encode()))
 
 
+def _record_shift(world: OnlineWorld, req: ScenarioRequest, received: datetime) -> dict[str, str]:
+    """Freeze the live comparator before inference, including concurrent deliveries."""
+    plan = req.shift_plan
+    assert plan is not None
+    window = {
+        "hospital_id": req.origin.hospital_id,
+        "units": sorted(req.thresholds),
+        "start_at": plan.start_at.isoformat(),
+        "end_at": plan.end_at.isoformat(),
+    }
+    key = _sha(_json(window).encode())
+    inherited = req.bed_turnover.confirmed_priority if req.bed_turnover else None
+    inherited_priority = None
+    if (
+        plan.planned_unit_id is None
+        and inherited is not None
+        and inherited.start_at < plan.end_at
+        and plan.start_at < inherited.end_at
+    ):
+        inherited_priority = inherited.model_dump(mode="json")
+    initial = _json(
+        {
+            **window,
+            "unit": plan.planned_unit_id,
+            "recorded_at": plan.recorded_at.isoformat(),
+            "inherited_priority": inherited_priority,
+        }
+    )
+    with closing(world.db()) as db, db:
+        db.execute(
+            "INSERT OR IGNORE INTO shift_plan_records VALUES(?,?,?)",
+            (key, initial, received.isoformat()),
+        )
+        saved, stamp = db.execute(
+            "SELECT initial_plan,received_at FROM shift_plan_records WHERE id=?", (key,)
+        ).fetchone()
+        if saved != initial:
+            raise RetryConflict(
+                "Another initial plan is already recorded for these wards and window"
+            )
+    return {"id": key, "received_at": stamp}
+
+
 def issue(
     world: OnlineWorld,
     req: ScenarioRequest,
@@ -241,13 +285,19 @@ def issue(
     next_slot = cutoff.replace(
         minute=30 * (cutoff.minute // 30), second=0, microsecond=0
     ) + timedelta(minutes=30)
+    record = _record_shift(world, req, received) if mode == "live" and req.shift_plan else None
+    model = load_net(weight_map)
     result = explore(
         req,
-        load_net(weight_map),
+        model,
         version,
         coefficients,
         residuals=residuals,
         next_action_minute=(next_slot - cutoff).total_seconds() / 60 if mode == "live" else None,
+    )
+    delayed = delayed_transport(req)
+    sensitivity = (
+        explore(delayed, model, version, coefficients, residuals=residuals) if delayed else None
     )
     # Missing leads in a partial historical receipt are NaN in memory and null in JSON.
     history = []
@@ -280,10 +330,12 @@ def issue(
         issued_at = ready_at if mode == "live" else cutoff
         last_target = cutoff + timedelta(hours=req.horizon_hours)
         for plan in result["plans"]:
-            controls = OperationalControls.from_issued(plan)
-            executable = issued_at < last_target and all(
-                start >= issued_at for start in req.control_starts(controls)
-            )
+            if req.shift_plan is not None:
+                on_schedule = plan["id"] == "no_op" or issued_at < req.shift_plan.start_at
+            else:
+                controls = OperationalControls.from_issued(plan)
+                on_schedule = all(start >= issued_at for start in req.control_starts(controls))
+            executable = issued_at < last_target and on_schedule
             plan["executable_at_issue"] = executable
             plan["available_to_recommend"] = (
                 executable
@@ -294,6 +346,23 @@ def issue(
         result["selected_at_decision"] = result["selected_plan"]
         result["review_plan_at_decision"] = result["review_plan_id"]
         result["selected_plan"], result["review_plan_id"] = select_plans(on_time)
+        if req.shift_plan is not None:
+            at_decision = review_shift(req, result, sensitivity, cutoff)
+            review = (
+                review_shift(req, result, sensitivity, issued_at)
+                if cutoff != issued_at
+                else at_decision
+            )
+            result["shift_plan"] = {**review, "live_record": record}
+            result["selected_at_decision"] = (
+                "shift-change" if at_decision["status"] == "change_supported" else "no_op"
+            )
+            result["selected_plan"] = (
+                "shift-change" if review["status"] == "change_supported" else "no_op"
+            )
+            result["review_plan_at_decision"] = result["review_plan_id"] = None
+            change = next(p for p in result["plans"] if p["id"] == "shift-change")
+            change["available_to_recommend"] = review["status"] == "change_supported"
         status = "review_required" if result["review_plan_id"] is not None else "ready"
         result.update(
             action_reference_at=cutoff.isoformat(),

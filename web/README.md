@@ -58,6 +58,8 @@ npm run fixtures                # régénère src/fixtures depuis le planificate
 
 ## Ce que montre chaque écran
 
+**Plan de garde.** Ouvrir `#/garde` pour reprendre la priorité consignée au point lits et tester un changement de bionettoyage entre deux unités sur quatre heures. Le cockpit affiche l’attente estimée dans chacune et la décision qu’aurait donnée une règle fondée sur l’ancienneté des lits à nettoyer. [Exemple, format d’entrée et évaluation synthétique](../docs/decision_support/SHIFT_PLAN_H4.md)
+
 **Unité.** La **bande de tension** (à placer, lits utilisables, sorties, données), puis
 l'**action suivante** (point focal) : l'action, les faits qui la rendent lisible, l'effet
 simulé contre « sans action » sur les mêmes scénarios, l'échéance, deux réponses. Puis le flux :

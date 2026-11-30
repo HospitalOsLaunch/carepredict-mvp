@@ -375,7 +375,35 @@ export interface UnitWaitEffect {
   requires_review: boolean;
 }
 
+export interface ShiftPlanInput {
+  recorded_at: string;
+  start_at: string;
+  end_at: string;
+  planned_unit_id: string | null;
+  alternative_unit_id: string;
+  transport_check?: {stay_id: string; known_at: string; answer_by: string; delayed_transport_at: string} | null;
+}
+
+export interface ShiftEvidence {
+  supports_change: boolean;
+  gain_patient_minutes: number;
+  gain_lower_95: number;
+  unit_wait_effects: Record<string, UnitWaitEffect>;
+}
+
+export interface ShiftPlanReview extends ShiftPlanInput {
+  status: "window_closed" | "confirm_transport" | "keep_unresolved" | "change_supported" | "keep_unit_limit" | "keep_unconfirmed";
+  nominal: ShiftEvidence;
+  delayed: ShiftEvidence | null;
+  samples: number;
+  rule_plan_id: "no_op" | "shift-change";
+  limits: Record<string, {added_minutes: number; exceedance_probability: number}>;
+  bookings: Array<{stay_id: string; unit_id: string; transport_at: string; smr_at: string}>;
+  live_record: {id: string; received_at: string} | null;
+}
+
 export interface OperationalScenarios {
+  shift_plan?: ShiftPlanReview;
   hospital_id?: string;
   bundle_id?: string;
   interval_source?: "scenario_draws" | "local_factual_residuals";

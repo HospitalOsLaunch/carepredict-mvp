@@ -17,10 +17,13 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
+    const headers = new Headers(init?.headers);
+    headers.set("Content-Type", "application/json");
+    headers.set("Accept", "application/json");
     const response = await fetch(`${BASE}${path}`, {
       ...init,
       signal: controller.signal,
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      headers,
     });
     if (!response.ok) {
       let detail = response.statusText;
@@ -39,7 +42,9 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
 }
 
 export const api = {
-  latentScenarios: (body: unknown) => call<OperationalScenarios>("/hybrid/latent/scenarios", {method: "POST", body: JSON.stringify(body)}),
+  latentScenarios: (body: unknown, deliveryKey?: string) =>
+    call<OperationalScenarios>("/hybrid/latent/scenarios", {method: "POST", body: JSON.stringify(body),
+      headers: deliveryKey ? {"Idempotency-Key": deliveryKey} : undefined}),
   replayLatentScenarios: (body: unknown) =>
     call<OperationalScenarios>("/hybrid/latent/scenarios/replay", { method: "POST", body: JSON.stringify(body) }),
   archivedLatentScenarios: (forecastId: string) =>

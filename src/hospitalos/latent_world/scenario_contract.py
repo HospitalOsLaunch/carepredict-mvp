@@ -246,6 +246,43 @@ class Candidate(OperationalControls):
         )
 
 
+class TransportCheck(Closed):
+    """A reported possible delay, and the time at which dispatch can clarify it."""
+
+    stay_id: Identifier
+    known_at: datetime
+    answer_by: datetime
+    delayed_transport_at: datetime
+
+    @field_validator("known_at", "answer_by", "delayed_transport_at")
+    @classmethod
+    def utc(cls, value: datetime) -> datetime:
+        return instant(value)
+
+
+class ShiftPlan(Closed):
+    """One recorded dispatch window and one change to its cleaning priority."""
+
+    recorded_at: datetime
+    start_at: datetime
+    end_at: datetime
+    planned_unit_id: Identifier | None
+    alternative_unit_id: Identifier
+    transport_check: TransportCheck | None = None
+
+    @field_validator("recorded_at", "start_at", "end_at")
+    @classmethod
+    def utc(cls, value: datetime) -> datetime:
+        return instant(value)
+
+    def priority(self, unit: str, decision: datetime) -> CleaningPriority:
+        return CleaningPriority(
+            unit_id=unit,
+            start_min=(self.start_at - decision).total_seconds() / 60,
+            end_min=(self.end_at - decision).total_seconds() / 60,
+        )
+
+
 class ScenarioRequest(Closed):
     origin: Origin
     context: dict[Identifier, Bulletin]
@@ -261,6 +298,7 @@ class ScenarioRequest(Closed):
     flow_readout: Readout | None = None
     departure_bookings: Annotated[tuple[DepartureBooking, ...], Field(max_length=64)] = ()
     planning_policy: Literal["standard", "verified_short_actions"] = "standard"
+    shift_plan: ShiftPlan | None = None
 
     @property
     def steps(self) -> int:
@@ -341,6 +379,8 @@ class ScenarioRequest(Closed):
                 ):
                     raise ValueError("Require a unique, already offered, earlier dedicated slot")
                 offers[offer.id] = (b.stay_id, offer.resource)
+        if self.shift_plan is not None:
+            self.check_shift_plan(ids)
         counts = Counter(s.unit_id for s in self.stays)
         for u, r in self.origin.history[-1].wards.items():
             if counts[u] != r.occupied or not float(r.waiting).is_integer():
@@ -375,6 +415,45 @@ class ScenarioRequest(Closed):
             if aligned is not None:
                 self.check_plan(aligned)
         return self
+
+    def check_shift_plan(self, units: set[str]) -> None:
+        plan = self.shift_plan
+        assert plan is not None
+        if (
+            self.horizon_hours != 4
+            or len(units) != 2
+            or self.bed_turnover is None
+            or self.generate_plans
+            or self.plans
+        ):
+            raise ValueError(
+                "A shift comparison requires two wards, H4, a cleaning census and no other plans"
+            )
+        if (
+            plan.alternative_unit_id not in units
+            or (plan.planned_unit_id is not None and plan.planned_unit_id not in units)
+            or plan.alternative_unit_id == plan.planned_unit_id
+        ):
+            raise ValueError("Require one change of cleaning priority within the observed wards")
+        at = self.origin.at
+        if plan.start_at < at:
+            raise ValueError("The shift window has already started")
+        if not plan.recorded_at <= at <= plan.start_at < plan.end_at <= at + timedelta(hours=4):
+            raise ValueError(
+                "Record the initial plan by the decision and compare a future window within H4"
+            )
+        check = plan.transport_check
+        if check is not None:
+            booking = next((b for b in self.departure_bookings if b.stay_id == check.stay_id), None)
+            if (
+                booking is None
+                or not booking.available_at <= check.known_at <= at
+                or not check.known_at <= check.answer_by <= check.delayed_transport_at
+                or check.delayed_transport_at <= booking.transport_at
+            ):
+                raise ValueError(
+                    "A transport check needs a known booking, later slot and dated answer"
+                )
 
     def control_starts(self, controls: OperationalControls) -> list[datetime]:
         starts = [self.origin.at + timedelta(minutes=m.start_min) for m in controls.moves]

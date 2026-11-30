@@ -87,7 +87,9 @@ def register_latent_routes(
             return issue(
                 world(),
                 request,
-                request.model_dump(mode="json"),
+                request.model_dump(
+                    mode="json", exclude={"shift_plan"} if request.shift_plan is None else set()
+                ),
                 request.origin.at,
                 "replay",
                 instant(clock()),

@@ -1,0 +1,612 @@
+{
+  "packet": {
+    "origin": {
+      "hospital_id": "S9050",
+      "at": "2026-06-11T08:00:00Z",
+      "configuration_available_at": "2026-06-11T08:00:00Z",
+      "wards": [
+        {
+          "id": "U0",
+          "beds": 16,
+          "nurses": 2.6464079994699823,
+          "arrivals_per_hour": 4.017091589719973
+        },
+        {
+          "id": "U1",
+          "beds": 13,
+          "nurses": 2.93370107289849,
+          "arrivals_per_hour": 2.7433967672392834
+        }
+      ],
+      "edges": [
+        {
+          "source": "U0",
+          "target": "U1",
+          "weight": 0.5537506601087574
+        },
+        {
+          "source": "U1",
+          "target": "U0",
+          "weight": 0.5018030193502265
+        }
+      ],
+      "history": [
+        {
+          "at": "2026-06-11T05:30:00Z",
+          "available_at": "2026-06-11T05:30:00Z",
+          "wards": {
+            "U0": {
+              "waiting": 0.0,
+              "occupied": 12.0,
+              "nursing_backlog_minutes": 37.90303386242536,
+              "arrivals": 1.0,
+              "staffing_delta": 0.0
+            },
+            "U1": {
+              "waiting": 6.0,
+              "occupied": 10.0,
+              "nursing_backlog_minutes": 63.88259798865586,
+              "arrivals": 2.0,
+              "staffing_delta": 0.0
+            }
+          }
+        },
+        {
+          "at": "2026-06-11T06:00:00Z",
+          "available_at": "2026-06-11T06:00:00Z",
+          "wards": {
+            "U0": {
+              "waiting": 0.0,
+              "occupied": 10.0,
+              "nursing_backlog_minutes": 27.06184245396608,
+              "arrivals": 1.0,
+              "staffing_delta": 0.0
+            },
+            "U1": {
+              "waiting": 5.0,
+              "occupied": 11.0,
+              "nursing_backlog_minutes": 63.9509179522844,
+              "arrivals": 2.0,
+              "staffing_delta": 0.0
+            }
+          }
+        },
+        {
+          "at": "2026-06-11T06:30:00Z",
+          "available_at": "2026-06-11T06:30:00Z",
+          "wards": {
+            "U0": {
+              "waiting": 0.0,
+              "occupied": 10.0,
+              "nursing_backlog_minutes": 17.545728760557267,
+              "arrivals": 2.0,
+              "staffing_delta": 0.0
+            },
+            "U1": {
+              "waiting": 3.0,
+              "occupied": 13.0,
+              "nursing_backlog_minutes": 66.0891443427712,
+              "arrivals": 2.0,
+              "staffing_delta": 0.0
+            }
+          }
+        },
+        {
+          "at": "2026-06-11T07:00:00Z",
+          "available_at": "2026-06-11T07:00:00Z",
+          "wards": {
+            "U0": {
+              "waiting": 0.0,
+              "occupied": 8.0,
+              "nursing_backlog_minutes": 5.3580673218765655,
+              "arrivals": 0.0,
+              "staffing_delta": 0.0
+            },
+            "U1": {
+              "waiting": 3.0,
+              "occupied": 13.0,
+              "nursing_backlog_minutes": 58.05481179912794,
+              "arrivals": 2.0,
+              "staffing_delta": 0.0
+            }
+          }
+        },
+        {
+          "at": "2026-06-11T07:30:00Z",
+          "available_at": "2026-06-11T07:30:00Z",
+          "wards": {
+            "U0": {
+              "waiting": 0.0,
+              "occupied": 6.0,
+              "nursing_backlog_minutes": 0.0,
+              "arrivals": 0.0,
+              "staffing_delta": 0.0
+            },
+            "U1": {
+              "waiting": 1.0,
+              "occupied": 13.0,
+              "nursing_backlog_minutes": 53.998733832839015,
+              "arrivals": 1.0,
+              "staffing_delta": 0.0
+            }
+          }
+        },
+        {
+          "at": "2026-06-11T08:00:00Z",
+          "available_at": "2026-06-11T08:00:00Z",
+          "wards": {
+            "U0": {
+              "waiting": 0.0,
+              "occupied": 7.0,
+              "nursing_backlog_minutes": 1.6975243347422058,
+              "arrivals": 3.0,
+              "staffing_delta": 0.0
+            },
+            "U1": {
+              "waiting": 0.0,
+              "occupied": 11.0,
+              "nursing_backlog_minutes": 35.03063098135912,
+              "arrivals": 1.0,
+              "staffing_delta": 0.0
+            }
+          }
+        }
+      ],
+      "commitments": []
+    },
+    "context": {
+      "U0": {
+        "issued_at": "2026-06-11T07:40:00Z",
+        "source": "synthetic-bulletin",
+        "programmed_activity": [
+          1.1599550888241095,
+          1.2570628870643583,
+          1.11944427831078,
+          1.4019123946866796,
+          1.1844786702546481,
+          0.7076464927327276,
+          0.8965514987829695,
+          0.6160766149863446
+        ],
+        "weather_anomaly": [
+          -0.4414778364480345,
+          0.04618629864295659,
+          -0.15758053886203519,
+          -0.8994445137602792,
+          -0.237631500610345,
+          -0.22322909730517226,
+          0.10036411980667245,
+          -0.17296097012415687
+        ],
+        "gathering_activity": [
+          1.841805454035343,
+          1.7401483120207275,
+          0.7745652597857458,
+          1.2419409548240576,
+          0.9210839380857199,
+          1.5240703660762334,
+          2.226368868195188,
+          2.3102891316358884
+        ]
+      },
+      "U1": {
+        "issued_at": "2026-06-11T07:40:00Z",
+        "source": "synthetic-bulletin",
+        "programmed_activity": [
+          -1.229159646189836,
+          -1.409254996323993,
+          -1.1472007667899378,
+          -1.5976469064574312,
+          -1.916460786556991,
+          -1.6305101416050132,
+          -1.7447649523607511,
+          -1.4659398221503104
+        ],
+        "weather_anomaly": [
+          1.358341641413755,
+          1.157785704041983,
+          1.5877857049083026,
+          2.0,
+          1.1026622551817828,
+          1.1534744737433134,
+          1.805539462939084,
+          1.2964278867053964
+        ],
+        "gathering_activity": [
+          -0.10206685664929704,
+          -0.0674296184572763,
+          -0.2653212475547839,
+          -0.4397585921198008,
+          -0.7637448547496535,
+          -0.020647750615077454,
+          -0.6951886283776749,
+          -0.4235829722811008
+        ]
+      }
+    },
+    "stays": [
+      {
+        "id": "U0-S0",
+        "unit_id": "U0",
+        "admitted_at": "2026-06-08T14:51:46.897095Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": true
+      },
+      {
+        "id": "U0-S1",
+        "unit_id": "U0",
+        "admitted_at": "2026-06-09T05:06:51.177179Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U0-S2",
+        "unit_id": "U0",
+        "admitted_at": "2026-06-09T14:48:22.425289Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": true
+      },
+      {
+        "id": "U0-S3",
+        "unit_id": "U0",
+        "admitted_at": "2026-06-10T18:58:11.173256Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U0-S4",
+        "unit_id": "U0",
+        "admitted_at": "2026-06-10T21:10:27.563515Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": true
+      },
+      {
+        "id": "U0-S5",
+        "unit_id": "U0",
+        "admitted_at": "2026-06-10T21:02:37.344558Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": false,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U0-S6",
+        "unit_id": "U0",
+        "admitted_at": "2026-06-10T08:52:48.800876Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U1-S0",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-09T23:38:11.711663Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U1-S1",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-08T12:13:03.248424Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": true
+      },
+      {
+        "id": "U1-S2",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-11T05:17:57.394375Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": false,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U1-S3",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-09T11:21:05.626090Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U1-S4",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-10T12:28:05.671605Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U1-S5",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-11T00:24:54.643757Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": true
+      },
+      {
+        "id": "U1-S6",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-09T04:53:54.802510Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": false,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U1-S7",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-09T21:27:12.664348Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": false,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U1-S8",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-10T21:29:20.980823Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": true,
+        "complex_discharge_at_admission": true
+      },
+      {
+        "id": "U1-S9",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-11T05:21:28.410035Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": false,
+        "complex_discharge_at_admission": false
+      },
+      {
+        "id": "U1-S10",
+        "unit_id": "U1",
+        "admitted_at": "2026-06-10T11:31:23.012885Z",
+        "available_at": "2026-06-11T08:00:00Z",
+        "planned": false,
+        "complex_discharge_at_admission": false
+      }
+    ],
+    "thresholds": {
+      "U0": {
+        "minimum_nurses": 2.0,
+        "queue_patients": 5,
+        "occupied_fraction": 0.92,
+        "outstanding_nursing_minutes": 80.0,
+        "max_added_wait_patient_minutes": 0.0,
+        "max_wait_exceedance_probability": 0.0
+      },
+      "U1": {
+        "minimum_nurses": 2.0,
+        "queue_patients": 4,
+        "occupied_fraction": 0.92,
+        "outstanding_nursing_minutes": 65.0,
+        "max_added_wait_patient_minutes": 0.0,
+        "max_wait_exceedance_probability": 0.0
+      }
+    },
+    "plans": [],
+    "generate_plans": false,
+    "samples": 64,
+    "seed": 11194852,
+    "alert_probability": 0.5,
+    "horizon_hours": 4,
+    "bed_turnover": {
+      "observed_at": "2026-06-11T08:00:00Z",
+      "available_at": "2026-06-11T08:00:00Z",
+      "teams": 1,
+      "service_minutes": {
+        "U0": 44.0,
+        "U1": 58.0
+      },
+      "jobs": [
+        {
+          "bed_id": "bed-0",
+          "unit_id": "U0",
+          "dirty_since": "2026-06-11T06:58:00Z",
+          "started_at": "2026-06-11T07:52:00Z",
+          "expected_ready_at": "2026-06-11T08:32:00Z"
+        },
+        {
+          "bed_id": "bed-1",
+          "unit_id": "U0",
+          "dirty_since": "2026-06-11T06:58:00Z",
+          "started_at": null,
+          "expected_ready_at": null
+        },
+        {
+          "bed_id": "bed-2",
+          "unit_id": "U0",
+          "dirty_since": "2026-06-11T07:46:00Z",
+          "started_at": null,
+          "expected_ready_at": null
+        },
+        {
+          "bed_id": "bed-0",
+          "unit_id": "U1",
+          "dirty_since": "2026-06-11T07:46:00Z",
+          "started_at": null,
+          "expected_ready_at": null
+        }
+      ],
+      "confirmed_priority": null
+    },
+    "flow_readout": null,
+    "departure_bookings": [
+      {
+        "stay_id": "U1-S0",
+        "available_at": "2026-06-11T08:00:00Z",
+        "ready_at": "2026-06-11T08:00:00Z",
+        "transport_at": "2026-06-11T09:45:00Z",
+        "smr_at": "2026-06-11T08:45:00Z",
+        "handoff_median_minutes": 15.0,
+        "offers": []
+      }
+    ],
+    "planning_policy": "standard",
+    "shift_plan": {
+      "recorded_at": "2026-06-11T07:55:00Z",
+      "start_at": "2026-06-11T08:30:00Z",
+      "end_at": "2026-06-11T10:00:00Z",
+      "planned_unit_id": "U1",
+      "alternative_unit_id": "U0",
+      "transport_check": {
+        "stay_id": "U1-S0",
+        "known_at": "2026-06-11T08:00:00Z",
+        "answer_by": "2026-06-11T08:15:00Z",
+        "delayed_transport_at": "2026-06-11T10:45:00Z"
+      }
+    }
+  },
+  "reviews": {
+    "U1": {
+      "recorded_at": "2026-06-11T07:55:00Z",
+      "start_at": "2026-06-11T08:30:00Z",
+      "end_at": "2026-06-11T10:00:00Z",
+      "planned_unit_id": "U1",
+      "alternative_unit_id": "U0",
+      "transport_check": {
+        "stay_id": "U1-S0",
+        "known_at": "2026-06-11T08:00:00Z",
+        "answer_by": "2026-06-11T08:15:00Z",
+        "delayed_transport_at": "2026-06-11T10:45:00Z"
+      },
+      "status": "keep_unit_limit",
+      "nominal": {
+        "supports_change": false,
+        "gain_patient_minutes": 39.609375,
+        "gain_lower_95": 24.525419313684537,
+        "unit_wait_effects": {
+          "U0": {
+            "expected_added_patient_minutes": -164.296875,
+            "probability_worse": 0.0,
+            "probability_above_limit": 0.0,
+            "requires_review": false
+          },
+          "U1": {
+            "expected_added_patient_minutes": 124.6875,
+            "probability_worse": 0.953125,
+            "probability_above_limit": 0.953125,
+            "requires_review": true
+          }
+        }
+      },
+      "delayed": {
+        "supports_change": false,
+        "gain_patient_minutes": 39.609375,
+        "gain_lower_95": 24.525419313684537,
+        "unit_wait_effects": {
+          "U0": {
+            "expected_added_patient_minutes": -164.296875,
+            "probability_worse": 0.0,
+            "probability_above_limit": 0.0,
+            "requires_review": false
+          },
+          "U1": {
+            "expected_added_patient_minutes": 124.6875,
+            "probability_worse": 0.953125,
+            "probability_above_limit": 0.953125,
+            "requires_review": true
+          }
+        }
+      },
+      "samples": 64,
+      "rule_plan_id": "shift-change",
+      "limits": {
+        "U0": {
+          "added_minutes": 0.0,
+          "exceedance_probability": 0.0
+        },
+        "U1": {
+          "added_minutes": 0.0,
+          "exceedance_probability": 0.0
+        }
+      },
+      "bookings": [
+        {
+          "stay_id": "U1-S0",
+          "unit_id": "U1",
+          "transport_at": "2026-06-11T09:45:00+00:00",
+          "smr_at": "2026-06-11T08:45:00+00:00"
+        }
+      ],
+      "live_record": null
+    },
+    "U0": {
+      "recorded_at": "2026-06-11T08:00:00Z",
+      "start_at": "2026-06-11T08:30:00Z",
+      "end_at": "2026-06-11T10:00:00Z",
+      "planned_unit_id": "U0",
+      "alternative_unit_id": "U1",
+      "transport_check": {
+        "stay_id": "U1-S0",
+        "known_at": "2026-06-11T08:00:00Z",
+        "answer_by": "2026-06-11T08:15:00Z",
+        "delayed_transport_at": "2026-06-11T10:45:00Z"
+      },
+      "status": "keep_unit_limit",
+      "nominal": {
+        "supports_change": false,
+        "gain_patient_minutes": -39.609375,
+        "gain_lower_95": -54.69333068631546,
+        "unit_wait_effects": {
+          "U0": {
+            "expected_added_patient_minutes": 164.296875,
+            "probability_worse": 0.953125,
+            "probability_above_limit": 0.953125,
+            "requires_review": true
+          },
+          "U1": {
+            "expected_added_patient_minutes": -124.6875,
+            "probability_worse": 0.0,
+            "probability_above_limit": 0.0,
+            "requires_review": false
+          }
+        }
+      },
+      "delayed": {
+        "supports_change": false,
+        "gain_patient_minutes": -39.609375,
+        "gain_lower_95": -54.69333068631546,
+        "unit_wait_effects": {
+          "U0": {
+            "expected_added_patient_minutes": 164.296875,
+            "probability_worse": 0.953125,
+            "probability_above_limit": 0.953125,
+            "requires_review": true
+          },
+          "U1": {
+            "expected_added_patient_minutes": -124.6875,
+            "probability_worse": 0.0,
+            "probability_above_limit": 0.0,
+            "requires_review": false
+          }
+        }
+      },
+      "samples": 64,
+      "rule_plan_id": "no_op",
+      "limits": {
+        "U0": {
+          "added_minutes": 0.0,
+          "exceedance_probability": 0.0
+        },
+        "U1": {
+          "added_minutes": 0.0,
+          "exceedance_probability": 0.0
+        }
+      },
+      "bookings": [
+        {
+          "stay_id": "U1-S0",
+          "unit_id": "U1",
+          "transport_at": "2026-06-11T09:45:00+00:00",
+          "smr_at": "2026-06-11T08:45:00+00:00"
+        }
+      ],
+      "live_record": null
+    }
+  }
+}

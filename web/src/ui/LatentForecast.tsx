@@ -5,6 +5,7 @@ import type { FactualReceipt, OperationalScenarios } from "../api/types";
 import origin from "../fixtures/latent-origin.json";
 import operations from "../fixtures/latent-operations.json";
 import bedTurnover from "../fixtures/latent-bed-turnover.json";
+import { ShiftPlanResult } from "./ShiftPlan";
 
 const num = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
 const signed = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
@@ -206,6 +207,7 @@ function FactualFollowup({result}: {result: OperationalScenarios}) {
     : <><p>Le fichier JSON contient les identifiants de cette prévision et de l’établissement, le plan effectivement exécuté
       (<code>executed_plan_id</code>) ou ses actions réelles (<code>executed_exposure</code>), les relevés par unité
       (<code>frames</code>) et leur date de disponibilité (<code>available_at</code>).</p>
+      {result.shift_plan && <p>Déclarer <code>no_op</code> pour le plan consigné ou <code>shift-change</code> pour la priorité modifiée.</p>}
       <label>Suivi observé <input type="file" accept=".json,application/json" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
       <button type="button" disabled={busy || !file} onClick={() => void submit()}>Enregistrer le suivi</button></>}
     {error && <p role="alert">{error}</p>}
@@ -230,11 +232,11 @@ function ArchivedForecast({ id }: { id: string }) {
     return () => { active = false; };
   }, [id]);
   return <>
-    <p><a href="#/latent">Ouvrir la garde synthétique</a></p>
+    <p>{result?.shift_plan ? <a href="#/garde">Retour au plan de garde</a> : <a href="#/latent">Ouvrir la garde synthétique</a>}</p>
     {__DEMO_ONLY__ ? <p role="status">La lecture des archives nécessite l’API locale du world model.</p>
       : error ? <p role="alert">{error}</p>
       : result ? <><p>{result.mode === "replay" ? "Rejeu archivé" : "Prévision archivée"} · enregistré le {dateTime.format(new Date(result.recorded_at))} · heures de Paris</p>
-          <ScenarioResult result={result} archived />
+          {result.shift_plan ? <ShiftPlanResult review={result.shift_plan} archived /> : <ScenarioResult result={result} archived />}
           {result.mode === "live" && result.hospital_id && <FactualFollowup key={result.forecast_id} result={result}/>}</>
       : <p role="status">Lecture de la prévision archivée…</p>}
   </>;
@@ -393,6 +395,6 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
 export function LatentForecast({ archiveId = null }: { archiveId?: string | null }) {
   return <section className="section" aria-labelledby="latent-title">
     <header className="page-head"><h1 id="latent-title">Tensions et trajectoires</h1></header>
-    {archiveId ? <ArchivedForecast key={archiveId} id={archiveId} /> : <SyntheticShift />}
+    {archiveId ? <ArchivedForecast key={archiveId} id={archiveId} /> : <><p><a href="#/garde">Tester mon plan de garde</a></p><SyntheticShift /></>}
   </section>;
 }

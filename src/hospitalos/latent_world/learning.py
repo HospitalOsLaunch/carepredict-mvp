@@ -168,6 +168,10 @@ class OnlineWorld:
                 "heads_sha TEXT NOT NULL, result TEXT NOT NULL)"
             )
             db.execute(
+                "CREATE TABLE IF NOT EXISTS shift_plan_records(id TEXT PRIMARY KEY, "
+                "initial_plan TEXT NOT NULL, received_at TEXT NOT NULL)"
+            )
+            db.execute(
                 "CREATE TABLE IF NOT EXISTS previous_graphs(hospital_id TEXT, version INTEGER, "
                 "cutoff TEXT NOT NULL, weights BLOB NOT NULL, PRIMARY KEY(hospital_id,version))"
             )
@@ -337,8 +341,15 @@ class OnlineWorld:
                 )
         if controls.moves or controls.cleaning_priority or controls.departure_offer_ids:
             actual = Candidate(id="observed", **controls.model_dump())
-            ScenarioRequest.model_validate({**req.model_dump(), "plans": [actual]})
-            if any(start < issued_at for start in req.control_starts(controls)):
+            ScenarioRequest.model_validate(
+                {**req.model_dump(), "shift_plan": None, "plans": [actual]}
+            )
+            keeping_shift = req.shift_plan is not None and any(
+                p["id"] == "no_op" and OperationalControls.from_issued(p) == controls for p in arms
+            )
+            if not keeping_shift and any(
+                start < issued_at for start in req.control_starts(controls)
+            ):
                 raise ValueError("Actual new control precedes scenario delivery")
         matched = next((p for p in arms if OperationalControls.from_issued(p) == controls), None)
         return rows, controls, matched
