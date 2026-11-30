@@ -1,18 +1,24 @@
 import json
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from copy import deepcopy
 from datetime import datetime, timedelta
 from itertools import islice
 from pathlib import Path
+from threading import Event
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from hospitalos.latent_world import scenario_archive, scenarios
 from hospitalos.latent_world.scenario_contract import Candidate, ScenarioRequest
 from hospitalos.latent_world.shift_plan import review_shift
+from scripts.latent_bed_turnover_benchmark import graph
 from scripts.latent_bed_turnover_data import realized, shifts
 from services.api.hybrid_app import create_app
 
@@ -92,6 +98,37 @@ def test_shift_replay_compares_the_recorded_plan_in_paired_worlds(tmp_path: Path
         assert replay(raw) == issued and reverse["forecast_id"] != issued["forecast_id"]
 
 
+@pytest.mark.parametrize(
+    ("readout", "same_opening", "graph_calls"),
+    [("work_only", False, 1), ("action_state", True, 1), ("no_latent", False, 0)],
+)
+def test_transport_sensitivity_matches_a_full_independent_replay(
+    readout: str,
+    same_opening: bool,
+    graph_calls: int,
+) -> None:
+    req = example()
+    at = req.origin.at
+    packet = req.model_dump(mode="json")
+    packet["flow_readout"] = readout
+    if same_opening:
+        packet["departure_bookings"][0]["smr_at"] = (at + timedelta(minutes=200)).isoformat()
+    lagged, _ = scenario_archive.receive_request(packet, at + timedelta(minutes=7.5))
+    with (
+        patch.object(scenarios, "latent_path", wraps=scenarios.latent_path) as paths,
+        patch.object(scenarios, "common_tape", wraps=scenarios.common_tape) as tapes,
+        patch.object(scenarios, "simulate", wraps=scenarios.simulate) as simulations,
+    ):
+        combined = scenarios.explore(lagged, graph(), 0)["shift_plan"]
+        assert paths.call_count == graph_calls and tapes.call_count == 2
+        assert simulations.call_count == (4 if same_opening else 8)
+    # Recompute the complete delayed report through the nominal-only entry point.
+    check = packet["shift_plan"].pop("transport_check")
+    packet["departure_bookings"][0]["transport_at"] = check["delayed_transport_at"]
+    delayed, _ = scenario_archive.receive_request(packet, lagged.origin.at)
+    assert combined["delayed"] == scenarios.explore(delayed, graph(), 0)["shift_plan"]["nominal"]
+
+
 def test_live_shift_is_sealed_before_results_and_keeps_absolute_appointments(
     tmp_path: Path,
 ) -> None:
@@ -108,6 +145,7 @@ def test_live_shift_is_sealed_before_results_and_keeps_absolute_appointments(
         response = client.post(ENDPOINT, json=raw, headers={"Idempotency-Key": "point-lits"})
         assert response.status_code == 200, response.text
         r = response.json()
+        assert response.headers["X-HospitalOS-Received-At"] == received.isoformat()
         assert r["shift_plan"]["live_record"]["received_at"] == received.isoformat()
         assert r["shift_plan"]["status"] == "window_closed"
         assert r["shift_plan"]["rule_plan_id"] == r["selected_plan"] == "no_op"
@@ -115,9 +153,9 @@ def test_live_shift_is_sealed_before_results_and_keeps_absolute_appointments(
         for arm in r["plans"]:
             assert received + timedelta(minutes=arm["cleaning_priority"]["start_min"]) == p.start_at
     with TestClient(create_app(clock=lambda: delivered, latent_database=db)) as client:
-        assert (
-            client.post(ENDPOINT, json=raw, headers={"Idempotency-Key": "point-lits"}).json() == r
-        )
+        retry = client.post(ENDPOINT, json=raw, headers={"Idempotency-Key": "point-lits"})
+        assert retry.json() == r
+        assert retry.headers["X-HospitalOS-Received-At"] == delivered.isoformat()
         assert client.get(f"{ENDPOINT}/{r['forecast_id']}").json() == r
         assert client.post(ENDPOINT, json=raw).status_code == 422
 
@@ -136,9 +174,76 @@ def test_live_shift_is_sealed_before_results_and_keeps_absolute_appointments(
             assert sorted(pool.map(submit, (raw, other))) == [200, 409]
 
 
+def test_conflicting_retry_cannot_seal_another_shift_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    req = example()
+    assert req.shift_plan
+    first = req.model_dump(mode="json")
+    other = deepcopy(first)
+    other["shift_plan"]["end_at"] = (req.shift_plan.end_at + timedelta(minutes=15)).isoformat()
+    entered, release = Event(), Event()
+
+    def pause_first(packet: ScenarioRequest, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        if packet.shift_plan == req.shift_plan:
+            entered.set()
+            assert release.wait(10)
+        return scenarios.explore(packet, *args, **kwargs)
+
+    monkeypatch.setattr(scenario_archive, "explore", pause_first)
+    with (
+        TestClient(
+            create_app(clock=lambda: req.origin.at, latent_database=tmp_path / "claim")
+        ) as c,
+        ThreadPoolExecutor(1) as pool,
+    ):
+        headers = {"Idempotency-Key": "same-delivery"}
+        pending = pool.submit(c.post, ENDPOINT, json=first, headers=headers)
+        try:
+            assert entered.wait(10)
+            collision = c.post(ENDPOINT, json=other, headers=headers)
+        finally:
+            release.set()
+        response = pending.result()
+        other["shift_plan"].update(planned_unit_id="U0", alternative_unit_id="U1")
+        corrected = c.post(ENDPOINT, json=other, headers={"Idempotency-Key": "second-delivery"})
+        assert (response.status_code, collision.status_code, corrected.status_code) == (
+            200,
+            409,
+            200,
+        )
+        assert c.post(ENDPOINT, json=first, headers=headers).json() == response.json()
+
+
+def test_interrupted_live_calculation_can_resume_its_original_key_and_plan(tmp_path: Path) -> None:
+    req = example()
+    raw = req.model_dump(mode="json")
+    at = req.origin.at
+    db = tmp_path / "interrupted"
+    key = {"Idempotency-Key": "point"}
+    with (
+        TestClient(
+            create_app(clock=lambda: at, latent_database=db), raise_server_exceptions=False
+        ) as c,
+        patch.object(scenario_archive, "explore", side_effect=RuntimeError("interrupted")),
+    ):
+        assert c.post(ENDPOINT, json=raw, headers=key).status_code == 500
+    with TestClient(create_app(clock=lambda: at + timedelta(seconds=1), latent_database=db)) as c:
+        assert (
+            c.post(ENDPOINT, json={**raw, "seed": raw["seed"] + 1}, headers=key).status_code == 409
+        )
+        retry = c.post(ENDPOINT, json=raw, headers=key)
+        assert retry.status_code == 200
+        assert retry.json()["shift_plan"]["live_record"]["received_at"] == at.isoformat()
+        assert c.post(ENDPOINT, json=raw, headers=key).json() == retry.json()
+    with closing(sqlite3.connect(db)) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM scenario_pending_keys").fetchone() == (0,)
+
+
 @pytest.mark.parametrize("by_id", [True, False])
+@pytest.mark.parametrize("inherited", [True, False])
 def test_only_the_attested_shift_exposure_enters_the_factual_followup(
-    tmp_path: Path, by_id: bool
+    tmp_path: Path, by_id: bool, inherited: bool
 ) -> None:
     req = example()
     shift = req.shift_plan
@@ -148,6 +253,16 @@ def test_only_the_attested_shift_exposure_enters_the_factual_followup(
     # The clinical team's existing priority can already have started at delivery.
     shift = shift.model_copy(update={"start_at": at})
     req = req.model_copy(update={"shift_plan": shift})
+    if inherited:
+        packet = req.model_dump(mode="json")
+        packet["shift_plan"]["planned_unit_id"] = None
+        packet["bed_turnover"]["confirmed_priority"] = {
+            "unit_id": planned_unit,
+            "start_at": at.isoformat(),
+            "end_at": shift.end_at.isoformat(),
+            "available_at": at.isoformat(),
+        }
+        req = ScenarioRequest.model_validate(packet)
     issued_at = at + timedelta(seconds=3)
     end = at + timedelta(hours=4)
     ticks = iter((at, issued_at, end))
@@ -157,6 +272,22 @@ def test_only_the_attested_shift_exposure_enters_the_factual_followup(
         response = client.post(ENDPOINT, json=req.model_dump(mode="json"))
         assert response.status_code == 200, response.text
         archive = response.json()
+        if inherited:
+            with closing(sqlite3.connect(tmp_path / "factual")) as db, db:
+                fid = archive["forecast_id"]
+                saved = json.loads(
+                    db.execute(
+                        "SELECT effective_request FROM scenario_issues WHERE id=?", (fid,)
+                    ).fetchone()[0]
+                )
+                assert saved["shift_plan"]["planned_unit_id"] is None
+                if by_id:
+                    # A pre-fix archive omitted the null from its stored request.
+                    del saved["shift_plan"]["planned_unit_id"]
+                    db.execute(
+                        "UPDATE scenario_issues SET effective_request=? WHERE id=?",
+                        (json.dumps(saved), fid),
+                    )
         assert archive["shift_plan"]["status"] == "window_closed"
         priority = shift.priority(planned_unit, at)
         rows = realized(req, Candidate(id="actual", cleaning_priority=priority), 836)
@@ -178,7 +309,11 @@ def test_only_the_attested_shift_exposure_enters_the_factual_followup(
         exposure = (
             {"executed_plan_id": "no_op"}
             if by_id
-            else {"executed_exposure": {"cleaning_priority": priority.model_dump(mode="json")}}
+            else {
+                "executed_exposure": {}
+                if inherited
+                else {"cleaning_priority": priority.model_dump(mode="json")}
+            }
         )
         post = client.post(
             "/hybrid/latent/outcome",
@@ -195,6 +330,60 @@ def test_only_the_attested_shift_exposure_enters_the_factual_followup(
         assert receipt["executed_arm"] == "no_op" and receipt["intervals_updated"]
         assert not receipt["graph_updated"]
         assert client.get(f"{ENDPOINT}/{archive['forecast_id']}").json() == archive
+
+
+@pytest.mark.parametrize("offset_us", [-1, 0, 1])
+@pytest.mark.parametrize("by_id", [True, False])
+def test_shift_change_receipt_obeys_the_same_delivery_boundary_as_its_id(
+    tmp_path: Path, offset_us: int, by_id: bool
+) -> None:
+    req = example()
+    at = req.origin.at
+    start = at + timedelta(minutes=5)
+    assert req.shift_plan
+    req = req.model_copy(
+        update={"shift_plan": req.shift_plan.model_copy(update={"start_at": start})}
+    )
+    ticks = iter((at, start + timedelta(microseconds=offset_us), at + timedelta(hours=4)))
+    with TestClient(create_app(clock=ticks.__next__, latent_database=tmp_path / "boundary")) as c:
+        issue = c.post(ENDPOINT, json=req.model_dump(mode="json")).json()
+        arm = next(p for p in issue["plans"] if p["id"] == "shift-change")
+        assert arm["executable_at_issue"] is (offset_us < 0)
+        frames = [
+            {
+                "at": t,
+                "available_at": t,
+                "wards": {
+                    w.id: {
+                        "waiting": int(v[0]),
+                        "occupied": int(v[1]),
+                        "nursing_backlog_minutes": v[2],
+                    }
+                    for w, v in zip(req.origin.wards, row, strict=True)
+                },
+            }
+            for t, row in zip(issue["target_times"], arm["examples"][0], strict=True)
+        ]
+        exposure = (
+            {"executed_plan_id": arm["id"]}
+            if by_id
+            else {"executed_exposure": {"cleaning_priority": arm["cleaning_priority"]}}
+        )
+        outcome = c.post(
+            "/hybrid/latent/outcome",
+            json={
+                "forecast_id": issue["forecast_id"],
+                "hospital_id": req.origin.hospital_id,
+                "available_at": frames[-1]["at"],
+                "frames": frames,
+                **exposure,
+            },
+        )
+        if offset_us < 0:
+            assert outcome.status_code == 200 and outcome.json()["executed_arm"] == arm["id"]
+        else:
+            assert outcome.status_code == 422
+            assert c.get(f"{ENDPOINT}/{issue['forecast_id']}/outcome").json() is None
 
 
 def test_transport_check_only_when_answer_is_timely_and_changes_choice() -> None:
@@ -302,6 +491,9 @@ def test_delayed_transport_can_reverse_the_issued_choice(tmp_path: Path) -> None
             },
         },
     )
+    direct = scenarios.explore(ScenarioRequest.model_validate(raw), graph(), 0)
+    assert direct["shift_plan"]["status"] == "confirm_transport"
+    assert direct["selected_plan"] == "no_op"
     db = tmp_path / "conditional"
     for elapsed, expected in ((1, "confirm_transport"), (4, "keep_unresolved")):
         ticks = iter((at, at + timedelta(minutes=elapsed)))
@@ -314,6 +506,9 @@ def test_delayed_transport_can_reverse_the_issued_choice(tmp_path: Path) -> None
             review = result["shift_plan"]
             assert review["nominal"]["supports_change"] and not review["delayed"]["supports_change"]
             assert review["status"] == expected and result["selected_plan"] == "no_op"
+            assert result["recommendation_status"] == (
+                "review_required" if expected == "confirm_transport" else "ready"
+            )
             assert not result["plans"][1]["available_to_recommend"]
             assert client.get(f"{ENDPOINT}/{result['forecast_id']}").json() == result
     raw["shift_plan"].pop("transport_check")

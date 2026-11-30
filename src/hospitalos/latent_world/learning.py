@@ -8,6 +8,7 @@ import json
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import Any, Self
 
@@ -22,7 +23,13 @@ from .calibration import intervals, pressure_context, residual_history
 from .contract import ForecastRequest, Origin, path_tensors, physical, tensors
 from .model import STEPS, GraphWorld
 from .outcomes import ScenarioOutcome, check_grid
-from .scenario_contract import Candidate, OperationalControls, ScenarioRequest
+from .scenario_contract import (
+    Candidate,
+    CleaningPriority,
+    ConfirmedCleaningPriority,
+    OperationalControls,
+    ScenarioRequest,
+)
 
 BOUNDS = tuple(range(1, 16, 2))
 Pack = tuple[Tensor, ...]
@@ -77,6 +84,86 @@ def origin_family(origin: Origin) -> str:
 def scenario_channel(req: ScenarioRequest) -> str:
     readout = req.flow_readout or "default"
     return f"scenario:{bool(req.bed_turnover)}:{bool(req.departure_bookings)}:{readout}"
+
+
+def _cleaning_windows(
+    origin: Origin,
+    inherited: ConfirmedCleaningPriority | None,
+    order: CleaningPriority | None,
+) -> list[tuple[str, datetime, datetime]]:
+    """Physical dispatch priorities shared by H4 and H8, including the observation gap."""
+    windows = []
+    if inherited:
+        windows.append((inherited.unit_id, inherited.start_at, inherited.end_at))
+    if order:
+        windows.append(
+            (
+                order.unit_id,
+                origin.at + timedelta(minutes=order.start_min),
+                origin.at + timedelta(minutes=order.end_min),
+            )
+        )
+    stop = origin.at + timedelta(hours=4)
+    clipped = [
+        (unit, max(lo, origin.observed_at), min(hi, stop))
+        for unit, lo, hi in windows
+        if lo < stop and hi > origin.observed_at
+    ]
+    bounds = sorted({t for _, lo, hi in clipped for t in (lo, hi)})
+    result: list[tuple[str, datetime, datetime]] = []
+    for lo, hi in pairwise(bounds):
+        # A new order takes precedence over the inherited one during its own window.
+        unit = next((u for u, a, b in reversed(clipped) if a <= lo < b), None)
+        if unit is not None:
+            if result and result[-1][0] == unit and result[-1][2] == lo:
+                lo = result.pop()[1]
+            result.append((unit, lo, hi))
+    return result
+
+
+def _recorded_cleaning(
+    db: sqlite3.Connection,
+    family: str,
+) -> tuple[ConfirmedCleaningPriority | None, CleaningPriority | None]:
+    row = db.execute(
+        "SELECT f.channel,s.effective_request,s.result,f.receipt FROM factual_receipts f "
+        "LEFT JOIN scenario_issues s ON s.id=f.forecast_id WHERE f.family=?",
+        (family,),
+    ).fetchone()
+    if row is None or (row[0] != "direct" and row[1] is None):
+        raise ValueError("Missing archived exposure for the overlapping follow-up")
+    if row[0] == "direct":
+        return None, None
+    census = json.loads(row[1]).get("bed_turnover") or {}
+    inherited = census.get("confirmed_priority")
+    label = json.loads(row[3])
+    plan_id = label.get("executed_plan_id")
+    if plan_id is not None:
+        arm = next(p for p in json.loads(row[2])["plans"] if p["id"] == plan_id)
+        order = arm.get("cleaning_priority")
+    else:
+        order = (label.get("executed_exposure") or {}).get("cleaning_priority")
+    return (
+        ConfirmedCleaningPriority.model_validate(inherited) if inherited else None,
+        CleaningPriority.model_validate(order) if order else None,
+    )
+
+
+def graph_training_steps(req: ScenarioRequest, controls: OperationalControls) -> int:
+    """Count eligible half-hours in complete H4 blocks, including inherited exposure."""
+    other = OperationalControls(
+        cleaning_priority=controls.cleaning_priority,
+        departure_offer_ids=controls.departure_offer_ids,
+    )
+    starts = req.control_starts(other)
+    inherited = req.bed_turnover.confirmed_priority if req.bed_turnover else None
+    if inherited is not None and inherited.end_at > req.origin.observed_at:
+        starts.append(inherited.start_at)
+    end = req.origin.at + timedelta(hours=req.horizon_hours)
+    first = min(starts, default=end)
+    if first >= end:
+        return req.steps
+    return STEPS if first >= req.origin.at + timedelta(hours=4) else 0
 
 
 def retain_initial_regime(
@@ -166,6 +253,10 @@ class OnlineWorld:
                 "input_hash TEXT NOT NULL, "
                 "packet TEXT NOT NULL, effective_request TEXT NOT NULL, graph_sha TEXT NOT NULL, "
                 "heads_sha TEXT NOT NULL, result TEXT NOT NULL)"
+            )
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS scenario_pending_keys("
+                "id TEXT PRIMARY KEY, input_hash TEXT NOT NULL)"
             )
             db.execute(
                 "CREATE TABLE IF NOT EXISTS shift_plan_records(id TEXT PRIMARY KEY, "
@@ -339,20 +430,20 @@ class OnlineWorld:
                 raise ValueError(
                     "Ambiguous nursing-only receipt: supply executed_plan_id or executed_exposure"
                 )
+        # A named arm and its exact exposure share the eligibility sealed at issue.
+        matched = next((p for p in arms if OperationalControls.from_issued(p) == controls), None)
+        if matched is not None:
+            return rows, controls, matched
+        if any(OperationalControls.from_issued(p) == controls for p in archive["plans"]):
+            raise ValueError("Executed plan must identify an arm delivered before its start")
         if controls.moves or controls.cleaning_priority or controls.departure_offer_ids:
             actual = Candidate(id="observed", **controls.model_dump())
             ScenarioRequest.model_validate(
                 {**req.model_dump(), "shift_plan": None, "plans": [actual]}
             )
-            keeping_shift = req.shift_plan is not None and any(
-                p["id"] == "no_op" and OperationalControls.from_issued(p) == controls for p in arms
-            )
-            if not keeping_shift and any(
-                start < issued_at for start in req.control_starts(controls)
-            ):
+            if any(start < issued_at for start in req.control_starts(controls)):
                 raise ValueError("Actual new control precedes scenario delivery")
-        matched = next((p for p in arms if OperationalControls.from_issued(p) == controls), None)
-        return rows, controls, matched
+        return rows, controls, None
 
     @staticmethod
     def factual_scope(db: sqlite3.Connection, origin: Origin) -> str:
@@ -412,31 +503,46 @@ class OnlineWorld:
             for m in controls.moves
             if m.start_min < 240
         )
-        p = controls.cleaning_priority
-        cleaning = (
-            (p.unit_id, p.start_min, min(240.0, p.end_min)) if p and p.start_min < 240 else None
-        )
         offers = sorted(
             (b.stay_id, o.resource, o.id, o.accept_at.isoformat(), o.slot_at.isoformat())
             for b in (req.departure_bookings if req else ())
             for o in b.offers
             if o.id in controls.departure_offer_ids and o.accept_at < origin.at + timedelta(hours=4)
         )
-        prefix = [
-            cls.canonical(ScenarioRequest.canonical_origin(origin)),
-            moves,
-            cleaning,
-            offers,
-            rows[:STEPS],
-        ]
-        fingerprint = hashlib.sha256(
-            json.dumps(prefix, sort_keys=True, allow_nan=False).encode()
-        ).hexdigest()
+
+        def fingerprint(order: CleaningPriority | None) -> str:
+            cleaning = (
+                (order.unit_id, order.start_min, min(240.0, order.end_min))
+                if order and order.start_min < 240
+                else None
+            )
+            prefix = [
+                cls.canonical(ScenarioRequest.canonical_origin(origin)),
+                moves,
+                cleaning,
+                offers,
+                rows[:STEPS],
+            ]
+            return hashlib.sha256(
+                json.dumps(prefix, sort_keys=True, allow_nan=False).encode()
+            ).hexdigest()
+
         known = db.execute(
             "SELECT steps,prefix_sha FROM factual_spans WHERE family=?", (family,)
         ).fetchall()
-        if any(length == len(rows) or sha != fingerprint for length, sha in known):
+        if any(length == len(rows) for length, _ in known):
             raise ValueError("Conflicting outcome for the same hospital and origin")
+        if known:
+            previous, previous_order = _recorded_cleaning(db, family)
+            inherited = req.bed_turnover.confirmed_priority if req and req.bed_turnover else None
+            if _cleaning_windows(
+                origin, inherited, controls.cleaning_priority
+            ) != _cleaning_windows(origin, previous, previous_order):
+                raise ValueError("Conflicting cleaning exposure over the shared follow-up")
+            # The original checksum encodes the declared order. Compare other inputs
+            # against that representation, even for receipts written by earlier versions.
+            if fingerprint(previous_order) != known[0][1]:
+                raise ValueError("Conflicting outcome for the same hospital and origin")
         if not known and (
             db.execute(
                 "SELECT 1 FROM issued WHERE family=? AND receipt IS NOT NULL", (family,)
@@ -444,7 +550,10 @@ class OnlineWorld:
             or db.execute("SELECT 1 FROM factual_receipts WHERE family=?", (family,)).fetchone()
         ):
             raise ValueError("Conflicting historical outcome without a verified prefix")
-        db.execute("INSERT INTO factual_spans VALUES(?,?,?)", (family, len(rows), fingerprint))
+        db.execute(
+            "INSERT INTO factual_spans VALUES(?,?,?)",
+            (family, len(rows), fingerprint(controls.cleaning_priority)),
+        )
         return family, min(len(rows), int(known[0][0])) if known else 0
 
     @staticmethod
@@ -487,7 +596,6 @@ class OnlineWorld:
             ).fetchone()
             matched: str | None = None
             estimate = None
-            train_graph = True
             scenario: ScenarioRequest | None = None
             if direct:
                 if not isinstance(label, Realization):
@@ -503,6 +611,7 @@ class OnlineWorld:
                 controls = OperationalControls(moves=label.executed.action)
                 moves = controls.moves
                 rows = label.trajectory
+                graph_end = len(rows)
                 channel = "direct"
                 if issued_request.action == moves:
                     estimate, matched = frozen["mean"], label.forecast_id
@@ -513,16 +622,22 @@ class OnlineWorld:
                 ).fetchone()
                 if sc is None:
                     raise ValueError("Unknown forecast identifier")
-                req = ScenarioRequest.model_validate_json(sc[0])
+                archive = json.loads(sc[1])
+                effective = json.loads(sc[0])
+                shift = effective.get("shift_plan")
+                if shift is not None and "planned_unit_id" not in shift:
+                    # Earlier writers dropped required nulls. Recover the declared
+                    # comparator from the decision that was actually shown.
+                    shift["planned_unit_id"] = archive["shift_plan"]["planned_unit_id"]
+                req = ScenarioRequest.model_validate(effective)
                 origin = req.origin
                 scenario = req
-                archive = json.loads(sc[1])
                 if archive["mode"] != "live":
                     raise ValueError("Only a live issued decision can supply a factual outcome")
                 issued_at = datetime.fromisoformat(archive["delivered_at"])
                 rows, controls, arm = self.scenario_observation(req, archive, label, issued_at)
                 moves = controls.moves
-                train_graph = not (controls.cleaning_priority or controls.departure_offer_ids)
+                graph_end = graph_training_steps(req, controls)
                 if arm is not None:
                     matched, estimate = arm["id"], arm["mean"]
                 channel = scenario_channel(req)
@@ -560,14 +675,6 @@ class OnlineWorld:
                     },
                     allow_nan=False,
                 )
-            graph_end = len(rows) if train_graph else 0
-            if not train_graph and scenario is not None and len(rows) == 2 * STEPS:
-                non_nursing = OperationalControls(
-                    cleaning_priority=controls.cleaning_priority,
-                    departure_offer_ids=controls.departure_offer_ids,
-                )
-                if min(scenario.control_starts(non_nursing)) >= origin.at + timedelta(hours=4):
-                    graph_end = STEPS
             # Use the same H4 batches in chronological order regardless of which
             # envelope arrived first. A later non-nursing action cannot erase its prefix.
             for start in range(graph_start, graph_end, STEPS):

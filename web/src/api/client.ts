@@ -13,7 +13,7 @@ export class ApiError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Promise<T> {
+async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000, receivedAt?: (at: string) => void): Promise<T> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -35,6 +35,10 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
       }
       throw new ApiError(response.status, detail);
     }
+    if (receivedAt) {
+      const received = response.headers.get("X-HospitalOS-Received-At");
+      if (received) receivedAt(received);
+    }
     return (await response.json()) as T;
   } finally {
     clearTimeout(timer);
@@ -42,9 +46,9 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000): Pro
 }
 
 export const api = {
-  latentScenarios: (body: unknown, deliveryKey?: string) =>
+  latentScenarios: (body: unknown, deliveryKey?: string, receivedAt?: (at: string) => void) =>
     call<OperationalScenarios>("/hybrid/latent/scenarios", {method: "POST", body: JSON.stringify(body),
-      headers: deliveryKey ? {"Idempotency-Key": deliveryKey} : undefined}),
+      headers: deliveryKey ? {"Idempotency-Key": deliveryKey} : undefined}, undefined, receivedAt),
   replayLatentScenarios: (body: unknown) =>
     call<OperationalScenarios>("/hybrid/latent/scenarios/replay", { method: "POST", body: JSON.stringify(body) }),
   archivedLatentScenarios: (forecastId: string) =>

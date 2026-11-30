@@ -17,8 +17,8 @@ from hospitalos.operational.contract import instant
 from .calibration import residual_history
 from .learning import OnlineWorld, decode_blob, encode_blob, load_net, scenario_channel
 from .scenario_contract import OperationalControls, ScenarioRequest
-from .scenarios import explore, heads, select_plans
-from .shift_plan import delayed_transport, review_shift
+from .scenarios import explore, heads, select_plans, validate_scenario_heads
+from .shift_plan import shift_status
 
 
 class RetryConflict(ValueError):
@@ -146,12 +146,16 @@ def _source_json(source: dict[str, Any]) -> str:
 
 
 def _cached(db: sqlite3.Connection, fid: str, packet_hash: str) -> dict[str, Any] | None:
-    row = db.execute("SELECT input_hash,result FROM scenario_issues WHERE id=?", (fid,)).fetchone()
-    if not row:
+    row = db.execute(
+        "SELECT input_hash,result FROM scenario_issues WHERE id=? UNION ALL "
+        "SELECT input_hash,NULL FROM scenario_pending_keys WHERE id=?",
+        (fid, fid),
+    ).fetchone()
+    if row is None:
         return None
     if row[0] != packet_hash:
         raise RetryConflict("Idempotency key already belongs to a different packet")
-    saved: dict[str, Any] = json.loads(row[1])
+    saved: dict[str, Any] | None = json.loads(row[1]) if row[1] is not None else None
     return saved
 
 
@@ -166,7 +170,9 @@ def previous_delivery(world: OnlineWorld, body: dict[str, Any], key: str) -> dic
         return _cached(db, fid, _sha(_source_json(body).encode()))
 
 
-def _record_shift(world: OnlineWorld, req: ScenarioRequest, received: datetime) -> dict[str, str]:
+def _record_shift(
+    db: sqlite3.Connection, req: ScenarioRequest, received: datetime
+) -> dict[str, str]:
     """Freeze the live comparator before inference, including concurrent deliveries."""
     plan = req.shift_plan
     assert plan is not None
@@ -194,18 +200,15 @@ def _record_shift(world: OnlineWorld, req: ScenarioRequest, received: datetime) 
             "inherited_priority": inherited_priority,
         }
     )
-    with closing(world.db()) as db, db:
-        db.execute(
-            "INSERT OR IGNORE INTO shift_plan_records VALUES(?,?,?)",
-            (key, initial, received.isoformat()),
-        )
-        saved, stamp = db.execute(
-            "SELECT initial_plan,received_at FROM shift_plan_records WHERE id=?", (key,)
-        ).fetchone()
-        if saved != initial:
-            raise RetryConflict(
-                "Another initial plan is already recorded for these wards and window"
-            )
+    db.execute(
+        "INSERT OR IGNORE INTO shift_plan_records VALUES(?,?,?)",
+        (key, initial, received.isoformat()),
+    )
+    saved, stamp = db.execute(
+        "SELECT initial_plan,received_at FROM shift_plan_records WHERE id=?", (key,)
+    ).fetchone()
+    if saved != initial:
+        raise RetryConflict("Another initial plan is already recorded for these wards and window")
     return {"id": key, "received_at": stamp}
 
 
@@ -285,8 +288,23 @@ def issue(
     next_slot = cutoff.replace(
         minute=30 * (cutoff.minute // 30), second=0, microsecond=0
     ) + timedelta(minutes=30)
-    record = _record_shift(world, req, received) if mode == "live" and req.shift_plan else None
     model = load_net(weight_map)
+    record = None
+    if mode == "live" and (req.shift_plan or retry_key):
+        validate_scenario_heads(req, coefficients)
+        # Bind the delivery key and its initial comparator in the same short transaction.
+        # A timely retry can resume with the same packet after an interrupted calculation.
+        with closing(world.db()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            cached = _cached(db, fid, packet_hash)
+            if cached is not None:
+                return cached
+            if retry_key:
+                db.execute(
+                    "INSERT OR IGNORE INTO scenario_pending_keys VALUES(?,?)", (fid, packet_hash)
+                )
+            if req.shift_plan:
+                record = _record_shift(db, req, received)
     result = explore(
         req,
         model,
@@ -294,10 +312,6 @@ def issue(
         coefficients,
         residuals=residuals,
         next_action_minute=(next_slot - cutoff).total_seconds() / 60 if mode == "live" else None,
-    )
-    delayed = delayed_transport(req)
-    sensitivity = (
-        explore(delayed, model, version, coefficients, residuals=residuals) if delayed else None
     )
     # Missing leads in a partial historical receipt are NaN in memory and null in JSON.
     history = []
@@ -345,25 +359,23 @@ def issue(
         on_time = [p for p in result["plans"] if p["executable_at_issue"]]
         result["selected_at_decision"] = result["selected_plan"]
         result["review_plan_at_decision"] = result["review_plan_id"]
-        result["selected_plan"], result["review_plan_id"] = select_plans(on_time)
         if req.shift_plan is not None:
-            at_decision = review_shift(req, result, sensitivity, cutoff)
-            review = (
-                review_shift(req, result, sensitivity, issued_at)
-                if cutoff != issued_at
-                else at_decision
+            review = result["shift_plan"]
+            status_at_issue = shift_status(
+                req.shift_plan, review["nominal"], review["delayed"], issued_at
             )
-            result["shift_plan"] = {**review, "live_record": record}
-            result["selected_at_decision"] = (
-                "shift-change" if at_decision["status"] == "change_supported" else "no_op"
-            )
-            result["selected_plan"] = (
-                "shift-change" if review["status"] == "change_supported" else "no_op"
-            )
-            result["review_plan_at_decision"] = result["review_plan_id"] = None
+            review.update(status=status_at_issue, live_record=record)
+            if issued_at >= req.shift_plan.start_at:
+                review["rule_plan_id"] = "no_op"
+            supported = status_at_issue == "change_supported"
+            result["selected_plan"] = "shift-change" if supported else "no_op"
             change = next(p for p in result["plans"] if p["id"] == "shift-change")
-            change["available_to_recommend"] = review["status"] == "change_supported"
-        status = "review_required" if result["review_plan_id"] is not None else "ready"
+            change["available_to_recommend"] = supported
+            needs_review = status_at_issue == "confirm_transport"
+        else:
+            result["selected_plan"], result["review_plan_id"] = select_plans(on_time)
+            needs_review = result["review_plan_id"] is not None
+        status = "review_required" if needs_review else "ready"
         result.update(
             action_reference_at=cutoff.isoformat(),
             recommendation_status=status if on_time else "elapsed_horizon",
@@ -401,10 +413,12 @@ def issue(
                 fid,
                 packet_hash,
                 _json(source),
-                world.canonical(req),
+                _json(req.model_dump(mode="json")),
                 model_hash,
                 head_hash,
                 _json(result),
             ),
         )
+        if retry_key:
+            db.execute("DELETE FROM scenario_pending_keys WHERE id=?", (fid,))
         return result

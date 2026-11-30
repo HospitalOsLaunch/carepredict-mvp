@@ -20,6 +20,7 @@ from .calibration import intervals
 from .contract import Move, path_tensors, physical
 from .model import STEPS, GraphWorld
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
+from .shift_plan import delayed_transport, review_evidence, shift_evidence
 from .turnover import TurnoverPaths
 
 Array = NDArray[np.float64]
@@ -216,6 +217,20 @@ def effective_readout(req: ScenarioRequest, weights: dict[str, Any]) -> Readout 
     return None
 
 
+def validate_scenario_heads(req: ScenarioRequest, weights: dict[str, Any]) -> Readout | None:
+    if req.origin.at < datetime.fromisoformat(weights["available_from"]):
+        raise ValueError("Origin precedes the contextual model calibration")
+    return effective_readout(req, weights)
+
+
+def _flow_latent(
+    req: ScenarioRequest, model: GraphWorld, moves: tuple[Move, ...], mode: Readout | None
+) -> Array:
+    if mode in {"no_latent", "action_observed"}:
+        return np.zeros((len(endpoints(req)), len(req.origin.wards), 3))
+    return latent_path(model, req, moves)
+
+
 def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, ...]:
     rng = np.random.default_rng(req.seed)
     n = req.samples
@@ -302,6 +317,8 @@ def simulate(
     tape: tuple[Array, ...],
     cleaning_priority: CleaningPriority | None = None,
     departure_offer_ids: tuple[str, ...] = (),
+    *,
+    latent: Array | None = None,
 ) -> Array:
     """Samples by half-hour, scenario, unit, then queue/occupied/work/arrivals/admitted/exited."""
     inflow, old_exits, admit_u, exit_u, noise = tape[:5]
@@ -325,11 +342,8 @@ def simulate(
     recurrent = mode in {"action_state", "action_observed"}
     static_mode = "no_latent" if recurrent else mode
     flow = weights["turnover_readouts"][static_mode] if static_mode else weights
-    latent = (
-        np.zeros((len(inflow), len(beds), 3))
-        if mode in {"no_latent", "action_observed"}
-        else latent_path(model, req, moves)
-    )
+    if latent is None:
+        latent = _flow_latent(req, model, moves, mode)
     now = [req.origin.history[-1].wards[w.id] for w in req.origin.wards]
     n = req.samples
     action_flow = ActionFlowPaths(weights["action_flow"][mode], n, len(beds)) if recurrent else None
@@ -349,19 +363,22 @@ def simulate(
         for k in ("waiting", "occupied", "nursing_backlog_minutes")
     ]
     output = []
-    cohorts: list[Array] = []
+    cohorts = np.empty_like(inflow)
     scale, shape = stay_parameters(None, np.asarray(weights["stay"]))
     stop = np.asarray(endpoints(req))
     start = np.r_[0.0, stop[:-1]]
     for h, span in enumerate(stop - start):
         fraction = span / 30
         exits = old_exits[h].copy()
-        for j, group in enumerate(cohorts):
-            age = (start[h] - stop[j]) / 60
-            p = -np.expm1(-(((age + span / 60) / scale) ** shape - (age / scale) ** shape))
-            left = binom.ppf(np.clip(exit_u[h, j], 1e-12, 1 - 1e-12), group, p)
-            group -= left
-            exits += left
+        if h:
+            # Each earlier admission cohort has its own age and common random draws.
+            ages = (start[h] - stop[:h]) / 60
+            hazards = -np.expm1(-(((ages + span / 60) / scale) ** shape - (ages / scale) ** shape))
+            left = binom.ppf(
+                np.clip(exit_u[h, :h], 1e-12, 1 - 1e-12), cohorts[:h], hazards[:, None, None]
+            )
+            cohorts[:h] -= left
+            exits += left.sum(axis=0)
         occ = occ - exits
         q = q + inflow[h]
         blocked = cleaning.advance(stop[h], exits) if cleaning is not None else 0
@@ -378,7 +395,7 @@ def simulate(
             logit = logit + logit_delta
         p = expit(logit) if fraction == 1 else -np.expm1(-fraction * np.logaddexp(0, logit))
         admitted = binom.ppf(np.clip(admit_u[h], 1e-12, 1 - 1e-12), feasible, p)
-        cohorts.append(admitted.copy())
+        cohorts[h] = admitted
         occ += admitted
         q -= admitted
         # For the fractional bridge cell interpolate the learned half-hour drift
@@ -452,6 +469,85 @@ def unit_wait_effects(req: ScenarioRequest, delta: Array) -> dict[str, dict[str,
             or exceedance > limits.max_wait_exceedance_probability,
         }
     return effects
+
+
+def _wait_effects(req: ScenarioRequest, delta: Array) -> dict[str, Any]:
+    net = delta.sum(axis=-1)
+    effects = unit_wait_effects(req, delta)
+    return {
+        "gain_vs_no_op": float(-net.mean()),
+        "probability_worse": float((net > 0).mean()),
+        "unit_wait_effects": effects,
+        "requires_unit_review": any(e["requires_review"] for e in effects.values()),
+    }
+
+
+def _verify_wait_effects(run: dict[str, Any], audit: ScenarioRequest, delta: Array) -> None:
+    net = delta.sum(axis=-1)
+    gains = -net
+    lower = float(gains.mean() - 1.645 * gains.std(ddof=1) / np.sqrt(len(gains)))
+    effects = unit_wait_effects(audit, delta)
+    run["verification"] = {
+        "gain_lower_95": lower,
+        "seed": audit.seed,
+        "samples": audit.samples,
+        "unit_wait_effects": effects,
+        "gain_vs_no_op": -float(net.mean()),
+    }
+    run["benefit_unconfirmed"] = lower <= 0 or (
+        audit.shift_plan is not None and run["gain_vs_no_op"] <= 0
+    )
+    run["requires_unit_review"] |= any(e["requires_review"] for e in effects.values())
+
+
+def _shift_wait_delta(
+    req: ScenarioRequest,
+    model: GraphWorld,
+    weights: dict[str, Any],
+    tape: tuple[Array, ...],
+    latent: Array,
+) -> Array:
+    plan = req.shift_plan
+    assert plan is not None
+    reference = plan.priority(plan.planned_unit_id, req.origin.at) if plan.planned_unit_id else None
+    alternative = plan.priority(plan.alternative_unit_id, req.origin.at)
+    held = simulate(req, model, (), weights, tape, reference, latent=latent)
+    changed = simulate(req, model, (), weights, tape, alternative, latent=latent)
+    bridge = len(held) - req.steps
+    initial = held[bridge - 1, :, :, :3] if bridge else initial_state(req)
+    return wait_by_unit(req, changed[bridge:], initial) - wait_by_unit(req, held[bridge:], initial)
+
+
+def _review_verified_shift(
+    req: ScenarioRequest,
+    model: GraphWorld,
+    weights: dict[str, Any],
+    latent: Array,
+    change: dict[str, Any],
+    tape: tuple[Array, ...],
+    audit: ScenarioRequest,
+    check_tape: tuple[Array, ...],
+) -> dict[str, Any]:
+    nominal = shift_evidence(change)
+    delayed = delayed_transport(req)
+    if delayed is None:
+        return review_evidence(req, nominal, None, req.origin.at)
+    # Once a downstream bed dominates transport, or both slots fall beyond H4,
+    # the two conditions produce identical physical departures.
+    end = req.origin.at + timedelta(hours=req.horizon_hours)
+    same_openings = all(
+        min(before.opens_at(), end) == min(after.opens_at(), end)
+        for before, after in zip(req.departure_bookings, delayed.departure_bookings, strict=True)
+    )
+    if same_openings:
+        return review_evidence(req, nominal, nominal, req.origin.at)
+    # Score only the contrasts used by the decision, under the same two independent tapes.
+    trial = _wait_effects(delayed, _shift_wait_delta(delayed, model, weights, tape, latent))
+    delayed_audit = delayed.model_copy(update={"seed": audit.seed})
+    _verify_wait_effects(
+        trial, delayed_audit, _shift_wait_delta(delayed_audit, model, weights, check_tape, latent)
+    )
+    return review_evidence(req, nominal, shift_evidence(trial), req.origin.at)
 
 
 def select_plans(executable: list[dict[str, Any]]) -> tuple[str, str | None]:
@@ -531,16 +627,18 @@ def explore(
     residuals: list[Array] | None = None,
 ) -> dict[str, Any]:
     weights = heads() if weights is None else weights
-    if req.origin.at < datetime.fromisoformat(weights["available_from"]):
-        raise ValueError("Origin precedes the contextual model calibration")
+    mode = validate_scenario_heads(req, weights)
     tape = common_tape(req, weights)
     shift = req.shift_plan
+    # The shift contract fixes all nursing moves. Changing cleaning, a transport slot
+    # or the Monte Carlo seed cannot change GraphWorld's inputs.
+    latent = _flow_latent(req, model, (), mode) if shift else None
     reference = (
         shift.priority(shift.planned_unit_id, req.origin.at)
         if shift and shift.planned_unit_id
         else None
     )
-    baseline = simulate(req, model, (), weights, tape, reference)
+    baseline = simulate(req, model, (), weights, tape, reference, latent=latent)
     bridge = len(baseline) - req.steps
     observed = initial_state(req)
     initial = (
@@ -666,15 +764,13 @@ def explore(
         priority = cleaning_actions.get(pid)
         accepted = departure_actions.get(pid, ())
         arr = (
-            simulate(req, model, moves, weights, tape, priority, accepted)
+            simulate(req, model, moves, weights, tape, priority, accepted, latent=latent)
             if pid != "no_op" and (moves or priority or accepted)
             else baseline
         )
         arr = arr[bridge:]
         wait = wait_by_unit(req, arr, initial)
         delta = wait - reference_wait
-        net_delta = delta.sum(axis=-1)
-        unit_effects = unit_wait_effects(req, delta)
         risks = events(req, arr).mean(axis=1)
         onset, none = first_incident(req, arr, initial)
         alerts = [
@@ -723,10 +819,7 @@ def explore(
                     else None
                 ),
                 "expected_wait_patient_minutes": float(wait.sum(axis=-1).mean()),
-                "gain_vs_no_op": float(-net_delta.mean()),
-                "probability_worse": float((net_delta > 0).mean()),
-                "unit_wait_effects": unit_effects,
-                "requires_unit_review": any(e["requires_review"] for e in unit_effects.values()),
+                **_wait_effects(req, delta),
                 "first_incident_mass": onset.tolist(),
                 "no_new_incident_probability": none,
                 "mean": mean.tolist(),
@@ -735,58 +828,53 @@ def explore(
                 "examples": arr[:, : min(3, req.samples)].transpose(1, 0, 2, 3).tolist(),
             }
         )
-    if shift or req.planning_policy == "verified_short_actions" or offers:
+    review = None
+    if shift:
+        candidates = [next(run for run in runs if run["id"] == "shift-change")]
+    else:
         candidates = [
-            r
-            for r in runs
-            if (shift and r["id"] == "shift-change")
-            or (
-                r["gain_vs_no_op"] > 0
-                and not r["requires_unit_review"]
-                and (req.planning_policy == "verified_short_actions" or r["departure_offers"])
-            )
+            run
+            for run in runs
+            if run["gain_vs_no_op"] > 0
+            and not run["requires_unit_review"]
+            and (req.planning_policy == "verified_short_actions" or run["departure_offers"])
         ]
-        if candidates:
-            # A second random tape is independent of proposal and ranking. Reuse it
-            # across controls, and use its own propagated decision state in both arms.
-            audit_seed = (
-                int(np.random.SeedSequence([req.seed, 31661]).generate_state(1)[0]) % 2147483648
+    if candidates:
+        # A second random tape is independent of proposal and ranking. Reuse it
+        # across controls, and use its own propagated decision state in both arms.
+        audit_seed = (
+            int(np.random.SeedSequence([req.seed, 31661]).generate_state(1)[0]) % 2147483648
+        )
+        audit = req.model_copy(update={"seed": audit_seed})
+        check_tape = common_tape(audit, weights)
+        held = simulate(audit, model, (), weights, check_tape, reference, latent=latent)
+        initial_check = held[bridge - 1, :, :, :3] if bridge else initial
+        check_wait = wait_by_unit(audit, held[bridge:], initial_check)
+        controls = dict(plans)
+        for run in candidates:
+            name = run["id"]
+            candidate = simulate(
+                audit,
+                model,
+                controls[name],
+                weights,
+                check_tape,
+                cleaning_actions.get(name),
+                departure_actions.get(name, ()),
+                latent=latent,
             )
-            audit = req.model_copy(update={"seed": audit_seed})
-            check_tape = common_tape(audit, weights)
-            held = simulate(audit, model, (), weights, check_tape, reference)
-            initial_check = held[bridge - 1, :, :, :3] if bridge else initial
-            check_wait = wait_by_unit(audit, held[bridge:], initial_check)
-            controls = dict(plans)
-            for run in candidates:
-                name = run["id"]
-                candidate = simulate(
-                    audit,
-                    model,
-                    controls[name],
-                    weights,
-                    check_tape,
-                    cleaning_actions.get(name),
-                    departure_actions.get(name, ()),
-                )
-                delta_check = wait_by_unit(audit, candidate[bridge:], initial_check) - check_wait
-                evidence = unit_wait_effects(audit, delta_check)
-                gains = -delta_check.sum(axis=1)
-                lower = float(gains.mean() - 1.645 * gains.std(ddof=1) / np.sqrt(len(gains)))
-                run["benefit_unconfirmed"] = lower <= 0.0 or (
-                    shift is not None and run["gain_vs_no_op"] <= 0.0
-                )
-                run["verification"] = {
-                    "gain_lower_95": lower,
-                    "seed": audit_seed,
-                    "samples": audit.samples,
-                    "unit_wait_effects": evidence,
-                    "gain_vs_no_op": -float(delta_check.sum(axis=1).mean()),
-                }
-                run["requires_unit_review"] = run["requires_unit_review"] or any(
-                    e["requires_review"] for e in evidence.values()
-                )
-    selected, review_id = select_plans(runs)
+            delta_check = wait_by_unit(audit, candidate[bridge:], initial_check) - check_wait
+            _verify_wait_effects(run, audit, delta_check)
+        if shift:
+            assert latent is not None
+            review = _review_verified_shift(
+                req, model, weights, latent, candidates[0], tape, audit, check_tape
+            )
+    if review is None:
+        selected, review_id = select_plans(runs)
+    else:
+        selected = "shift-change" if review["status"] == "change_supported" else "no_op"
+        review_id = None
     stock = None
     if req.bed_turnover is not None:
         dirty = Counter(j.unit_id for j in req.bed_turnover.jobs)
@@ -822,7 +910,7 @@ def explore(
         "unit_ids": [w.id for w in req.origin.wards],
         "model_version": version,
         "horizon_hours": req.horizon_hours,
-        "flow_readout": effective_readout(req, weights) or "legacy_work_only",
+        "flow_readout": mode or "legacy_work_only",
         "bed_availability": "clean_after_discharge"
         if req.bed_turnover
         else "immediate_after_discharge",
@@ -841,6 +929,7 @@ def explore(
         "risk_resources": RESOURCES,
         "selected_plan": selected,
         "review_plan_id": review_id,
+        **({"shift_plan": review} if review is not None else {}),
         "plans": runs,
         "arrival_expectations": expected_arrivals(req, np.asarray(weights["arrivals"])).tolist(),
         "stays": stay_forecasts(req, np.asarray(weights["stay"]), weights.get("interval_margins")),

@@ -328,3 +328,57 @@ def test_mixed_horizon_receipts_train_each_half_hour_once(tmp_path: Path, long_f
         now = follow.origin.at
         archive = c.post(ENDPOINT, json=packet(follow)).json()
         assert archive["plans"][0]["calibration_origins_by_lead"] == [1] * 16
+
+
+@pytest.mark.parametrize("long_first", [False, True])
+def test_shared_followup_matches_inherited_and_declared_cleaning_by_exposure(
+    tmp_path: Path, long_first: bool
+) -> None:
+    short = next(shifts(2897))
+    long = eight_hours(short)
+    at = short.origin.at
+    now = at
+    carried = {
+        "unit_id": "U1",
+        "start_at": at.isoformat(),
+        "end_at": (at + timedelta(hours=2)).isoformat(),
+        "available_at": at.isoformat(),
+    }
+    with TestClient(create_app(clock=lambda: now, latent_database=tmp_path / "cleaning")) as c:
+        initial = packet(short)
+        initial["bed_turnover"]["confirmed_priority"] = carried
+        short_req = ScenarioRequest.model_validate(initial)
+        short_id = c.post(ENDPOINT, json=initial).json()["forecast_id"]
+        extra = packet(long)
+        extra["plans"] = [
+            {
+                "id": "dispatch",
+                "cleaning_priority": {
+                    "unit_id": "U1",
+                    "start_min": 0,
+                    "end_min": 120,
+                },
+            }
+        ]
+        long_id = c.post(ENDPOINT, json=extra).json()["forecast_id"]
+        bare_req = short if long_first else long
+        bare_id = c.post(ENDPOINT, json=packet(bare_req)).json()["forecast_id"]
+        # All reports attest the same measurements; only the dispatch record differs.
+        full = receipt(long, long_id)
+        full["executed_plan_id"] = "dispatch"
+        first_four = receipt(short_req, short_id)
+        first_four["frames"] = full["frames"][:8]
+        early, later = (full, first_four) if long_first else (first_four, full)
+        now = at + timedelta(hours=8)
+        saved = c.post(OUTCOME, json=early)
+        assert saved.status_code == 200, saved.text
+        assert not saved.json()["graph_updated"]
+        conflict = c.post(
+            OUTCOME, json={**later, "forecast_id": bare_id, "executed_plan_id": "no_op"}
+        )
+        assert conflict.status_code == 422
+        assert c.get(f"{ENDPOINT}/{bare_id}/outcome").json() is None
+        extension = c.post(OUTCOME, json=later)
+        assert extension.status_code == 200, extension.text
+        assert not extension.json()["graph_updated"]
+        assert extension.json()["new_half_hours"] == (0 if long_first else 8)

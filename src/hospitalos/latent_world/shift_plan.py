@@ -5,24 +5,20 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from .scenario_contract import ScenarioRequest
+from .scenario_contract import ScenarioRequest, ShiftPlan
 
 
 def delayed_transport(req: ScenarioRequest) -> ScenarioRequest | None:
     check = req.shift_plan.transport_check if req.shift_plan else None
     if check is None:
         return None
-    bookings = tuple(
-        b.model_copy(update={"transport_at": check.delayed_transport_at})
-        if b.stay_id == check.stay_id
-        else b
-        for b in req.departure_bookings
-    )
+    original = next(b for b in req.departure_bookings if b.stay_id == check.stay_id)
+    delayed = original.model_copy(update={"transport_at": check.delayed_transport_at})
+    bookings = tuple(delayed if b.stay_id == check.stay_id else b for b in req.departure_bookings)
     return req.model_copy(update={"departure_bookings": bookings})
 
 
-def _evidence(result: dict[str, Any]) -> dict[str, Any]:
-    change = next(p for p in result["plans"] if p["id"] == "shift-change")
+def shift_evidence(change: dict[str, Any]) -> dict[str, Any]:
     verification = change["verification"]
     # Estimates come from the independent paired draws. A limit crossed on either
     # draw set blocks the change, even if the second estimate is more favourable.
@@ -42,28 +38,40 @@ def _evidence(result: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def shift_status(
+    plan: ShiftPlan, nominal: dict[str, Any], delayed: dict[str, Any] | None, issued: datetime
+) -> str:
+    if issued >= plan.start_at:
+        return "window_closed"
+    if delayed is not None and nominal["supports_change"] != delayed["supports_change"]:
+        check = plan.transport_check
+        assert check is not None
+        return (
+            "confirm_transport" if issued < check.answer_by < plan.start_at else "keep_unresolved"
+        )
+    if nominal["supports_change"]:
+        return "change_supported"
+    if any(e["requires_review"] for e in nominal["unit_wait_effects"].values()):
+        return "keep_unit_limit"
+    return "keep_unconfirmed"
+
+
 def review_shift(
     req: ScenarioRequest, result: dict[str, Any], delayed: dict[str, Any] | None, issued: datetime
 ) -> dict[str, Any]:
+    """Interpret independently computed full scenario reports."""
+
+    def evidence(report: dict[str, Any]) -> dict[str, Any]:
+        return shift_evidence(next(p for p in report["plans"] if p["id"] == "shift-change"))
+
+    return review_evidence(req, evidence(result), evidence(delayed) if delayed else None, issued)
+
+
+def review_evidence(
+    req: ScenarioRequest, nominal: dict[str, Any], delayed: dict[str, Any] | None, issued: datetime
+) -> dict[str, Any]:
     plan, census = req.shift_plan, req.bed_turnover
     assert plan is not None and census is not None
-    nominal = _evidence(result)
-    sensitivity = _evidence(delayed) if delayed is not None else None
-    check = plan.transport_check
-    if issued >= plan.start_at:
-        status = "window_closed"
-    elif sensitivity is not None and nominal["supports_change"] != sensitivity["supports_change"]:
-        assert check is not None
-        status = (
-            "confirm_transport" if issued < check.answer_by < plan.start_at else "keep_unresolved"
-        )
-    elif nominal["supports_change"]:
-        status = "change_supported"
-    elif any(e["requires_review"] for e in nominal["unit_wait_effects"].values()):
-        status = "keep_unit_limit"
-    else:
-        status = "keep_unconfirmed"
-
     # A rule available at the same point lits: prioritise the unit of the oldest
     # queued cleaning job. A tie across units or an empty queue preserves the plan.
     queued = [j for j in census.jobs if j.started_at is None]
@@ -85,9 +93,9 @@ def review_shift(
     stay_units = {s.id: s.unit_id for s in req.stays}
     return {
         **plan.model_dump(mode="json"),
-        "status": status,
+        "status": shift_status(plan, nominal, delayed, issued),
         "nominal": nominal,
-        "delayed": sensitivity,
+        "delayed": delayed,
         "samples": req.samples,
         "rule_plan_id": "shift-change" if rule_changes else "no_op",
         "limits": {

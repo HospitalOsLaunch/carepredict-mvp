@@ -9,7 +9,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Response
 from pydantic import ValidationError
 
 from hospitalos.latent_world import learning
@@ -60,9 +60,12 @@ def register_latent_routes(
     @app.post("/hybrid/latent/scenarios")
     def scenarios(
         body: dict[str, Any],
+        response: Response,
         idempotency_key: str | None = Header(default=None),
     ) -> dict[str, Any]:
         received = instant(clock())
+        # A retry gets a fresh time reference while its archived JSON remains immutable.
+        response.headers["X-HospitalOS-Received-At"] = received.isoformat()
         try:
             local = world()
             if idempotency_key is not None:

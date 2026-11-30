@@ -19,19 +19,32 @@ interface Packet {
   shift_plan: ShiftPlanInput;
 }
 
+function isTimestamp(value: unknown): boolean {
+  return typeof value === "string" && Number.isFinite(Date.parse(value));
+}
+
 function readPacket(value: unknown): Packet {
   const p = value as Partial<Packet> | null;
   const plan = p?.shift_plan;
   const wards = p?.origin?.wards;
-  if (!p?.origin || typeof p.origin.hospital_id !== "string" || !Array.isArray(wards) || wards.length !== 2 || !p.bed_turnover || !Number.isInteger(p.bed_turnover.teams) || !plan
-    || !wards.every(w => typeof w?.id === "string") || new Set(wards.map(w => w.id)).size !== 2
-    || ![p.origin.at, plan.recorded_at, plan.start_at, plan.end_at].every(t => typeof t === "string" && Number.isFinite(Date.parse(t)))
-    || !wards.some(w => w.id === plan.alternative_unit_id)
-    || plan.planned_unit_id === plan.alternative_unit_id
-    || (plan.planned_unit_id !== null && !wards.some(w => w.id === plan.planned_unit_id))
-    || (p.departure_bookings != null && (!Array.isArray(p.departure_bookings) || !p.departure_bookings.every(b =>
-      typeof b?.stay_id === "string" && [b.transport_at, b.smr_at].every(t => typeof t === "string" && Number.isFinite(Date.parse(t))))))) {
-    throw new Error("Le fichier doit contenir un point lits horodaté, deux unités, leur inventaire de bionettoyage et le plan consigné.");
+  if (!p?.origin || typeof p.origin.hospital_id !== "string" || !plan ||
+      !Number.isInteger(p.bed_turnover?.teams) || !Array.isArray(wards) ||
+      wards.length !== 2 || !wards.every(w => typeof w?.id === "string")) {
+    throw new Error("Le point lits doit contenir deux unités, leur inventaire de bionettoyage et le plan consigné.");
+  }
+  const units = new Set(wards.map(w => w.id));
+  if (units.size !== 2 || !units.has(plan.alternative_unit_id) ||
+      plan.planned_unit_id === plan.alternative_unit_id ||
+      (plan.planned_unit_id !== null && !units.has(plan.planned_unit_id))) {
+    throw new Error("Les deux priorités de bionettoyage doivent correspondre aux unités du point lits.");
+  }
+  if (![p.origin.at, plan.recorded_at, plan.start_at, plan.end_at].every(isTimestamp)) {
+    throw new Error("Vérifiez les dates du point lits et du créneau de garde.");
+  }
+  if (p.departure_bookings != null && (!Array.isArray(p.departure_bookings) ||
+      !p.departure_bookings.every(b => typeof b?.stay_id === "string" &&
+        isTimestamp(b.transport_at) && isTimestamp(b.smr_at)))) {
+    throw new Error("Chaque réservation doit préciser le séjour, l’heure du transport et celle de la place d’aval.");
   }
   return p as Packet;
 }
@@ -61,26 +74,53 @@ const reasons: Record<ShiftPlanReview["status"], string> = {
   change_supported: "Le gain est confirmé dans les tirages supplémentaires et les deux unités restent dans leurs tolérances simulées.",
 };
 
-export function ShiftPlanResult({ review, archiveId, archived = false }: {
-  review: ShiftPlanReview; archiveId?: string; archived?: boolean;
+interface ReceiptClock {
+  serverTime: number;
+  requestStarted: number;
+  wallStarted: number;
+}
+
+function currentTime(clock?: ReceiptClock): number {
+  if (!clock) return Date.now();
+  // Include time spent in transit and computing. Wall elapsed also covers a sleeping tab.
+  return clock.serverTime + Math.max(performance.now() - clock.requestStarted, Date.now() - clock.wallStarted);
+}
+
+export function ShiftPlanResult({ review, archiveId, archived = false, receiptClock }: {
+  review: ShiftPlanReview; archiveId?: string; archived?: boolean; receiptClock?: ReceiptClock;
 }) {
   const { nominal, delayed, transport_check: check } = review;
-  const [now, setNow] = useState(Date.now);
-  const deadline = !archived && review.live_record
+  const historical = archived || Boolean(review.live_record && !receiptClock);
+  const deadline = !historical && review.live_record
     ? (review.status === "confirm_transport" ? check?.answer_by : review.status === "change_supported" ? review.start_at : undefined)
     : undefined;
+  const [now, setNow] = useState(() => currentTime(receiptClock));
   useEffect(() => {
     if (!deadline) return;
-    const refresh = () => setNow(Date.now());
+    const expires = Date.parse(deadline);
+    let timer: number;
+    const refresh = () => {
+      window.clearTimeout(timer);
+      const current = currentTime(receiptClock);
+      setNow(current);
+      if (current < expires) timer = window.setTimeout(refresh, Math.ceil(expires - current));
+    };
     refresh();
-    const timer = window.setTimeout(refresh, Math.max(0, Date.parse(deadline) - Date.now()));
     window.addEventListener("focus", refresh);
-    return () => { window.clearTimeout(timer); window.removeEventListener("focus", refresh); };
-  }, [deadline]);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [deadline, receiptClock]);
   const status = deadline && now >= Date.parse(deadline)
     ? (review.status === "confirm_transport" ? "keep_unresolved" : "window_closed") : review.status;
-  const headline = status === "change_supported" ? `Examiner la priorité à ${review.alternative_unit_id}`
-    : status === "confirm_transport" ? (archived ? "Confirmation du transport demandée à l’émission" : "Vérifier le transport avant de modifier le plan") : "Conserver le plan consigné";
+  let headline = "Conserver le plan consigné";
+  if (status === "change_supported") headline = historical
+    ? `Priorité à ${review.alternative_unit_id} proposée à l’émission` : `Examiner la priorité à ${review.alternative_unit_id}`;
+  if (status === "confirm_transport") headline = historical
+    ? "Confirmation du transport demandée à l’émission" : "Vérifier le transport avant de modifier le plan";
   return <section className="panel ds-primary" aria-label="Comparaison du plan de garde">
     <div className="panel__body ds-stack">
       <h2 className="ds-h2">{headline}</h2><p>{status === "window_closed" && review.status !== "window_closed"
@@ -88,7 +128,7 @@ export function ShiftPlanResult({ review, archiveId, archived = false }: {
       <p><strong>{referenceName(review.planned_unit_id)}</strong> consignée le {stamp.format(new Date(review.recorded_at))}.
         {" "}La variante donne la priorité à {review.alternative_unit_id} de {clock(review.start_at)} à {clock(review.end_at)}.</p>
       {review.live_record && <p>Plan initial reçu avant calcul le {stamp.format(new Date(review.live_record.received_at))}.</p>}
-      {status === "confirm_transport" && check && (archived
+      {status === "confirm_transport" && check && (historical
         ? <p>La réponse pour le transport {check.stay_id} était attendue avant {clock(check.answer_by)}.</p>
         : <p><strong>Confirmer l’horaire du transport {check.stay_id} avant {clock(check.answer_by)}.</strong>
           {" "}Conserver le plan en attendant la réponse.</p>)}
@@ -117,7 +157,7 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
   const [live, setLive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ review: ShiftPlanReview; archiveId?: string } | null>(null);
+  const [result, setResult] = useState<{ review: ShiftPlanReview; archiveId?: string; receiptClock?: ReceiptClock } | null>(null);
   const delivery = useRef<{body: string; key: string} | null>(null);
   const alternate = planned ? units.find(id => id !== planned)! : other;
 
@@ -137,12 +177,18 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
           const serialized = JSON.stringify(body);
           if (delivery.current?.body !== serialized) delivery.current = {body: serialized, key: crypto.randomUUID()};
         }
-        const response = live ? await api.latentScenarios(body, delivery.current!.key) : await api.replayLatentScenarios(body);
+        let receiptClock: ReceiptClock | undefined;
+        const requestStarted = performance.now();
+        const wallStarted = Date.now();
+        const response = live ? await api.latentScenarios(body, delivery.current!.key, at => {
+          if (isTimestamp(at)) receiptClock = {serverTime: Date.parse(at), requestStarted, wallStarted};
+        }) : await api.replayLatentScenarios(body);
         if (!response.shift_plan) throw new Error("Cette version de l’API ne prend pas en charge le plan de garde.");
-        setResult({ review: response.shift_plan, archiveId: response.forecast_id });
+        setResult({ review: response.shift_plan, archiveId: response.forecast_id, receiptClock });
       }
     } catch (e) {
-      setError(e instanceof ApiError && e.status === 409 ? "Un plan initial est déjà consigné pour ces unités et ce créneau."
+      setError(e instanceof ApiError && e.status === 409 && e.detail.includes("Idempotency key") ? "Cet envoi a déjà été associé à un autre point lits."
+        : e instanceof ApiError && e.status === 409 ? "Un plan initial est déjà consigné pour ces unités et ce créneau."
         : e instanceof ApiError && e.status === 422 && e.detail.includes("shift window has already started") ? "Le créneau a déjà commencé. Le plan consigné reste la référence."
         : e instanceof ApiError && e.status === 422 ? "Point lits refusé. Vérifiez les horaires, les deux unités et la disponibilité des informations."
         : e instanceof ApiError || e instanceof TypeError ? "La comparaison nécessite l’API locale du world model et ses poids synthétiques."
@@ -154,7 +200,7 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
     <p>{synthetic ? "Garde synthétique" : packet.origin.hospital_id} · {stamp.format(new Date(packet.origin.at))} · heures de Paris
       {" · "}{packet.bed_turnover.teams} équipe{packet.bed_turnover.teams > 1 ? "s" : ""} de bionettoyage</p>
     {result ? <>
-      <ShiftPlanResult review={result.review} archiveId={result.archiveId} />
+      <ShiftPlanResult {...result} />
       {!live && <button type="button" className="btn btn--quiet" onClick={() => setResult(null)}>Modifier le plan et rejouer</button>}
     </> : <form className="ds-form" onSubmit={e => { e.preventDefault(); if (!busy) void compare(); }}>
       <fieldset disabled={busy}><legend>Plan du point lits</legend>
@@ -177,31 +223,45 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
   </>;
 }
 
+type PointLitsImport =
+  | { state: "demo" }
+  | { state: "reading"; name: string }
+  | { state: "ready"; packet: Packet; revision: number }
+  | { state: "invalid"; name: string; reason: string };
+
 export function ShiftPlan() {
-  const [loaded, setLoaded] = useState<{packet: Packet; revision: number} | null>(null);
-  const [error, setError] = useState("");
+  const [source, setSource] = useState<PointLitsImport>({state: "demo"});
   const currentFile = useRef(0);
+
   async function load(file: File) {
     const revision = ++currentFile.current;
+    setSource({state: "reading", name: file.name});
     try {
       const packet = readPacket(JSON.parse(await file.text()));
-      if (revision !== currentFile.current) return;
-      setLoaded({packet, revision});
-      setError("");
+      if (revision === currentFile.current) setSource({state: "ready", packet, revision});
     } catch (e) {
-      if (revision === currentFile.current) setError(e instanceof Error ? e.message : "Fichier illisible.");
+      if (revision === currentFile.current) setSource({
+        state: "invalid", name: file.name,
+        reason: e instanceof Error && !(e instanceof SyntaxError) ? e.message : "Fichier JSON illisible.",
+      });
     }
   }
+
   return <section className="section ds-page ds-stack" aria-labelledby="shift-title">
     <header className="page-head"><h1 id="shift-title">Tester mon plan de garde</h1>
       <p>À quel service donner la priorité pour le bionettoyage, et avec quel effet sur l’attente dans l’autre unité ?</p></header>
-    <ShiftEditor key={loaded?.revision ?? "demo"} packet={loaded?.packet ?? demo.packet} synthetic={!loaded} />
+    {source.state === "demo" && <ShiftEditor key="demo" packet={demo.packet} synthetic />}
+    {source.state === "ready" && <ShiftEditor key={source.revision} packet={source.packet} synthetic={false} />}
     {!__DEMO_ONLY__ && <details><summary>Charger un point lits</summary>
       <p><a download="point-lits-synthetique.json" href={`data:application/json;charset=utf-8,${encodeURIComponent(JSON.stringify(demo.packet, null, 2))}`}>Télécharger le point lits d’exemple</a></p>
       <label>Fichier JSON du point lits <input type="file" accept=".json,application/json"
         onChange={e => { const f = e.target.files?.[0]; if (f) void load(f); e.target.value = ""; }} /></label>
-      {loaded && <button type="button" className="btn btn--quiet" onClick={() => { currentFile.current++; setLoaded(null); setError(""); }}>Revenir à la garde synthétique</button>}
-      {error && <p role="alert">{error}</p>}
+      {source.state === "reading" && <p role="status">Lecture de {source.name}…</p>}
+      {source.state === "invalid" && <p role="alert">{source.name} · {source.reason}</p>}
+      {source.state !== "demo" && <button type="button" className="btn btn--quiet" onClick={() => {
+        currentFile.current++;
+        setSource({state: "demo"});
+      }}>Revenir à la garde synthétique</button>}
     </details>}
   </section>;
 }
