@@ -55,3 +55,5 @@ Le journal distingue les mesures reçues, les demi-heures effectivement apprises
 Pour une même origine et un même canal, la calibration utilise une seule série de résidus par échéance. La série appariée la plus longue disponible à la décision fait référence. La lecture conserve les anciens suivis dont seule l’extension H4–H8 a été enregistrée. Les tests comparent les deux ordres de réception au moyen de l’empreinte de l’ensemble émis, des risques et des intervalles de la prévision suivante.
 
 Deux services du même hôpital peuvent transmettre au même instant si leurs ensembles d’unités sont disjoints. Un chevauchement partiel est signalé avant l’apprentissage pour éviter de compter deux fois les mesures communes. Les anciennes bases sont reconnues à partir des identifiants d’unité inscrits dans leurs reçus.
+
+La comparaison suivante évalue la promotion avec retour arrière et le réajustement des coefficients sur 16 établissements synthétiques supplémentaires. [Résultats des quatre configurations H4](LATENT_H4_JOINT_RESULTS.md)
