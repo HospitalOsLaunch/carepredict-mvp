@@ -19,6 +19,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from services.api.computer_use_routes import register_computer_use_routes
+from services.cu_sandbox import pressure
 from services.cu_sandbox.controller import Decision, Snapshot, execute
 from services.cu_sandbox.ledger import Ledger, Refused, canonical
 from services.cu_sandbox.worker import PlaywrightDesk
@@ -33,6 +34,40 @@ class FixturePlanner:
         return Decision(expected, snapshot.sha256, 1.0)
 
 
+def forecast_fixture(site: str, now: datetime) -> dict[str, Any]:
+    t = now.isoformat()
+    return {
+        "forecast_id": f"f-{site}",
+        "hospital_id": site,
+        "mode": "live",
+        "knowledge_at": t,
+        "observed_at": t,
+        "observations_available_at": t,
+        "graph_available_at": t,
+        "decision_at": t,
+        "issued_at": t,
+        "delivered_at": t,
+        "horizon_hours": 4,
+        "step_minutes": 30,
+        "bundle_id": "bundle",
+        "input_sha256": "a" * 64,
+        "flow_readout": "legacy_work_only",
+        "unit_ids": ["U0", "U1"],
+        "target_times": [(now + timedelta(minutes=30 * i)).isoformat() for i in range(1, 9)],
+        "risk_resources": ["waiting", "beds", "nursing_backlog"],
+        "limits": [[2, 12, 70], [3, 10, 75]],
+        "targets": ["waiting", "occupied", "nursing_backlog_minutes", "arrivals"],
+        "plans": [
+            {
+                "id": "no_op",
+                "executable_at_issue": True,
+                "risks": [[[0.1, 0.1, 0.1], [0.85, 0.75, 0.9]] for _ in range(8)],
+                "mean": [[[0, 3, 4, 0], [4, 11, 80, 2]] for _ in range(8)],
+            }
+        ],
+    }
+
+
 class PlaybackTest(unittest.TestCase):
     def setUp(self) -> None:
         temp = tempfile.TemporaryDirectory()
@@ -40,19 +75,36 @@ class PlaybackTest(unittest.TestCase):
         self.clock = datetime(2026, 12, 1, 8, tzinfo=UTC)
         path = Path(temp.name) / "synthetic.sqlite"
         self.app = FastAPI()
-        register_computer_use_routes(self.app, lambda: self.clock, path, lambda _: None)
+        self.archives: dict[str, dict[str, Any]] = {}
+        register_computer_use_routes(self.app, lambda: self.clock, path, self.archives.get)
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
         self.ledger = Ledger(path, lambda: self.clock)
 
     def stage(self, action: str) -> tuple[dict[str, str], dict[str, Any]]:
         ex = self.client.post("/hybrid/cu/exercises").json()
-        url = f"/hybrid/cu/exercises/{ex['key']}/atelier/{action}"
+        archive = forecast_fixture(ex["site"], self.clock)
+        self.archives[archive["forecast_id"]] = archive
+        prefix = f"/hybrid/cu/exercises/{ex['key']}"
+        url = f"{prefix}/forecasts/{archive['forecast_id']}/recommend"
         headers = {"X-CU-Operator": ex["operator_token"]}
+        _, fields = pressure.RULES[action]
+        facts: dict[str, Any] = dict.fromkeys(fields, True)
+        facts.update(ide_u0=3, ide_u1=2)
+        body = {"effective_at": self.clock.isoformat(), "facts": facts}
+        self.assertEqual(self.client.post(prefix + "/context", json=body).status_code, 403)
+        self.assertEqual(
+            self.client.post(prefix + "/context", json=body, headers=headers).status_code, 200
+        )
         self.assertEqual(self.client.post(url).status_code, 403)
         spectator = {"X-CU-Operator": ex["viewer_token"]}
         self.assertEqual(self.client.post(url, headers=spectator).status_code, 403)
         task = self.client.post(url, headers=headers).json()
+        self.assertEqual(task["intent"]["action"], action)
+        self.assertEqual(
+            self.client.get(f"/hybrid/cu/tasks/{task['episode']}/comparison-check").json(),
+            {"decision_sha256": task["decision_sha256"], "mode": "h4_multidomain_recomputed"},
+        )
         self.assertEqual(self.client.post(url, headers=headers).json()["digest"], task["digest"])
         approve = f"/hybrid/cu/tasks/{task['episode']}/approve"
         body = {"digest": task["digest"]}
@@ -96,6 +148,141 @@ class PlaybackTest(unittest.TestCase):
                 self.assertEqual(feed.json()["phase"], "verified")
                 self.assertNotIn("click", [s["kind"] for s in feed.json()["steps"]])
                 self.assertEqual(self.ledger.view(ep)["phase"], "verified")
+                self.assertEqual(self.ledger.view(ep)["attempts"][-1]["status"], "verified")
+                self.assertEqual(self.ledger.view(ep)["effect_on_pressure"], "not_measured")
+
+    def test_h4_gate_ranking_abstention_and_future_information(self) -> None:
+        site = "cu-demo-ranking"
+        a = forecast_fixture(site, self.clock)
+
+        def compare(**facts: Any) -> dict[str, Any]:
+            t = self.clock.isoformat()
+            return pressure.compare(
+                a,
+                site,
+                "point",
+                self.clock,
+                {
+                    "effective_at": t,
+                    "recorded_at": t,
+                    "state": pressure.freeze(pressure.Facts.model_validate(facts)),
+                },
+            )
+
+        self.assertIsNone(compare()["selected"])
+        self.assertIsNone(compare(discharge_authorized=True, departure_to_record=True)["selected"])
+        facts = {"ide_u0": 3, "ide_u1": 2, "relief_authorized": True, "roster_authorized": True}
+        self.assertEqual(compare(**facts)["selected"], "change_roster_assignment")
+        # A donor unit also forecast under pressure must not be stripped of staff.
+        a["plans"][0]["risks"][4][0][2] = 0.75
+        self.assertEqual(compare(**facts)["selected"], "publish_relief_mission")
+        self.assertEqual(
+            compare(
+                room_released=True,
+                cleaning_order_validated=True,
+                arrival_witnessed=True,
+                arrival_to_record=True,
+            )["selected"],
+            "register_confirmed_arrival",
+        )
+        # Administrative alternatives for the same risk have no supported benefit ordering.
+        self.assertIsNone(
+            compare(
+                room_released=True,
+                cleaning_order_validated=True,
+                orientation_validated=True,
+                destination_confirmed=True,
+            )["selected"]
+        )
+        with self.assertRaises(ValueError):
+            compare(winner="publish_relief_mission")
+        for step in a["plans"][0]["risks"]:
+            step[1] = [0.1, 0.1, 0.1]
+        self.assertIsNone(compare(**facts)["selected"])
+        a["plans"][0]["risks"][3][1][0] = float("nan")
+        with self.assertRaises(ValueError):
+            compare(**facts)
+        a = forecast_fixture(site, self.clock)
+        a["graph_available_at"] = (self.clock + timedelta(seconds=1)).isoformat()
+        with self.assertRaises(ValueError):
+            compare(**facts)
+        a = forecast_fixture(site, self.clock)
+        a["flow_readout"] = "action_state"
+        with self.assertRaises(ValueError):
+            compare(**facts)
+
+    def test_corrected_handover_blocks_write_but_original_evidence_replays(self) -> None:
+        ex, task = self.stage("reserve_bed_for_transfer")
+        ep = task["episode"]
+        token = self.ledger.claim(ep)
+        assert token
+        self.clock += timedelta(seconds=1)
+        headers = {"X-CU-Operator": ex["operator_token"]}
+        prefix = f"/hybrid/cu/exercises/{ex['key']}"
+        corrected = {"effective_at": ex["anchor"], "facts": {"bed_free_compatible": False}}
+        self.assertEqual(
+            self.client.post(prefix + "/context", json=corrected, headers=headers).status_code, 200
+        )
+        with self.assertRaisesRegex(Refused, "modifié"):
+            self.ledger.apply(ep, token, CASES["reserve_bed_for_transfer"].target)
+        check = self.client.get(f"/hybrid/cu/tasks/{ep}/comparison-check")
+        self.assertEqual(check.json()["decision_sha256"], task["decision_sha256"])
+        archive = self.archives[task["intent"]["forecast_id"]]
+        archive["plans"][0]["risks"][0][1][0] = 0.99
+        self.assertEqual(
+            self.client.get(f"/hybrid/cu/tasks/{ep}/comparison-check").status_code, 409
+        )
+        self.assertIsNone(self.ledger.readback(ep, token))
+
+    def test_expired_queue_item_does_not_block_next_and_late_facts_cannot_authorize(self) -> None:
+        _, old = self.stage("publish_relief_mission")
+        self.clock += timedelta(minutes=30)
+        self.assertIsNone(self.ledger.claim(old["episode"]))
+        self.assertEqual(self.ledger.view(old["episode"])["attempts"][-1]["status"], "not_written")
+        _, fresh = self.stage("publish_relief_mission")
+        self.assertIsNotNone(self.ledger.claim(fresh["episode"]))
+        ex = self.client.post("/hybrid/cu/exercises").json()
+        prefix = f"/hybrid/cu/exercises/{ex['key']}"
+        a = forecast_fixture(ex["site"], self.clock)
+        self.archives[a["forecast_id"]] = a
+        headers = {"X-CU-Operator": ex["operator_token"]}
+        self.clock += timedelta(seconds=1)
+        self.client.post(
+            prefix + "/context",
+            json={
+                "effective_at": ex["anchor"],
+                "facts": {"arrival_witnessed": True, "arrival_to_record": True},
+            },
+            headers=headers,
+        ).raise_for_status()
+        self.assertEqual(
+            self.client.post(
+                f"{prefix}/forecasts/{a['forecast_id']}/recommend", headers=headers
+            ).status_code,
+            409,
+        )
+        self.assertEqual(
+            self.client.post(f"{prefix}/forecasts/absent/recommend", headers=headers).status_code,
+            404,
+        )
+
+    def test_unmeasured_effect_after_unverified_write_is_not_reported_as_success(self) -> None:
+        _, task = self.stage("register_confirmed_departure")
+        ep = task["episode"]
+        token = self.ledger.claim(ep)
+        assert token
+        receipt = self.ledger.apply(ep, token, CASES["register_confirmed_departure"].target)
+        self.ledger.hold(ep, token, "TimeoutError", "readback")
+        held = self.ledger.view(ep)
+        self.assertEqual(held["phase"], "review")
+        self.assertEqual(held["attempts"][-1]["status"], "unverified_write")
+        self.ledger.approve(ep, task["digest"])
+        retried = self.ledger.claim(ep)
+        assert retried
+        self.ledger.verify(ep, retried, receipt)
+        final = self.ledger.view(ep)
+        self.assertEqual([x["status"] for x in final["attempts"]], ["unverified_write", "verified"])
+        self.assertEqual(final["effect_on_pressure"], "not_measured")
 
     def test_stale_source_and_mismatched_readback_fail_closed(self) -> None:
         for action, case in CASES.items():
@@ -171,7 +358,7 @@ class PlaybackTest(unittest.TestCase):
         self.assertIn("readback_requested", events)
 
     @unittest.skipUnless(os.getenv("HOSPITALOS_CU_BROWSER_TEST"), "requires Chromium")
-    def test_real_browser_four_workstations_and_readback_only_retry(self) -> None:
+    def test_real_browser_nine_operations_and_readback_only_retry(self) -> None:
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         sock.listen(16)

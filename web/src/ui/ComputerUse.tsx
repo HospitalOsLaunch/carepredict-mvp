@@ -2,15 +2,18 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { ComputerUseTask } from "../api/types";
 import { AgentPlayer, rememberPassage } from "./AgentPlayer";
+import { DecisionJourney, DecisionRecord } from "./DecisionJourney";
 
 const labels: Record<string, string> = {
-  withheld: "Action retenue par les garde-fous",
+  withheld: "Aucune action à approuver",
   proposed: "En attente de votre approbation",
   approved: "Approuvée, en attente du worker Qwen",
   running: "Qwen contrôle le poste fictif",
   review: "Revue humaine requise",
   verified: "Demande enregistrée et relue",
 };
+const outcomes = {verified:"Réussite vérifiée par relecture",not_written:"Échec avant écriture",
+  unverified_write:"Écriture enregistrée, résultat non vérifié",indeterminate:"Envoi incertain : ne pas répéter"};
 
 export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUseTask; viewer?: string; operator?: string }) {
   const [task, setTask] = useState(initial);
@@ -18,6 +21,9 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
   const [watch, setWatch] = useState(false);
   const [approving, setApproving] = useState(false);
   const active = task.phase === "approved" || task.phase === "running";
+  const bound = Boolean(task.decision && task.intent && task.decision_sha256 &&
+    task.intent.decision_sha256 === task.decision_sha256 && task.intent.arm === task.decision.selected &&
+    task.decision.episode === task.episode);
   useEffect(() => {
     if (viewer && initial.intent) rememberPassage({episode: initial.episode, viewer});
   }, [initial, viewer]);
@@ -42,34 +48,42 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
     } catch (reason) {
       setError(
         reason instanceof ApiError
-          ? "Approbation refusée : la proposition ou son créneau a changé."
+          ? `Approbation refusée : ${reason.detail}`
           : "Le bac à sable Computer Use n’est pas disponible.",
       );
+      try { setTask(await api.computerUseTask(task.episode)); } catch { /* Keep the refusal visible. */ }
     } finally { setApproving(false); }
   }
 
   return <section className="panel ds-primary" aria-label="Computer Use">
     <div className="panel__body ds-stack">
       <p><strong>Computer Use · poste fictif</strong></p>
-      <h3>{labels[task.phase] ?? task.phase}</h3>
+      {task.decision && <DecisionJourney decision={task.decision} />}
+      <h3>4 · Agir</h3><p><strong>{labels[task.phase] ?? task.phase}</strong></p>
       {task.intent ? <>
         {task.intent.action === "request_cleaning_priority" ? <p>Qwen 27B pourra demander la priorité de bionettoyage à <strong>{task.intent.unit}</strong>.
           L’unité, le créneau et l’identifiant viennent de l’archive, pas du modèle.</p> : <>
-          <p><strong>{task.intent.title}</strong> · scénario choisi par l’opérateur.</p>
+          <p><strong>{task.intent.title}</strong> · ordre limité à la cible <code>{task.intent.target}</code>.</p>
           <p>Avant : {task.intent.before_label}<br />Résultat attendu : {task.intent.after_label}</p>
         </>}
-        <p>Créneau de l’exercice : {new Date(task.intent.start).toLocaleString("fr-FR", {timeZone: "Europe/Paris"})}
+        <p>{task.decision?.forecast ? "Approuver et transmettre avant : " : "Créneau de l’exercice : "}
+          {new Date(task.intent.start).toLocaleString("fr-FR", {timeZone: "Europe/Paris"})}
           {" → "}{new Date(task.intent.end).toLocaleTimeString("fr-FR", {timeZone: "Europe/Paris"})} (Paris).</p>
         <p className="num">Empreinte à approuver : {task.digest}</p>
       </> : <p>Les conditions archivées ne permettent pas de proposer une écriture.</p>}
-      {task.can_approve && operator ? <button className="btn btn--primary" type="button" disabled={approving} onClick={() => void approve()}>
+      {task.can_approve && (bound || task.receipt) && operator ? <button className="btn btn--primary" type="button" disabled={approving} onClick={() => void approve()}>
         Approuver cette demande exacte
       </button> : null}
       {active ? <p role="status">Le worker séparé peut maintenant ouvrir le poste fictif. Aucun logiciel hospitalier réel n’est configuré.</p> : null}
       {task.receipt ? <p>{task.phase === "verified" ? "Résultat relu et vérifié" : "Écriture enregistrée, vérification en attente"}
         {" : "}{task.receipt.after_label ?? `priorité ${task.receipt.unit}`} · {new Date(task.receipt.registered_at).toLocaleString("fr-FR")}.</p> : null}
+      {!!task.attempts?.length && <section><h3>5 · Résultat de la tâche</h3>
+        <ol>{task.attempts.map(a=><li key={a.seq}><strong>{outcomes[a.status]}</strong>
+          {" · "}{a.detail} · {new Date(a.at).toLocaleTimeString("fr-FR",{timeZone:"Europe/Paris"})} (Paris)</li>)}</ol>
+        <p>Effet sur la tension : non mesuré. Le reçu prouve l’opération sur le poste, pas une amélioration à l’hôpital.</p></section>}
       {task.reason ? <p role="alert">Revue requise : {task.reason}</p> : null}
       {error ? <p role="alert">{error}</p> : null}
+      <DecisionRecord task={task} />
       {viewer && task.intent && <button className="btn btn--quiet" type="button" aria-expanded={watch}
         onClick={() => setWatch(v => !v)}>{watch ? "Fermer le lecteur" : active
           ? "Suivre l’agent en direct" : "Ouvrir le lecteur de l’agent"}</button>}

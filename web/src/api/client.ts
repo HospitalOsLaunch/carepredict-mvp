@@ -1,5 +1,5 @@
 import type { AgentFeed, ComputerUseExercise, ComputerUseTask, FactualReceipt, OperationalScenarios, LiveSnapshot, ObservationOrigin, ObservedError, Plan, PlanRequest, PlanningOptions, ShadowEpisode } from "./types";
-import type { AtelierAction, AtelierCase } from "./types";
+import type { DeskSituation, PressureFacts } from "./types";
 
 // Local FastAPI hybrid app, proxied by Vite under /api (see vite.config.ts).
 // The observation app has no execution endpoint. Playback belongs to the opt-in local sandbox.
@@ -47,9 +47,15 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000, rece
 }
 
 export const api = {
-  computerUseCases: () => call<AtelierCase[]>("/hybrid/cu/atelier"),
-  stageComputerUse: (key: string, action: AtelierAction, operator: string) => call<ComputerUseTask>(
-    `/hybrid/cu/exercises/${encodeURIComponent(key)}/atelier/${encodeURIComponent(action)}`,
+  recordHandover: (key:string, operator:string, effective_at:string, facts:PressureFacts) =>
+    call<{recorded_at:string; state_sha256:string}>(`/hybrid/cu/exercises/${encodeURIComponent(key)}/context`,
+      {method:"POST", headers:{"X-CU-Operator":operator}, body:JSON.stringify({effective_at,facts})}),
+  recommendForForecast: (key:string, forecast:string, operator:string) =>
+    call<ComputerUseTask>(`/hybrid/cu/exercises/${encodeURIComponent(key)}/forecasts/${encodeURIComponent(forecast)}/recommend`,
+      {method:"POST", headers:{"X-CU-Operator":operator}, body:"{}"}),
+  computerUseSituations: () => call<DeskSituation[]>("/hybrid/cu/situations"),
+  compareComputerUse: (key: string, situation: string, operator: string) => call<ComputerUseTask>(
+    `/hybrid/cu/exercises/${encodeURIComponent(key)}/situations/${encodeURIComponent(situation)}/compare`,
     {method: "POST", body: "{}", headers: {"X-CU-Operator": operator}}),
   computerUseReplay: (episode: string, viewer: string, after: number) =>
     call<AgentFeed>(`/hybrid/cu/tasks/${encodeURIComponent(episode)}/replay?after=${after}`,

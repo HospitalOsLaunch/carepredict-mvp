@@ -33,22 +33,36 @@ def archive(site: str, episode: str = "forecast-1") -> dict[str, object]:
         "recommendation_status": "ready",
         "selected_plan": "shift-change",
         "issued_at": issued.isoformat(),
+        "knowledge_at": issued.isoformat(),
+        "observations_available_at": issued.isoformat(),
+        "horizon_hours": 4,
         "shift_plan": {
+            "recorded_at": issued.isoformat(),
+            "samples": 32,
             "status": "change_supported",
             "planned_unit_id": "U0",
             "alternative_unit_id": "U1",
             "start_at": (issued + timedelta(hours=1)).isoformat(),
             "end_at": (issued + timedelta(hours=3)).isoformat(),
             "live_record": {"id": "point-1"},
-            "nominal": {"supports_change": True},
+            "nominal": {
+                "supports_change": True,
+                "gain_patient_minutes": 5.0,
+                "gain_lower_95": 2.0,
+                "unit_wait_effects": {u: {"requires_review": False} for u in ("U0", "U1")},
+            },
         },
         "plans": [
+            {"id": "no_op", "executable_at_issue": True, "available_to_recommend": True},
             {
                 "id": "shift-change",
                 "available_to_recommend": True,
                 "executable_at_issue": True,
-                "cleaning_priority": {"unit_id": "U1"},
-            }
+                "requires_unit_review": False,
+                "benefit_unconfirmed": False,
+                "verification": {"samples": 32, "gain_vs_no_op": 5.0, "gain_lower_95": 2.0},
+                "cleaning_priority": {"unit_id": "U1", "start_min": 60, "end_min": 180},
+            },
         ],
     }
 
@@ -93,9 +107,9 @@ def test_archive_policy_withholds_real_sites_and_unverified_plans(tmp_path: Path
     ledger = Ledger(tmp_path / "cu.sqlite", clock)
     key = uuid4()
     ledger.exercise(key)
-    task = ledger.publish(key, archive("REAL-HOSPITAL"))
-    assert task["phase"] == "withheld"
-    assert task["intent"] is None
+    with pytest.raises(Refused, match="autre site"):
+        ledger.publish(key, archive("REAL-HOSPITAL"))
+    assert ledger.exercise(key)[1] is None
 
     other = Ledger(tmp_path / "other.sqlite", clock)
     key = uuid4()
@@ -165,6 +179,7 @@ def test_qwen_loop_can_only_click_the_approved_sequence(tmp_path: Path) -> None:
         "proposed",
         "human_approved",
         "worker_claimed",
+        "submit_dispatched",
         "desk_registered",
         "independent_readback",
     ]
@@ -178,6 +193,27 @@ def test_qwen_loop_can_only_click_the_approved_sequence(tmp_path: Path) -> None:
     with pytest.raises(Refused, match="requiert"):
         execute(second, "forecast-2", WrongPlanner(), Desk(second))
     assert second.view("forecast-2")["phase"] == "review"
+    assert second.view("forecast-2")["attempts"][-1]["status"] == "not_written"
+
+
+def test_unacknowledged_submit_is_never_reclicked(tmp_path: Path) -> None:
+    ledger, _, _ = prepared(tmp_path)
+    task = ledger.view("forecast-1")
+
+    class LostConnection(Desk):
+        def click(self, target: str) -> None:
+            if target == "submit":
+                raise TimeoutError
+            super().click(target)
+
+    ledger.approve("forecast-1", task["digest"])
+    with pytest.raises(TimeoutError):
+        execute(ledger, "forecast-1", ExactPlanner(), LostConnection(ledger))
+    result = ledger.view("forecast-1")
+    assert result["attempts"][-1]["status"] == "indeterminate"
+    assert result["receipt"] is None and not result["can_approve"]
+    with pytest.raises(Refused, match="incertain"):
+        ledger.approve("forecast-1", task["digest"])
 
 
 def test_routes_are_opt_in_and_desk_requires_worker_lease(tmp_path: Path) -> None:

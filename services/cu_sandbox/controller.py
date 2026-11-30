@@ -110,10 +110,11 @@ class Qwen27B:
         return decision
 
 
-def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> None:
+def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> bool:
     token = ledger.claim(episode)
     if token is None:
-        return
+        return False
+    stage = "open"
     try:
         task = ledger.view(episode)
         intent = task["intent"]
@@ -123,6 +124,7 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> N
         # A known order needs readback only, even after an interrupted first run.
         targets = () if task["receipt"] is not None else (expected_target(intent), "submit")
         for expected in targets:
+            stage = "inspect"
             snapshot = screen.snapshot()
             if snapshot.synthetic_surface and snapshot.action != intent["action"]:
                 raise Refused("Écran différent du parcours approuvé.")
@@ -141,6 +143,9 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> N
                 or not 0.80 <= decision.confidence <= 1
             ):
                 raise Refused("L’écran ou le contrôle proposé par Qwen requiert une revue.")
+            if expected == "submit":
+                ledger.submitting(episode, token)
+                stage = "submit"
             screen.click(decision.target)
             point = next(((x, y) for name, x, y in snapshot.points if name == expected), None)
             ledger.record_step(
@@ -151,6 +156,7 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> N
                 point=point,
                 image_ref=source,
             )
+        stage = "readback"
         seen = screen.receipt()
         if seen is None:
             raise Refused("Aucun reçu relu sur le poste fictif.")
@@ -164,8 +170,16 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> N
             png=final.png if final.synthetic_surface else None,
         )
         ledger.verify(episode, token, seen)
-    except Exception as error:
-        ledger.hold(episode, token, error.__class__.__name__)
+        return True
+    except Exception:
+        # Do not log model output, URLs, credentials or desk content in a failure.
+        details = {
+            "open": "Poste inaccessible ; vérifier sa disponibilité.",
+            "inspect": "Écran ou décision non validés ; vérifier le poste et le service Qwen.",
+            "submit": "Envoi sans confirmation ; ne pas le répéter.",
+            "readback": "Relecture non concordante ou indisponible ; vérifier le registre.",
+        }
+        ledger.hold(episode, token, details[stage], stage)
         raise
     finally:
         screen.close()

@@ -35,7 +35,7 @@ jobs:
         run: |
           python -m pip install --require-hashes -r requirements.lock
           python -m pip install 'playwright==1.62.0'
-      - name: Four actual Chromium workstations, scoped playback and no-reclick recovery
+      - name: Nine synthetic operations in Chromium, scoped playback and no-reclick recovery
         env:
           HOSPITALOS_CU_BROWSER_TEST: '1'
           CU_TEST_CHROMIUM: /usr/bin/google-chrome

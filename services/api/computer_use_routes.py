@@ -15,7 +15,7 @@ from fastapi import FastAPI, Header, HTTPException, Query, Response
 from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from services.cu_sandbox import replay
+from services.cu_sandbox import decisions, pressure, replay
 from services.cu_sandbox.ledger import Ledger, Refused
 from services.cu_sandbox.workflows import CASES, CLEANING, layout
 
@@ -29,6 +29,16 @@ PRIVATE = {
 class Approval(BaseModel):
     model_config = ConfigDict(extra="forbid")
     digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+class CompareRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Handover(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    effective_at: datetime
+    facts: pressure.Facts
 
 
 class DeskWrite(BaseModel):
@@ -82,17 +92,45 @@ def register_computer_use_routes(
             "scope": "synthetic_desk_only",
         }
 
-    @app.get("/hybrid/cu/atelier")
-    def atelier() -> list[dict[str, str]]:
-        return [case.card() for case in CASES.values()]
+    @app.get("/hybrid/cu/situations")
+    def situations() -> list[dict[str, str]]:
+        return [
+            {"id": key, "title": title, "description": detail}
+            for key, (title, detail) in decisions.SITUATIONS.items()
+        ]
 
-    @app.post("/hybrid/cu/exercises/{key}/atelier/{action}")
-    def stage(
-        key: UUID, action: str, operator: str = Header(default="", alias="X-CU-Operator")
+    @app.post("/hybrid/cu/exercises/{key}/situations/{situation}/compare")
+    def compare(
+        key: UUID,
+        situation: str,
+        body: CompareRequest | None = None,
+        operator: str = Header(default="", alias="X-CU-Operator"),
     ) -> dict[str, Any]:
         if not ledger.operator_ok(operator, key=str(key)):
             raise HTTPException(403, "Autorisation opérateur requise.")
-        return safe(lambda: ledger.stage(key, action))
+        return safe(lambda: ledger.analyse(key, situation))
+
+    @app.post("/hybrid/cu/exercises/{key}/context")
+    def context(
+        key: UUID, body: Handover, operator: str = Header(default="", alias="X-CU-Operator")
+    ) -> dict[str, Any]:
+        if not ledger.operator_ok(operator, key=str(key)):
+            raise HTTPException(403, "Autorisation opérateur requise.")
+        return safe(lambda: ledger.observe_context(key, body.effective_at, body.facts))
+
+    @app.post("/hybrid/cu/exercises/{key}/forecasts/{forecast_id}/recommend")
+    def recommend(
+        key: UUID,
+        forecast_id: str,
+        body: CompareRequest | None = None,
+        operator: str = Header(default="", alias="X-CU-Operator"),
+    ) -> dict[str, Any]:
+        if not ledger.operator_ok(operator, key=str(key)):
+            raise HTTPException(403, "Autorisation opérateur requise.")
+        issued = archive(forecast_id)
+        if not issued or issued.get("forecast_id") != forecast_id:
+            raise HTTPException(404, "Prévision H4 archivée indisponible.")
+        return safe(lambda: ledger.recommend(key, issued))
 
     @app.post("/hybrid/cu/exercises/{key}/publish/{forecast_id}")
     def publish(
@@ -106,8 +144,14 @@ def register_computer_use_routes(
         return safe(lambda: ledger.publish(key, issued))
 
     @app.get("/hybrid/cu/tasks/{forecast_id}")
-    def task(forecast_id: str) -> dict[str, Any]:
+    def task(forecast_id: str, response: Response) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "private, no-store"
         return safe(lambda: ledger.view(forecast_id))
+
+    @app.get("/hybrid/cu/tasks/{forecast_id}/comparison-check")
+    def check_comparison(forecast_id: str, response: Response) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "private, no-store"
+        return safe(lambda: ledger.replay_comparison(forecast_id, archive))
 
     @app.post("/hybrid/cu/tasks/{forecast_id}/approve")
     def approve(

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import logging
 import os
 from importlib import import_module
 from pathlib import Path
@@ -142,9 +143,15 @@ def main() -> None:
     episodes = ledger.approved()
     if not episodes:
         return
-    count = 1 if args.once else len(episodes)
-    for episode in episodes[:count]:
-        execute(ledger, episode, planner, PlaywrightDesk(base_url))
+    for episode in episodes:
+        try:
+            processed = execute(ledger, episode, planner, PlaywrightDesk(base_url))
+        except Exception as exc:
+            # One failed desk must not starve other approved episodes. Individual outcomes persist.
+            logging.getLogger(__name__).warning("Revue du poste : %s", type(exc).__name__)
+            processed = True
+        if args.once and processed:
+            break
 
 
 if __name__ == "__main__":

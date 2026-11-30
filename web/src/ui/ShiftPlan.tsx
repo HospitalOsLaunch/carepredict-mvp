@@ -10,6 +10,7 @@ import type {
 import { ComputerUse } from "./ComputerUse";
 import demo from "../fixtures/shift-plan-demo.json";
 import { clock } from "../domain/view";
+import { shiftTimestamps } from "../domain/shiftClock";
 import "../styles/decision.css";
 
 const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -28,19 +29,6 @@ interface Packet {
 
 function isTimestamp(value: unknown): boolean {
   return typeof value === "string" && Number.isFinite(Date.parse(value));
-}
-
-function shiftTimestamps<T>(value: T, milliseconds: number): T {
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T/.test(value) && isTimestamp(value)) {
-    return new Date(Date.parse(value) + milliseconds).toISOString() as T;
-  }
-  if (Array.isArray(value)) return value.map(item => shiftTimestamps(item, milliseconds)) as T;
-  if (value && typeof value === "object") {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, item]) => [key, shiftTimestamps(item, milliseconds)]),
-    ) as T;
-  }
-  return value;
 }
 
 function readPacket(value: unknown): Packet {

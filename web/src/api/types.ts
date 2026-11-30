@@ -491,9 +491,27 @@ export interface ComputerUseExercise {
 }
 
 export type AtelierAction = "change_roster_assignment" | "publish_relief_mission"
-  | "send_orientation_request" | "reserve_bed_for_transfer";
-export interface AtelierCase {
-  action: AtelierAction; title: string; system: string; before: string; after: string;
+  | "send_orientation_request" | "reserve_bed_for_transfer" | "dispatch_ordered_cleaning"
+  | "open_surge_reception" | "request_internal_transport" | "register_confirmed_arrival"
+  | "register_confirmed_departure";
+export type PressureFacts = Partial<Record<"roster_authorized" | "relief_authorized" |
+  "room_released" | "cleaning_order_validated" | "orientation_validated" | "destination_confirmed" |
+  "reception_staff_ready" | "reception_authorized" | "transfer_validated" | "bed_free_compatible" |
+  "transport_available" | "arrival_witnessed" | "arrival_to_record" | "discharge_authorized" |
+  "departure_witnessed" | "departure_to_record", boolean>> & {ide_u0?: number; ide_u1?: number};
+export interface DeskSituation {
+  id: string; title: string; description: string;
+}
+
+export interface DecisionEvidence {
+  forecast?: {id: string; expected_arrivals_h4: number; unit: string; threshold: number;
+    peaks: Record<string,{p: number; at: string; mean: number; limit: number; label: string; unit: string}>};
+  engine: string; episode: string; site: string; as_of: string | null;
+  situation: string; reference: string; facts: string[]; metrics: string[];
+  source: {effective_at?: string; recorded_at?: string; issued_at?: string;
+    archive_sha256?: string; bundle?: string; verification_samples?: number} | null;
+  arms: Array<{id: string; label: string; eligible: boolean; values: number[] | null; note: string; resource?:string}>;
+  selected: string | null; target: string | null; reason: string; limits: string;
 }
 
 export interface ComputerUseIntent {
@@ -509,6 +527,9 @@ export interface ComputerUseIntent {
   title?: string;
   before_label?: string;
   after_label?: string;
+  decision_sha256?: string;
+  arm?: string;
+  target?: string;
   start: string;
   end: string;
   model: "Qwen/Qwen3.5-27B";
@@ -517,11 +538,16 @@ export interface ComputerUseIntent {
 export interface ComputerUseTask {
   episode: string;
   intent: ComputerUseIntent | null;
+  decision?: DecisionEvidence | null;
+  decision_sha256?: string | null;
   digest: string;
   phase: "withheld" | "proposed" | "approved" | "running" | "review" | "verified";
   reason: string | null;
   can_approve: boolean;
   receipt: (ComputerUseIntent & {digest: string; registered_at: string}) | null;
+  attempts?: Array<{seq:number; at:string; status:"verified"|"not_written"|"unverified_write"|"indeterminate";
+    stage:string; detail:string}>;
+  effect_on_pressure?: "not_measured";
   events: Array<{seq: number; at: string; event: string; detail: string}>;
 }
 

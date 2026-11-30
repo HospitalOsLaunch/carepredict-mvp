@@ -31,6 +31,32 @@ class Case:
         }
 
 
+def ticket(
+    action: str,
+    title: str,
+    system: str,
+    target: str,
+    choice: str,
+    previous: str,
+    following: str,
+    before_label: str,
+    after_label: str,
+) -> Case:
+    identity = {"reference": target, "unite": "U1"}
+    return Case(
+        action,
+        title,
+        system,
+        target,
+        choice,
+        title,
+        before_label,
+        after_label,
+        {**identity, "statut": previous},
+        {**identity, "statut": following},
+    )
+
+
 CASES = {
     case.action: case
     for case in (
@@ -96,6 +122,61 @@ CASES = {
                 "transfert": "T04",
                 "flux": "attente de mouvement",
             },
+        ),
+        ticket(
+            "dispatch_ordered_cleaning",
+            "Transmettre un ordre de bionettoyage",
+            "Bionettoyage",
+            "job-B04",
+            "Chambre fictive B04",
+            "validé",
+            "transmis",
+            "Ordre B04 validé pour une chambre libérée.",
+            "Ordre transmis ; nettoyage et disponibilité du lit non confirmés.",
+        ),
+        ticket(
+            "open_surge_reception",
+            "Ouvrir une file d’accueil supplémentaire",
+            "Accueil et affluence",
+            "queue-A02",
+            "File d’accueil A02",
+            "fermée",
+            "ouverte",
+            "File A02 fermée ; poste et équipe mobilisables sur autorisation.",
+            "File A02 ouverte dans le poste ; aucun changement du volume des arrivées attesté.",
+        ),
+        ticket(
+            "request_internal_transport",
+            "Demander un transport interne",
+            "Coordination des flux",
+            "move-T07",
+            "Transport interne T07",
+            "validé",
+            "demandé",
+            "Mouvement T07 validé avec destination et transporteur disponibles.",
+            "Transport demandé ; le patient n’est pas déclaré déplacé.",
+        ),
+        ticket(
+            "register_confirmed_arrival",
+            "Enregistrer une arrivée constatée",
+            "Admissions et mouvements",
+            "arrival-A12",
+            "Mouvement d’entrée A12",
+            "à saisir",
+            "enregistrée",
+            "Arrivée A12 constatée, saisie administrative en attente.",
+            "Entrée A12 enregistrée ; aucune décision médicale d’admission.",
+        ),
+        ticket(
+            "register_confirmed_departure",
+            "Enregistrer une sortie constatée",
+            "Sorties et mouvements",
+            "exit-S11",
+            "Mouvement de sortie S11",
+            "à saisir",
+            "enregistrée",
+            "Sortie S11 autorisée et départ physique constaté.",
+            "Sortie S11 enregistrée ; le lit n’est pas déclaré propre ou prêt.",
         ),
     )
 }
