@@ -290,6 +290,8 @@ class OnlineWorld:
         if isinstance(label, ScenarioOutcome):
             if label.hospital_id != origin.hospital_id:
                 raise ValueError("Execution belongs to another hospital")
+            if label.bundle_id is not None and label.bundle_id != archive.get("bundle_id"):
+                raise ValueError("Outcome bundle_id does not match the issued model")
             check_grid(origin.at, label.frames)
             if [f.at for f in label.frames] != [
                 datetime.fromisoformat(v) for v in archive["target_times"]
@@ -317,6 +319,12 @@ class OnlineWorld:
                 raise ValueError("Executed trajectory belongs to another origin or horizon")
             rows = label.trajectory
             controls = OperationalControls(moves=label.executed.action)
+            # Legacy receipts attest only nursing moves. A client that cannot
+            # report cleaning or departure offers cannot distinguish these arms.
+            if any(p.get("cleaning_priority") or p.get("departure_offers") for p in arms):
+                raise ValueError(
+                    "Ambiguous nursing-only receipt: supply executed_plan_id or executed_exposure"
+                )
         if controls.moves or controls.cleaning_priority or controls.departure_offer_ids:
             actual = Candidate(id="observed", **controls.model_dump())
             ScenarioRequest.model_validate({**req.model_dump(), "plans": [actual]})
@@ -491,6 +499,9 @@ class OnlineWorld:
                 "horizon_hours": len(rows) // 2,
                 "new_half_hours": len(rows) - covered,
             }
+            if scenario is not None:
+                result["bundle_id"] = archive.get("bundle_id")
+                result["issued_model_version"] = archive["model_version"]
             db.execute(
                 "INSERT INTO factual_receipts VALUES(?,?,?,?,?,?,?,?)",
                 (

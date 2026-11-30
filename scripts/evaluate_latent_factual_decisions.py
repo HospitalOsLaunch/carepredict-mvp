@@ -14,12 +14,33 @@ import numpy as np
 import torch
 
 from hospitalos.latent_world.scenario_contract import Candidate, ScenarioRequest
+from hospitalos.latent_world.scenarios import Array
 from scripts.evaluate_latent_issued_plans import evaluate_arm, issued, outcome
 from scripts.evaluate_latent_world import online, stats
 from scripts.latent_bed_turnover_data import eight_hours, realized, shifts
 from scripts.replay_latent_shifts import TARGETS, score
 
 POLICIES = ("standard", "verified_short_actions")
+
+
+def observed_frames(
+    req: ScenarioRequest, actual: Array, delay: timedelta = timedelta()
+) -> list[dict[str, Any]]:
+    """Date independent measurements on the physical grid before joining to an archive."""
+    frames = []
+    for h, slot in enumerate(actual, start=1):
+        at = req.origin.at + timedelta(minutes=30 * h)
+        frames.append(
+            {
+                "at": at.isoformat(),
+                "available_at": (at + delay).isoformat(),
+                "wards": {
+                    ward.id: dict(zip(TARGETS, (int(v[0]), int(v[1]), float(v[2])), strict=True))
+                    for ward, v in zip(req.origin.wards, slot, strict=True)
+                },
+            }
+        )
+    return frames
 
 
 def booked_case(req: ScenarioRequest, binding: Literal["transport", "smr"]) -> ScenarioRequest:
@@ -92,34 +113,21 @@ def h8_site(site: int) -> list[dict[str, Any]]:
                     hold = realized(req, None, seed)
                     actual = realized(req, action, seed)
                     if j == 0:
-                        frames = [
-                            {
-                                "at": at,
-                                "available_at": at,
-                                "wards": {
-                                    ward.id: dict(
-                                        zip(
-                                            TARGETS,
-                                            (int(v[0]), int(v[1]), float(v[2])),
-                                            strict=True,
-                                        )
-                                    )
-                                    for ward, v in zip(req.origin.wards, slot, strict=True)
-                                },
-                            }
-                            for at, slot in zip(archive["target_times"], actual, strict=True)
-                        ]
+                        frames = observed_frames(req, actual)
                         archived_score = score(
                             [archive],
                             [
                                 {
                                     "hospital_id": req.origin.hospital_id,
                                     "origin_at": archive["decision_at"],
+                                    "forecast_id": archive["forecast_id"],
+                                    "bundle_id": archive["bundle_id"],
                                     "new_action_during_followup": True,
                                     "executed_plan_id": arm["id"],
                                     "frames": frames,
                                 }
                             ],
+                            strict_live=True,
                         )
                         if (
                             archived_score["scored"] != 1

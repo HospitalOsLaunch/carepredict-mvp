@@ -188,6 +188,8 @@ function FactualFollowup({result}: {result: OperationalScenarios}) {
       const data = JSON.parse(await file.text());
       if (data.forecast_id !== result.forecast_id || data.hospital_id !== result.hospital_id)
         throw new Error("Le fichier doit identifier cette prévision et cet établissement.");
+      if (data.bundle_id != null && data.bundle_id !== result.bundle_id)
+        throw new Error("La version du modèle dans le suivi diffère de celle de la prévision.");
       if (!Array.isArray(data.frames) || data.frames.length !== result.target_times.length)
         throw new Error(`Le fichier doit contenir ${result.target_times.length} relevés horodatés.`);
       setReceipt(await api.submitScenarioOutcome(data));
@@ -196,7 +198,9 @@ function FactualFollowup({result}: {result: OperationalScenarios}) {
   }
 
   return <details><summary>Suivi du plan exécuté</summary>
-    {receipt ? <p role="status">Suivi enregistré pour {receipt.horizon_hours} h · version locale {receipt.model_version}.
+    {result.bundle_id && <p>Empreinte du modèle émis (<code>bundle_id</code>) <code style={{ overflowWrap: "anywhere" }}>{result.bundle_id}</code></p>}
+    {receipt ? <p role="status">Suivi enregistré pour {receipt.horizon_hours} h ·
+      {receipt.issued_model_version != null && <> version à l’émission {receipt.issued_model_version} ·</>} version après suivi {receipt.model_version}.
       {" "}{receipt.graph_updated ? "Transition mise à jour." : "Exposition enregistrée."}
       {" "}{receipt.intervals_updated && "Erreurs de prévision ajoutées à la calibration."}</p>
     : <><p>Le fichier JSON contient les identifiants de cette prévision et de l’établissement, le plan effectivement exécuté

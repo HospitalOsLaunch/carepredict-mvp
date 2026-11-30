@@ -359,6 +359,8 @@ export interface ObservedError {
 
 export interface FactualReceipt {
   forecast_id: string;
+  bundle_id?: string | null;
+  issued_model_version?: number;
   model_version: number;
   graph_updated: boolean;
   intervals_updated: boolean;
@@ -375,6 +377,7 @@ export interface UnitWaitEffect {
 
 export interface OperationalScenarios {
   hospital_id?: string;
+  bundle_id?: string;
   interval_source?: "scenario_draws" | "local_factual_residuals";
   planning_policy?: "standard" | "verified_short_actions";
   horizon_hours?: 4 | 8;

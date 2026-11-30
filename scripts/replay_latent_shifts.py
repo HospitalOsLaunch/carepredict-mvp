@@ -10,8 +10,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from collections import Counter
-from dataclasses import dataclass
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Self
@@ -22,6 +22,7 @@ from pydantic import Field, field_validator, model_validator
 
 from hospitalos.latent_world import learning
 from hospitalos.latent_world.outcomes import Followup, check_grid
+from hospitalos.latent_world.scenario_archive import bundle_id
 from hospitalos.latent_world.scenario_contract import ScenarioRequest
 from hospitalos.latent_world.scenarios import explore, heads
 from hospitalos.operational.contract import Closed, Identifier, instant
@@ -35,6 +36,8 @@ class Truth(Closed):
     origin_at: datetime
     frames: Annotated[tuple[Followup, ...], Field(min_length=8, max_length=16)]
     # Ground truth at the decision, which can become known after issuance. Never passed to predict.
+    forecast_id: Identifier | None = None
+    bundle_id: Identifier | None = None
     executed_plan_id: Identifier | None = None
     origin_observation: Followup | None = None
     new_action_during_followup: bool | None = Field(strict=True)
@@ -46,6 +49,8 @@ class Truth(Closed):
 
     @model_validator(mode="after")
     def span(self) -> Self:
+        if self.bundle_id is not None and self.forecast_id is None:
+            raise ValueError("A versioned outcome requires the sealed forecast_id")
         if self.origin_observation is not None and self.origin_observation.at != self.origin_at:
             raise ValueError("Independent initial observation must refer to the decision instant")
         if (
@@ -134,6 +139,7 @@ class ScoreTotals:
     lead_to_start: list[float]
     risk_loss: list[np.ndarray]
     persistence_loss: list[np.ndarray]
+    live_windows: list[dict[str, Any]] = field(default_factory=list)
 
 
 def timestamp(value: str) -> datetime:
@@ -191,9 +197,50 @@ def score_one(
     high = np.stack([readings(f) >= limits for f in frames])
     persisted = (last_known >= limits).astype(float)
     # The levels at 10:30 are forecastable from 10:07 even when the onset interval straddles 10:07.
-    totals.risk_loss.append(((risks[~past] - high[~past]) ** 2).mean(axis=(0, 1)))
+    squared_error = (risks[~past] - high[~past]) ** 2
+    totals.risk_loss.append(squared_error.mean(axis=(0, 1)))
     totals.persistence_loss.append(((persisted - high[~past]) ** 2).mean(axis=(0, 1)))
     counts["windows_with_future_levels"] += 1
+    if (
+        row.get("mode") == "live"
+        and truth.forecast_id is not None
+        and truth.bundle_id is not None
+        and truth.executed_plan_id is not None
+        and (truth.forecast_id, truth.bundle_id) == (row["forecast_id"], row["bundle_id"])
+    ):
+        totals.live_windows.append(
+            {
+                **{
+                    k: row[k]
+                    for k in (
+                        "hospital_id",
+                        "forecast_id",
+                        "bundle_id",
+                        "graph_sha256",
+                        "heads_sha256",
+                        "calibration_sha256",
+                        "model_version",
+                        "executed_plan_id",
+                        "controls_sha256",
+                        "input_sha256",
+                        "flow_readout",
+                        "graph_available_at",
+                        "origin_at",
+                        "issued_at",
+                    )
+                },
+                "horizon_hours": len(ends) // 2,
+                "slots_per_unit": int((~past).sum()),
+                "units": {
+                    uid: {
+                        "mean_probability": risks[~past, i].mean(axis=0).tolist(),
+                        "observed_frequency": high[~past, i].mean(axis=0).tolist(),
+                        "brier": squared_error[:, i].mean(axis=0).tolist(),
+                    }
+                    for i, uid in enumerate(ids)
+                },
+            }
+        )
     # The model predicts the *first* onset in its grid. Probability mass on older slots
     # cannot support a later alert; later recurrences require a different prediction.
     mass = first_mass * prospective[:, None, None]
@@ -279,7 +326,29 @@ def from_archive(result: dict[str, Any], arm_id: str = "no_op") -> dict[str, Any
     else:
         effective_issue = result["issued_at"]
         clock = "simulated_decision"
+    components = {k: result.get(k) for k in ("graph_sha256", "heads_sha256", "calibration_sha256")}
+    if result.get("bundle_id") is not None:
+        hashes = list(components.values())
+        if any(
+            not isinstance(v, str) or len(v) != 64 or any(c not in "0123456789abcdef" for c in v)
+            for v in hashes
+        ) or result["bundle_id"] != bundle_id(
+            result["graph_sha256"], result["heads_sha256"], result["calibration_sha256"]
+        ):
+            raise ValueError("Bundle identity does not match the sealed component hashes")
     return {
+        **components,
+        "mode": result["mode"],
+        "forecast_id": result["forecast_id"],
+        "bundle_id": result.get("bundle_id"),
+        "model_version": result.get("model_version"),
+        "input_sha256": result.get("input_sha256"),
+        "flow_readout": result.get("flow_readout"),
+        "graph_available_at": result.get("graph_available_at"),
+        "executed_plan_id": arm_id,
+        "controls_sha256": digest(
+            [keep.get("moves", []), keep.get("cleaning_priority"), keep.get("departure_offers", [])]
+        ),
         "hospital_id": result["hospital_id"],
         "origin_at": result["decision_at"],
         "observed_at": result["observed_at"],
@@ -296,14 +365,36 @@ def from_archive(result: dict[str, Any], arm_id: str = "no_op") -> dict[str, Any
 
 
 def score(
-    issued: list[dict[str, Any]], labels: list[dict[str, Any]], *, all_issues: bool = False
+    issued: list[dict[str, Any]],
+    labels: list[dict[str, Any]],
+    *,
+    all_issues: bool = False,
+    strict_live: bool = False,
 ) -> dict[str, Any]:
-    """Choose disjoint windows before reading outcomes. All-issues is descriptive."""
+    """Fix the cohort before seeing outcomes. Bind active exposures to their issuing archive."""
     keys = set()
     forecasts = []
+    archive_versions: dict[str, set[str | None]] = defaultdict(set)
+    archive_scopes = {}
+    scopes: Counter[tuple[str, datetime, datetime, tuple[str, ...]]] = Counter()
     for source in issued:
         row = {**from_archive(source), "source_archive": source} if "plans" in source else source
+        sealed = "plans" in source
+        if strict_live and not (
+            sealed
+            and row["mode"] == "live"
+            and row["bundle_id"]
+            and row["issued_at"]
+            and row["graph_available_at"]
+            and type(row["model_version"]) is int
+        ):
+            raise ValueError("Strict live evaluation requires a delivered, versioned live archive")
         origin = timestamp(row["origin_at"])
+        if (
+            row.get("graph_available_at") is not None
+            and timestamp(row["graph_available_at"]) > origin
+        ):
+            raise ValueError("Graph became available after the forecast decision")
         issue = timestamp(row["issued_at"]) if row.get("issued_at") is not None else None
         if issue is not None and (
             issue < origin or timestamp(row.get("observed_at", row["origin_at"])) > origin
@@ -316,14 +407,38 @@ def score(
         ):
             raise ValueError("Invalid archived target instants")
         end = times[-1] if times else origin + timedelta(hours=4)
-        key = (row["hospital_id"], origin, issue, end)
+        units = tuple(sorted(row.get("unit_ids", ())))
+        if len(set(units)) != len(units):
+            raise ValueError("Duplicate forecast unit")
+        scope = row["hospital_id"], origin, end, units
+        scopes[scope] += 1
+        fid = row["forecast_id"] if sealed else None
+        bundle = row["bundle_id"] if sealed else None
+        if sealed:
+            if not isinstance(fid, str) or not fid:
+                raise ValueError("A sealed forecast requires a nonempty forecast_id")
+            if bundle in archive_versions[fid]:
+                raise ValueError("Duplicate sealed forecast identity")
+            archive_versions[fid].add(bundle)
+            archive_scopes[(fid, bundle)] = scope
+        key = (scope, issue, fid, bundle)
         if key in keys:
             raise ValueError("Duplicate forecast for the same site, origin and issuance")
         keys.add(key)
         forecasts.append((row["hospital_id"], origin, issue, end, row))
 
     # No target or label availability is used to select the primary cohort.
-    forecasts.sort(key=lambda x: (x[0], x[1], x[2] is None, x[2], -x[3].timestamp()))
+    forecasts.sort(
+        key=lambda x: (
+            x[0],
+            x[1],
+            x[2] is None,
+            x[2],
+            -x[3].timestamp(),
+            x[4].get("forecast_id") or "",
+            x[4].get("bundle_id") or "",
+        )
+    )
     known_origins = {(site, origin, end) for site, origin, _, end, _ in forecasts}
     selected = []
     next_start: dict[str, datetime] = {}
@@ -334,18 +449,39 @@ def score(
     truths = {}
     for raw in labels:
         y = Truth.model_validate(raw)
-        target_key = y.hospital_id, y.origin_at, y.frames[-1].at
-        if target_key not in known_origins or target_key in truths:
+        window = y.hospital_id, y.origin_at, y.frames[-1].at
+        label_units = tuple(sorted(y.frames[0].wards))
+        label_scope = (*window, label_units)
+        if window not in known_origins or label_scope in truths:
             raise ValueError("Unmatched or duplicate truth for forecast target instants")
-        truths[target_key] = y
+        if label_scope not in scopes or any(
+            tuple(sorted(f.wards)) != label_units for f in y.frames
+        ):
+            raise ValueError("Independent labels must cover the forecast units exactly")
+        if y.forecast_id is not None:
+            versions = archive_versions.get(y.forecast_id, set())
+            if y.bundle_id is None and len(versions) > 1:
+                raise ValueError("Ambiguous forecast_id across versions: supply bundle_id")
+            expected = y.bundle_id if y.bundle_id is not None else next(iter(versions), None)
+            if archive_scopes.get((y.forecast_id, expected)) != label_scope:
+                raise ValueError("Unmatched forecast_id, bundle_id or scope in factual outcome")
+        truths[label_scope] = y
     totals = ScoreTotals(Counter(), [], [], [], [])
     matched = 0
     for site, origin, issue, end, row in selected:
-        followup = truths.get((site, origin, end))
+        scope = site, origin, end, tuple(sorted(row.get("unit_ids", ())))
+        followup = truths.get(scope)
         if followup is not None:
+            counts = totals.counts
+            if followup.forecast_id is not None and (
+                "source_archive" not in row
+                or followup.forecast_id != row.get("forecast_id")
+                or (followup.bundle_id is not None and followup.bundle_id != row.get("bundle_id"))
+            ):
+                counts["unscored_different_archive"] += 1
+                continue
             matched += 1
             action = followup.new_action_during_followup
-            counts = totals.counts
             clock = row.get("issue_clock", "explicit_issue" if issue else "unknown_clock")
             if clock not in {
                 "live_server_delivery",
@@ -360,6 +496,19 @@ def score(
                 if action is None
                 else ("new_action_yes" if action else "new_action_no")
             ] += 1
+            if action is None and followup.executed_plan_id is None:
+                counts["exposure_unknown_descriptive"] += 1
+                continue
+            if strict_live and (
+                followup.forecast_id is None
+                or followup.bundle_id is None
+                or followup.executed_plan_id is None
+            ):
+                counts["unscored_unbound_followup"] += 1
+                continue
+            if followup.forecast_id is None and scopes[scope] > 1 and "source_archive" in row:
+                counts["unscored_ambiguous_archive"] += 1
+                continue
             if followup.executed_plan_id not in (None, "no_op"):
                 if "source_archive" not in row:
                     raise ValueError("An active exposure needs a sealed plan forecast")
@@ -368,8 +517,6 @@ def score(
             elif action is True:
                 counts["unscored_unspecified_active_exposure"] += 1
                 continue
-            elif action is None and followup.executed_plan_id is None:
-                counts["exposure_unknown_descriptive"] += 1
             score_one(row, followup, issue, totals)
     return {
         "cohort": "all_issues_descriptive" if all_issues else "disjoint_archived_horizons_by_site",
@@ -380,6 +527,8 @@ def score(
         "scored": totals.counts["windows_with_future_levels"],
         "missing_truth": len(selected) - matched,
         "counts": dict(totals.counts),
+        "strict_live": strict_live,
+        "versioned_live_windows": totals.live_windows,
         "first_possible_lead_minutes_median": float(np.median(totals.lead_to_start))
         if totals.lead_to_start
         else None,
@@ -407,6 +556,11 @@ if __name__ == "__main__":
     verify.add_argument("outcomes", type=Path)
     verify.add_argument("summary", type=Path)
     verify.add_argument(
+        "--strict-live",
+        action="store_true",
+        help="Require live archives and exact forecast, executed arm and component identities",
+    )
+    verify.add_argument(
         "--all-issues",
         action="store_true",
         help="Descriptive metrics for every issuance, including overlapping windows",
@@ -419,5 +573,10 @@ if __name__ == "__main__":
         with a.forecasts.open("x") as f:
             f.writelines(json.dumps(row, allow_nan=False) + "\n" for row in result)
     else:
-        summary = score(jsonlines(a.forecasts), jsonlines(a.outcomes), all_issues=a.all_issues)
+        summary = score(
+            jsonlines(a.forecasts),
+            jsonlines(a.outcomes),
+            all_issues=a.all_issues,
+            strict_live=a.strict_live,
+        )
         a.summary.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")

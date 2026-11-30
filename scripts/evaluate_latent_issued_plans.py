@@ -25,12 +25,15 @@ POLICIES = ("cleaning_census", "immediate_release")
 COHORTS = {"review": TEST_SITES, "new_sites": range(2700, 2732)}
 
 
-def issued(req: ScenarioRequest, database: Path, cleaning: bool) -> dict[str, Any]:
+def issued(
+    req: ScenarioRequest, database: Path, cleaning: bool, *, use_request_plans: bool = False
+) -> dict[str, Any]:
     at = req.origin.at
     delivery = at + timedelta(seconds=1)
     clock = iter((at, delivery))
     body = req.model_dump(mode="json")
-    body.update(generate_plans=True, plans=[])
+    if not use_request_plans:
+        body.update(generate_plans=True, plans=[])
     if not cleaning:
         body.pop("bed_turnover")
     with TestClient(create_app(latent_database=database, clock=clock.__next__)) as client:

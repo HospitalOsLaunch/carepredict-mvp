@@ -10,6 +10,8 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
+import numpy as np
+
 from hospitalos.operational.contract import instant
 
 from .calibration import residual_history
@@ -28,6 +30,11 @@ def _json(value: Any) -> str:
 
 def _sha(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
+
+
+def bundle_id(graph_sha256: str, heads_sha256: str, calibration_sha256: str) -> str:
+    """Identity of the components used together at issue, independent of the site counter."""
+    return _sha(_json([graph_sha256, heads_sha256, calibration_sha256]).encode())
 
 
 def receive_request(body: dict[str, Any], received: datetime) -> tuple[ScenarioRequest, datetime]:
@@ -152,13 +159,13 @@ def issue(
             prior = None
             if mode == "live":
                 prior = db.execute(
-                    "SELECT version,weights FROM previous_graphs WHERE hospital_id=? AND cutoff<=? "
-                    "ORDER BY version DESC LIMIT 1",
+                    "SELECT version,cutoff,weights FROM previous_graphs "
+                    "WHERE hospital_id=? AND cutoff<=? ORDER BY version DESC LIMIT 1",
                     (req.origin.hospital_id, cutoff.isoformat()),
                 ).fetchone()
             if prior is None:
                 raise ValueError("Forecast predates the applicable model weights")
-            version, model_bytes = prior
+            version, trained_at, model_bytes = prior
             weight_map = decode_blob(model_bytes)
         else:
             weight_map = decode_blob(state)["weights"]
@@ -177,13 +184,30 @@ def issue(
     )
     head_bytes = _json(coefficients).encode()
     model_hash, head_hash = _sha(model_bytes), _sha(head_bytes)
+    # Missing leads in a partial historical receipt are NaN in memory and null in JSON.
+    history = []
+    for residual in residuals:
+        values = residual.astype(object)
+        values[np.isnan(residual)] = None
+        history.append(values.tolist())
+    calibration_bytes = _json(
+        {
+            "method": "scenario_intervals_v1",
+            "residuals": history,
+        }
+    ).encode()
+    calibration_hash = _sha(calibration_bytes)
 
     with closing(world.db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         cached = _cached(db, fid, packet_hash)
         if cached is not None:
             return cached
-        for sha, blob in ((model_hash, model_bytes), (head_hash, head_bytes)):
+        for sha, blob in (
+            (model_hash, model_bytes),
+            (head_hash, head_bytes),
+            (calibration_hash, calibration_bytes),
+        ):
             db.execute("INSERT OR IGNORE INTO scenario_artifacts VALUES(?,?)", (sha, blob))
         ready_at = instant(clock())
         if ready_at < received:
@@ -230,8 +254,11 @@ def issue(
                 for w in req.origin.wards
             ],
             input_sha256=packet_hash,
+            graph_available_at=trained_at,
             graph_sha256=model_hash,
             heads_sha256=head_hash,
+            calibration_sha256=calibration_hash,
+            bundle_id=bundle_id(model_hash, head_hash, calibration_hash),
         )
         db.execute(
             "INSERT INTO scenario_issues VALUES(?,?,?,?,?,?,?)",

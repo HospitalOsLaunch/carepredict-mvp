@@ -58,8 +58,11 @@ def test_replay_matches_cockpit_and_rejects_incomplete_or_leaked_observations(
         "hospital_id": req.origin.hospital_id,
         "origin_at": req.origin.at.isoformat(),
         "frames": frames,
-        "new_action_during_followup": None,
+        "new_action_during_followup": False,
     }
+    unknown = score(issued, [{**raw_y, "new_action_during_followup": None}])
+    assert unknown["counts"]["exposure_unknown_descriptive"] == 1
+    assert unknown["scored"] == 0 and unknown["mean_site_window_brier"] is None
     assert score(issued, [])["missing_truth"] == 1
     assert score(issued, [raw_y])["counts"]["no_new"] == 1
     actual = score([archived], [raw_y])

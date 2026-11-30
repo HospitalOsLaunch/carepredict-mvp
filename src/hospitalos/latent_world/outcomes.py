@@ -45,6 +45,7 @@ def check_grid(origin: datetime, frames: tuple[Followup, ...]) -> None:
 
 class ScenarioOutcome(Closed):
     forecast_id: Identifier
+    bundle_id: Identifier | None = None
     hospital_id: Identifier
     executed_plan_id: Identifier | None = None
     executed_exposure: OperationalControls | None = None
