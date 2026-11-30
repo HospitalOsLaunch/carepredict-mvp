@@ -194,8 +194,13 @@ def test_routes_are_opt_in_and_desk_requires_worker_lease(tmp_path: Path) -> Non
     exercise = client.post("/hybrid/cu/exercises").json()
     assert exercise["model"] == "Qwen/Qwen3.5-27B"
     bodies["forecast-1"] = archive(exercise["site"])
-    task = client.post(f"/hybrid/cu/exercises/{exercise['key']}/publish/forecast-1").json()
-    approved = client.post("/hybrid/cu/tasks/forecast-1/approve", json={"digest": task["digest"]})
+    operator = {"X-CU-Operator": exercise["operator_token"]}
+    task = client.post(
+        f"/hybrid/cu/exercises/{exercise['key']}/publish/forecast-1", headers=operator
+    ).json()
+    approved = client.post(
+        "/hybrid/cu/tasks/forecast-1/approve", json={"digest": task["digest"]}, headers=operator
+    )
     assert approved.status_code == 200 and approved.json()["phase"] == "approved"
     page = client.get("/hybrid/cu/desk/forecast-1")
     assert page.status_code == 200

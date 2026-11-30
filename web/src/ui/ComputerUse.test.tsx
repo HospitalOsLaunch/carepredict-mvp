@@ -23,12 +23,12 @@ afterEach(() => vi.restoreAllMocks());
 
 it("shows the archive-derived action and requires an explicit approval", async () => {
   vi.spyOn(api, "approveComputerUse").mockResolvedValue(task("approved"));
-  render(<ComputerUse initial={task()} />);
+  render(<ComputerUse initial={task()} operator="operator" />);
   expect(screen.getByText(/priorité de bionettoyage à/i).textContent).toContain("U1");
   expect(screen.getByText(/empreinte à approuver/i).textContent).toContain("b".repeat(64));
   fireEvent.click(screen.getByRole("button", {name: /approuver cette demande exacte/i}));
   await waitFor(() => expect(api.approveComputerUse).toHaveBeenCalledWith(
-    "forecast-1", "b".repeat(64),
+    "forecast-1", "b".repeat(64), "operator",
   ));
   expect(await screen.findByText(/en attente du worker Qwen/i)).not.toBeNull();
 });

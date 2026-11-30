@@ -8,15 +8,45 @@ import os
 from importlib import import_module
 from pathlib import Path
 from typing import Any, cast
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from services.cu_sandbox.controller import Snapshot, execute, planner_from_env
 from services.cu_sandbox.ledger import Ledger
+from services.cu_sandbox.replay import image_ok
+from services.cu_sandbox.workflows import CASES, CLEANING, TARGETS, layout
+
+# Fail closed if the recordable DOM stops being the fixed synthetic desk.
+SURFACE = """(el, spec) => {
+  const c = [...el.children];
+  const choices = [...spec.choices, ["submit", spec.confirm]], last = c.at(-1);
+  return c.length === 3 + choices.length && c.every(x => x.childElementCount === 0)
+    && c[0].matches("small") && c[0].textContent === "POSTE FICTIF · " + spec.system
+    && c[1].matches("h1") && c[1].textContent === spec.title
+    && choices.every(([id,text],i) => c[i+2].matches("button") &&
+      c[i+2].dataset.cuId === id && c[i+2].textContent === text)
+    && last.matches("p[data-cu-status]") && [spec.before, spec.after, "Revue humaine requise.",
+      ...spec.choices.map(([_,s]) => "Sélection : " + s)].includes(last.textContent)
+    && [...el.childNodes].every(n => n.nodeType !== 3 || !n.textContent.trim());
+}"""
 
 
 class PlaywrightDesk:
-    def __init__(self, base_url: str):
+    def __init__(self, base_url: str, *, executable_path: str | None = None):
         self.base_url = base_url.rstrip("/")
+        origin = urlsplit(self.base_url)
+        if (
+            origin.scheme not in {"http", "https"}
+            or origin.hostname not in {"localhost", "127.0.0.1", "::1"}
+            or origin.username is not None
+            or origin.password is not None
+            or origin.path
+            or origin.query
+            or origin.fragment
+        ):
+            raise ValueError("Le poste synthétique doit être une origine locale isolée.")
+        self.executable_path = executable_path
+        self.desk_url = ""
+        self.last: Snapshot | None = None
         self.playwright: Any = None
         self.browser: Any = None
         self.page: Any = None
@@ -24,29 +54,70 @@ class PlaywrightDesk:
     def open(self, episode: str, token: str) -> None:
         sync_playwright = import_module("playwright.sync_api").sync_playwright
         self.playwright = sync_playwright().start()
-        self.browser = self.playwright.chromium.launch(headless=True)
-        self.page = self.browser.new_page(viewport={"width": 1024, "height": 768})
-        path = quote(episode, safe="")
+        self.browser = self.playwright.chromium.launch(
+            headless=True,
+            executable_path=self.executable_path,
+        )
+        self.page = self.browser.new_page(
+            viewport={"width": 1024, "height": 768},
+            device_scale_factor=1,
+            service_workers="block",
+        )
+        self.desk_url = f"{self.base_url}/hybrid/cu/desk/{quote(episode, safe='')}"
+        allowed = {self.desk_url, self.desk_url + "/receipt", self.desk_url + "/apply"}
+        self.page.route(
+            "**/*",
+            lambda route: (
+                route.continue_()
+                if route.request.url.partition("#")[0] in allowed
+                else route.abort()
+            ),
+        )
         self.page.goto(
-            f"{self.base_url}/hybrid/cu/desk/{path}#token={token}",
+            f"{self.desk_url}#token={token}",
             wait_until="networkidle",
         )
 
     def snapshot(self) -> Snapshot:
-        locator = self.page.locator("[data-cu-id]:visible:not([disabled])")
-        controls = tuple(locator.nth(i).get_attribute("data-cu-id") for i in range(locator.count()))
-        if any(control is None for control in controls):
-            raise RuntimeError("Unlabelled control")
-        return Snapshot(self.page.screenshot(type="png"), tuple(str(value) for value in controls))
+        surface = self.page.locator('main#cu-surface[data-cu-version="1"]')
+        if self.page.url != self.desk_url or surface.count() != 1:
+            raise RuntimeError("Surface non reconnue : aucune capture.")
+        action = str(surface.get_attribute("data-workflow"))
+        if action != CLEANING and action not in CASES:
+            raise RuntimeError("Surface non reconnue : aucune capture.")
+        if not surface.evaluate(SURFACE, layout(action)):
+            raise RuntimeError("Surface non reconnue : aucune capture.")
+        box = surface.bounding_box()
+        if not box or not (0 < box["width"] <= 1280 and 0 < box["height"] <= 1024):
+            raise RuntimeError("Dimensions du poste non reconnues.")
+        controls = surface.locator("button[data-cu-id]:visible:enabled")
+        points: list[tuple[str, float, float]] = []
+        for i in range(controls.count()):
+            button = controls.nth(i)
+            name, b = button.get_attribute("data-cu-id"), button.bounding_box()
+            if name not in TARGETS or b is None:
+                raise RuntimeError("Contrôle non reconnu.")
+            x = (b["x"] + b["width"] / 2 - box["x"]) / box["width"]
+            y = (b["y"] + b["height"] / 2 - box["y"]) / box["height"]
+            if not (0 <= x <= 1 and 0 <= y <= 1):
+                raise RuntimeError("Contrôle hors du poste.")
+            points.append((str(name), x, y))
+        png: bytes = surface.screenshot(type="png", animations="disabled", scale="css")
+        if not image_ok(png):
+            raise RuntimeError("Capture hors limites.")
+        self.last = Snapshot(png, tuple(p[0] for p in points), tuple(points), True, action)
+        return self.last
 
     def click(self, target: str) -> None:
-        self.page.locator(f'[data-cu-id="{target}"]:visible:not([disabled])').click()
-        self.page.wait_for_timeout(100)
+        before = self.last
+        now = self.snapshot()
+        if not before or before != now or target not in now.controls:
+            raise RuntimeError("L’écran a changé avant le clic.")
+        self.page.locator(f'#cu-surface [data-cu-id="{target}"]:visible:enabled').click()
 
     def receipt(self) -> dict[str, Any] | None:
-        row = self.page.locator("pre[data-cu-receipt]:visible")
-        if row.count() != 1:
-            return None
+        row = self.page.locator('pre[data-cu-receipt][data-ready="true"]')
+        row.wait_for(state="attached", timeout=5000)
         return cast(dict[str, Any], json.loads(row.text_content()))
 
     def close(self) -> None:

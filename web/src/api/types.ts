@@ -482,10 +482,18 @@ export interface OperationalScenarios {
 
 export interface ComputerUseExercise {
   key: string;
+  viewer_token?: string;
+  operator_token?: string;
   site: string;
   anchor: string;
   model: "Qwen/Qwen3.5-27B";
   scope: "synthetic_desk_only";
+}
+
+export type AtelierAction = "change_roster_assignment" | "publish_relief_mission"
+  | "send_orientation_request" | "reserve_bed_for_transfer";
+export interface AtelierCase {
+  action: AtelierAction; title: string; system: string; before: string; after: string;
 }
 
 export interface ComputerUseIntent {
@@ -495,9 +503,12 @@ export interface ComputerUseIntent {
   window: string;
   issued_at: string;
   site: string;
-  action: "request_cleaning_priority";
-  from_unit: string;
-  unit: string;
+  action: "request_cleaning_priority" | AtelierAction;
+  from_unit?: string;
+  unit?: string;
+  title?: string;
+  before_label?: string;
+  after_label?: string;
   start: string;
   end: string;
   model: "Qwen/Qwen3.5-27B";
@@ -512,4 +523,22 @@ export interface ComputerUseTask {
   can_approve: boolean;
   receipt: (ComputerUseIntent & {digest: string; registered_at: string}) | null;
   events: Array<{seq: number; at: string; event: string; detail: string}>;
+}
+
+export interface AgentStep {
+  seq: number;
+  at: string;
+  kind: "start" | "resume" | "inspect" | "click" | "receipt" | "verified" | "review";
+  target: string | null;
+  px: number | null;
+  py: number | null;
+  frame: number | null;
+}
+
+export interface AgentFeed {
+  episode: string;
+  phase: ComputerUseTask["phase"] | "lease_expired";
+  steps: AgentStep[];
+  at_limit: boolean;
+  expires_at: number;
 }

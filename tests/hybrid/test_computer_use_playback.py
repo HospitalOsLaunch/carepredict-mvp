@@ -1,0 +1,226 @@
+"""Exercise the same sandbox routes, worker and persisted objects as the cockpit."""
+
+from __future__ import annotations
+
+import json
+import os
+import socket
+import tempfile
+import threading
+import time
+import unittest
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+import uvicorn
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from services.api.computer_use_routes import register_computer_use_routes
+from services.cu_sandbox.controller import Decision, Snapshot, execute
+from services.cu_sandbox.ledger import Ledger, Refused, canonical
+from services.cu_sandbox.worker import PlaywrightDesk
+from services.cu_sandbox.workflows import CASES
+
+
+class FixturePlanner:
+    """Deliberately deterministic, not a claim about Qwen's visual performance."""
+
+    def choose(self, snapshot: Snapshot, intent: dict[str, str], expected: str) -> Decision:
+        assert snapshot.synthetic_surface and snapshot.action == intent["action"]
+        return Decision(expected, snapshot.sha256, 1.0)
+
+
+class PlaybackTest(unittest.TestCase):
+    def setUp(self) -> None:
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.clock = datetime(2026, 12, 1, 8, tzinfo=UTC)
+        path = Path(temp.name) / "synthetic.sqlite"
+        self.app = FastAPI()
+        register_computer_use_routes(self.app, lambda: self.clock, path, lambda _: None)
+        self.client = TestClient(self.app)
+        self.addCleanup(self.client.close)
+        self.ledger = Ledger(path, lambda: self.clock)
+
+    def stage(self, action: str) -> tuple[dict[str, str], dict[str, Any]]:
+        ex = self.client.post("/hybrid/cu/exercises").json()
+        url = f"/hybrid/cu/exercises/{ex['key']}/atelier/{action}"
+        headers = {"X-CU-Operator": ex["operator_token"]}
+        self.assertEqual(self.client.post(url).status_code, 403)
+        spectator = {"X-CU-Operator": ex["viewer_token"]}
+        self.assertEqual(self.client.post(url, headers=spectator).status_code, 403)
+        task = self.client.post(url, headers=headers).json()
+        self.assertEqual(self.client.post(url, headers=headers).json()["digest"], task["digest"])
+        approve = f"/hybrid/cu/tasks/{task['episode']}/approve"
+        body = {"digest": task["digest"]}
+        self.assertEqual(self.client.post(approve, json=body).status_code, 403)
+        self.assertEqual(self.client.post(approve, json=body, headers=spectator).status_code, 403)
+        approved = self.client.post(approve, headers=headers, json=body)
+        self.assertEqual(approved.json()["phase"], "approved")
+        for secret in (ex["viewer_token"], ex["operator_token"]):
+            self.assertNotIn(secret, json.dumps(task))
+        return ex, task
+
+    def test_scopes_and_state_changes(self) -> None:
+        for action, case in CASES.items():
+            with self.subTest(action=action):
+                ex, task = self.stage(action)
+                ep = task["episode"]
+                grant = {"X-CU-Viewer": ex["viewer_token"]}
+                url = f"/hybrid/cu/tasks/{ep}/replay"
+                for bad in (ex["key"], ex["operator_token"], "", "f" * 64):
+                    inaccessible = self.client.get(url, headers={"X-CU-Viewer": bad})
+                    self.assertEqual(inaccessible.status_code, 404)
+                self.assertEqual(self.client.get(url, headers=grant).json()["steps"], [])
+                self.assertEqual(self.client.post(url, headers=grant).status_code, 405)
+                token = self.ledger.claim(ep)
+                assert token
+                with self.assertRaises(Refused):
+                    self.ledger.apply(ep, ex["viewer_token"], case.target)
+                with self.assertRaises(Refused):
+                    self.ledger.apply(ep, token, "priority-U0")
+                receipt = self.ledger.apply(ep, token, case.target)
+                self.assertEqual(self.ledger.apply(ep, token, case.target), receipt)
+                self.assertEqual(self.ledger.readback(ep, token), receipt)
+                self.ledger.verify(ep, token, receipt)
+                with self.ledger.reader() as db:
+                    row = db.execute(
+                        "SELECT payload FROM cu_objects WHERE episode=?", (ep,)
+                    ).fetchone()
+                    self.assertEqual(json.loads(row[0]), case.after)
+                feed = self.client.get(url, headers=grant)
+                self.assertIn("no-store", feed.headers["cache-control"])
+                self.assertEqual(feed.json()["phase"], "verified")
+                self.assertNotIn("click", [s["kind"] for s in feed.json()["steps"]])
+                self.assertEqual(self.ledger.view(ep)["phase"], "verified")
+
+    def test_stale_source_and_mismatched_readback_fail_closed(self) -> None:
+        for action, case in CASES.items():
+            with self.subTest(action=action):
+                _, task = self.stage(action)
+                ep = task["episode"]
+                token = self.ledger.claim(ep)
+                assert token
+                with self.ledger.tx() as db:
+                    db.execute("UPDATE cu_objects SET payload='{}' WHERE episode=?", (ep,))
+                with self.assertRaisesRegex(Refused, "périmé"):
+                    self.ledger.apply(ep, token, case.target)
+                self.assertIsNone(self.ledger.readback(ep, token))
+                with self.ledger.tx() as db:
+                    db.execute(
+                        "UPDATE cu_objects SET payload=? WHERE episode=?",
+                        (canonical(case.before), ep),
+                    )
+                receipt = self.ledger.apply(ep, token, case.target)
+                with self.ledger.tx() as db:
+                    db.execute("UPDATE cu_objects SET payload='{}' WHERE episode=?", (ep,))
+                with self.assertRaises(Refused):
+                    self.ledger.readback(ep, token)
+                with self.assertRaises(Refused):
+                    self.ledger.verify(ep, token, receipt)
+
+    def test_frame_is_episode_scoped_expires_and_prunes(self) -> None:
+        import base64
+
+        png = base64.b64decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8"
+            "/x8AAusB9Wl6zOgAAAAASUVORK5CYII="
+        )
+        ex, task = self.stage("publish_relief_mission")
+        other, task2 = self.stage("change_roster_assignment")
+        ep = task["episode"]
+        token = self.ledger.claim(ep)
+        assert token
+        seq = self.ledger.record_step(ep, token, "inspect", png=png)
+        url = f"/hybrid/cu/tasks/{ep}/replay/frames/{seq}"
+        grant = {"X-CU-Viewer": ex["viewer_token"]}
+        other_grant = {"X-CU-Viewer": other["viewer_token"]}
+        self.assertEqual(self.client.get(url, headers=grant).content, png)
+        self.assertEqual(self.client.get(url, headers=other_grant).status_code, 404)
+        cross = self.client.get(url.replace(ep, task2["episode"]), headers=other_grant)
+        self.assertEqual(cross.status_code, 404)
+        self.clock += timedelta(minutes=2)
+        feed = self.client.get(f"/hybrid/cu/tasks/{ep}/replay?after={seq}", headers=grant).json()
+        self.assertEqual((feed["phase"], feed["steps"]), ("lease_expired", []))
+        self.clock += timedelta(days=7)
+        self.assertEqual(self.client.get(url, headers=grant).status_code, 404)
+        self.ledger.exercise(uuid4())
+        with self.ledger.reader() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM cu_steps").fetchone()[0], 0)
+
+    def test_expired_worker_needs_operator_and_only_reads_existing_order(self) -> None:
+        _, task = self.stage("publish_relief_mission")
+        ep = task["episode"]
+        token = self.ledger.claim(ep)
+        assert token
+        receipt = self.ledger.apply(ep, token, CASES["publish_relief_mission"].target)
+        self.clock += timedelta(hours=2)
+        self.assertEqual(self.ledger.view(ep)["phase"], "review")
+        with self.assertRaises(Refused):
+            self.ledger.verify(ep, token, receipt)
+        self.ledger.approve(ep, task["digest"])
+        replacement = self.ledger.claim(ep)
+        assert replacement
+        self.assertEqual(self.ledger.readback(ep, replacement), receipt)
+        self.ledger.verify(ep, replacement, receipt)
+        events = [r["event"] for r in self.ledger.view(ep)["events"]]
+        self.assertEqual(events.count("desk_registered"), 1)
+        self.assertIn("readback_requested", events)
+
+    @unittest.skipUnless(os.getenv("HOSPITALOS_CU_BROWSER_TEST"), "requires Chromium")
+    def test_real_browser_four_workstations_and_readback_only_retry(self) -> None:
+        sock = socket.socket()
+        sock.bind(("127.0.0.1", 0))
+        sock.listen(16)
+        server = uvicorn.Server(uvicorn.Config(self.app, log_level="error", access_log=False))
+        worker = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        worker.start()
+        origin = f"http://127.0.0.1:{sock.getsockname()[1]}"
+        try:
+            for _ in range(500):
+                if server.started:
+                    break
+                time.sleep(0.01)
+            self.assertTrue(server.started)
+            for action, case in CASES.items():
+                with self.subTest(action=action):
+                    ex, task = self.stage(action)
+                    ep = task["episode"]
+                    desk = PlaywrightDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
+                    execute(self.ledger, ep, FixturePlanner(), desk)
+                    grant = {"X-CU-Viewer": ex["viewer_token"]}
+                    url = f"/hybrid/cu/tasks/{ep}/replay"
+                    feed = self.client.get(url, headers=grant).json()
+                    self.assertEqual(feed["phase"], "verified")
+                    steps = feed["steps"]
+                    kinds = [s["kind"] for s in steps]
+                    expected = ["start", "inspect", "click", "inspect", "click", "receipt"]
+                    self.assertEqual(kinds, [*expected, "verified"])
+                    clicks = [s for s in steps if s["kind"] == "click"]
+                    self.assertEqual([s["target"] for s in clicks], [case.target, "submit"])
+                    for step in clicks:
+                        self.assertTrue(0 < step["px"] < 1 and 0 < step["py"] < 1)
+                        image = self.client.get(f"{url}/frames/{step['frame']}", headers=grant)
+                        self.assertEqual(image.headers["content-type"], "image/png")
+                        self.assertGreater(len(image.content), 1024)
+                    self.assertEqual(steps[-1]["frame"], steps[-2]["frame"])
+            ex, task = self.stage("publish_relief_mission")
+            ep = task["episode"]
+            token = self.ledger.claim(ep)
+            assert token
+            self.ledger.apply(ep, token, CASES["publish_relief_mission"].target)
+            self.ledger.hold(ep, token, "interruption")
+            self.ledger.approve(ep, task["digest"])
+            desk = PlaywrightDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
+            execute(self.ledger, ep, FixturePlanner(), desk)
+            grant = {"X-CU-Viewer": ex["viewer_token"]}
+            feed = self.client.get(f"/hybrid/cu/tasks/{ep}/replay", headers=grant).json()
+            kinds = [s["kind"] for s in feed["steps"]]
+            self.assertEqual(kinds, ["start", "review", "resume", "receipt", "verified"])
+        finally:
+            server.should_exit = True
+            worker.join(5)
+            sock.close()

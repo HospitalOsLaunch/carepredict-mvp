@@ -1,7 +1,8 @@
-import type { ComputerUseExercise, ComputerUseTask, FactualReceipt, OperationalScenarios, LiveSnapshot, ObservationOrigin, ObservedError, Plan, PlanRequest, PlanningOptions, ShadowEpisode } from "./types";
+import type { AgentFeed, ComputerUseExercise, ComputerUseTask, FactualReceipt, OperationalScenarios, LiveSnapshot, ObservationOrigin, ObservedError, Plan, PlanRequest, PlanningOptions, ShadowEpisode } from "./types";
+import type { AtelierAction, AtelierCase } from "./types";
 
 // Local FastAPI hybrid app, proxied by Vite under /api (see vite.config.ts).
-// The API has no authentication and no execution endpoint by design.
+// The observation app has no execution endpoint. Playback belongs to the opt-in local sandbox.
 const BASE = (import.meta.env.VITE_HOSPITALOS_API as string | undefined) ?? "/api";
 
 export class ApiError extends Error {
@@ -46,16 +47,32 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000, rece
 }
 
 export const api = {
+  computerUseCases: () => call<AtelierCase[]>("/hybrid/cu/atelier"),
+  stageComputerUse: (key: string, action: AtelierAction, operator: string) => call<ComputerUseTask>(
+    `/hybrid/cu/exercises/${encodeURIComponent(key)}/atelier/${encodeURIComponent(action)}`,
+    {method: "POST", body: "{}", headers: {"X-CU-Operator": operator}}),
+  computerUseReplay: (episode: string, viewer: string, after: number) =>
+    call<AgentFeed>(`/hybrid/cu/tasks/${encodeURIComponent(episode)}/replay?after=${after}`,
+      {cache: "no-store", headers: {"X-CU-Viewer": viewer}}),
+  computerUseFrame: async (episode: string, viewer: string, seq: number, signal: AbortSignal) => {
+    const url = `${BASE}/hybrid/cu/tasks/${encodeURIComponent(episode)}/replay/frames/${seq}`;
+    const res = await fetch(url, {headers: {"X-CU-Viewer": viewer}, cache: "no-store", signal});
+    if (!res.ok) throw new ApiError(res.status, "Capture indisponible.");
+    if (res.headers.get("Content-Type")?.split(";")[0] !== "image/png") {
+      throw new Error("Format de capture inattendu.");
+    }
+    return res.blob();
+  },
   createComputerUseExercise: () =>
     call<ComputerUseExercise>("/hybrid/cu/exercises", {method: "POST", body: "{}"}),
-  publishComputerUse: (key: string, forecastId: string) =>
+  publishComputerUse: (key: string, forecastId: string, operator?: string) =>
     call<ComputerUseTask>(`/hybrid/cu/exercises/${encodeURIComponent(key)}/publish/${encodeURIComponent(forecastId)}`,
-      {method: "POST", body: "{}"}),
+      {method: "POST", headers: operator ? {"X-CU-Operator": operator} : {}, body: "{}"}),
   computerUseTask: (forecastId: string) =>
     call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}`),
-  approveComputerUse: (forecastId: string, digest: string) =>
+  approveComputerUse: (forecastId: string, digest: string, operator?: string) =>
     call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}/approve`,
-      {method: "POST", body: JSON.stringify({digest})}),
+      {method: "POST", headers: operator ? {"X-CU-Operator": operator} : {}, body: JSON.stringify({digest})}),
   latentScenarios: (body: unknown, deliveryKey?: string, receivedAt?: (at: string) => void) =>
     call<OperationalScenarios>("/hybrid/latent/scenarios", {method: "POST", body: JSON.stringify(body),
       headers: deliveryKey ? {"Idempotency-Key": deliveryKey} : undefined}, undefined, receivedAt),

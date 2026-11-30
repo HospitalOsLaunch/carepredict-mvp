@@ -220,7 +220,7 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
         }) : await api.replayLatentScenarios(body);
         if (!response.shift_plan) throw new Error("Cette version de l’API ne prend pas en charge le plan de garde.");
         const task = live && sandbox
-          ? await api.publishComputerUse(sandbox.key, response.forecast_id)
+          ? await api.publishComputerUse(sandbox.key, response.forecast_id, sandbox.operator_token)
           : undefined;
         setResult({
           review: response.shift_plan,
@@ -244,7 +244,8 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
       {" · "}{packet.bed_turnover.teams} équipe{packet.bed_turnover.teams > 1 ? "s" : ""} de bionettoyage</p>
     {result ? <>
       <ShiftPlanResult {...result} />
-      {result.computerUse ? <ComputerUse initial={result.computerUse} /> : null}
+      {result.computerUse ? <ComputerUse key={result.computerUse.episode} initial={result.computerUse}
+        viewer={exercise.current?.viewer_token} operator={exercise.current?.operator_token} /> : null}
       {!live && <button type="button" className="btn btn--quiet" onClick={() => setResult(null)}>Modifier le plan et rejouer</button>}
     </> : <form className="ds-form" onSubmit={e => { e.preventDefault(); if (!busy) void compare(); }}>
       <fieldset disabled={busy}><legend>Plan du point lits</legend>
@@ -306,6 +307,8 @@ export function ShiftPlan() {
   return <section className="section ds-page ds-stack" aria-labelledby="shift-title">
     <header className="page-head"><h1 id="shift-title">Tester mon plan de garde</h1>
       <p>À quel service donner la priorité pour le bionettoyage, et avec quel effet sur l’attente dans l’autre unité ?</p></header>
+    {!__DEMO_ONLY__ && <p><a className="btn btn--quiet" href="#/atelier">Ouvrir l’atelier d’actions</a>
+      {" "}Planning, missions, orientations, lits et flux sur postes fictifs.</p>}
     {source.state === "demo" && <ShiftEditor key="demo" packet={demo.packet} synthetic />}
     {source.state === "ready" && <ShiftEditor key={source.revision} packet={source.packet} synthetic={false} />}
     {!__DEMO_ONLY__ && <details><summary>Charger un point lits</summary>

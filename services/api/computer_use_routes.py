@@ -3,18 +3,27 @@
 from __future__ import annotations
 
 import html
+import os
 import secrets
 from collections.abc import Callable, Mapping
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Header, HTTPException
-from fastapi.responses import HTMLResponse
+from fastapi import FastAPI, Header, HTTPException, Query, Response
+from fastapi.responses import HTMLResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
+from services.cu_sandbox import replay
 from services.cu_sandbox.ledger import Ledger, Refused
+from services.cu_sandbox.workflows import CASES, CLEANING, layout
+
+PRIVATE = {
+    "Cache-Control": "private, no-store",
+    "Vary": "X-CU-Viewer",
+    "X-Content-Type-Options": "nosniff",
+}
 
 
 class Approval(BaseModel):
@@ -25,6 +34,21 @@ class Approval(BaseModel):
 class DeskWrite(BaseModel):
     model_config = ConfigDict(extra="forbid")
     unit: str = Field(pattern=r"^U[01]$")
+
+
+class DeskControl(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    target: str = Field(min_length=1, max_length=32)
+
+
+def create_workshop_app() -> FastAPI:
+    """Local opt-in for the four synthetic jobs; no H4 archive, credentials or hospital API."""
+    database = os.environ.get("HOSPITALOS_CU_DB")
+    if not database:
+        raise RuntimeError("HOSPITALOS_CU_DB doit désigner une base dédiée au bac à sable.")
+    app = FastAPI(title="HospitalOS · Atelier synthétique")
+    register_computer_use_routes(app, lambda: datetime.now(UTC), Path(database), lambda _: None)
+    return app
 
 
 def register_computer_use_routes(
@@ -42,19 +66,40 @@ def register_computer_use_routes(
             raise HTTPException(status_code=409, detail=str(error)) from error
 
     @app.post("/hybrid/cu/exercises")
-    def create_exercise() -> dict[str, str]:
+    def create_exercise(response: Response) -> dict[str, str]:
         key = uuid4()
-        anchor, _ = ledger.exercise(key)
+        viewer = secrets.token_hex(32)
+        operator = secrets.token_hex(32)
+        anchor, _ = ledger.exercise(key, viewer=viewer, operator=operator)
+        response.headers["Cache-Control"] = "private, no-store"
         return {
             "key": str(key),
+            "viewer_token": viewer,
+            "operator_token": operator,
             "site": f"cu-demo-{key}",
             "anchor": anchor.isoformat(),
             "model": "Qwen/Qwen3.5-27B",
             "scope": "synthetic_desk_only",
         }
 
+    @app.get("/hybrid/cu/atelier")
+    def atelier() -> list[dict[str, str]]:
+        return [case.card() for case in CASES.values()]
+
+    @app.post("/hybrid/cu/exercises/{key}/atelier/{action}")
+    def stage(
+        key: UUID, action: str, operator: str = Header(default="", alias="X-CU-Operator")
+    ) -> dict[str, Any]:
+        if not ledger.operator_ok(operator, key=str(key)):
+            raise HTTPException(403, "Autorisation opérateur requise.")
+        return safe(lambda: ledger.stage(key, action))
+
     @app.post("/hybrid/cu/exercises/{key}/publish/{forecast_id}")
-    def publish(key: UUID, forecast_id: str) -> dict[str, Any]:
+    def publish(
+        key: UUID, forecast_id: str, operator: str = Header(default="", alias="X-CU-Operator")
+    ) -> dict[str, Any]:
+        if not ledger.operator_ok(operator, key=str(key)):
+            raise HTTPException(403, "Autorisation opérateur requise.")
         issued = archive(forecast_id)
         if issued is None:
             raise HTTPException(status_code=404, detail="Unknown archived scenario")
@@ -65,44 +110,107 @@ def register_computer_use_routes(
         return safe(lambda: ledger.view(forecast_id))
 
     @app.post("/hybrid/cu/tasks/{forecast_id}/approve")
-    def approve(forecast_id: str, body: Approval) -> dict[str, Any]:
+    def approve(
+        forecast_id: str, body: Approval, operator: str = Header(default="", alias="X-CU-Operator")
+    ) -> dict[str, Any]:
+        if not ledger.operator_ok(operator, episode=forecast_id):
+            raise HTTPException(403, "Autorisation opérateur requise.")
         return safe(lambda: ledger.approve(forecast_id, body.digest))
+
+    @app.get("/hybrid/cu/tasks/{forecast_id}/replay")
+    def playback(
+        forecast_id: str,
+        after: int = Query(default=0, ge=0, le=2**53 - 1),
+        viewer: str = Header(default="", alias="X-CU-Viewer"),
+    ) -> JSONResponse:
+        try:
+            with ledger.reader() as db:
+                body = replay.feed(db, forecast_id, viewer, clock(), after)
+        except replay.Invisible:
+            raise HTTPException(404, "Passage indisponible.", headers=PRIVATE) from None
+        return JSONResponse(body, headers=PRIVATE)
+
+    @app.get("/hybrid/cu/tasks/{forecast_id}/replay/frames/{seq}")
+    def playback_frame(
+        forecast_id: str, seq: int, viewer: str = Header(default="", alias="X-CU-Viewer")
+    ) -> Response:
+        try:
+            with ledger.reader() as db:
+                png = replay.frame(db, forecast_id, viewer, clock(), seq)
+        except replay.Invisible:
+            raise HTTPException(404, "Passage indisponible.", headers=PRIVATE) from None
+        return Response(png, media_type="image/png", headers=PRIVATE)
 
     @app.get("/hybrid/cu/desk/{forecast_id}", response_class=HTMLResponse)
     def desk(forecast_id: str) -> HTMLResponse:
         nonce = secrets.token_urlsafe(24)
-        episode = html.escape(forecast_id)
+        task = safe(lambda: ledger.view(forecast_id))
+        action = (task["intent"] or {}).get("action")
+        if action != CLEANING and action not in CASES:
+            raise HTTPException(404, "Poste indisponible.")
+        desk_layout = layout(action)
+        choices = "".join(
+            f'<button data-cu-id="{control}" type="button" disabled>{html.escape(label)}</button>'
+            for control, label in desk_layout["choices"]
+        )
         page = f"""<!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><title>Poste fictif bionettoyage</title>
+<html lang="fr"><head><meta charset="utf-8"><title>Poste fictif HospitalOS</title>
 <meta name="viewport" content="width=device-width">
-<style nonce="{nonce}">body{{font:18px system-ui;max-width:720px;margin:48px auto;padding:24px}}
-button{{font:inherit;padding:16px;margin:8px}}pre{{white-space:pre-wrap;background:#eef;padding:16px}}</style>
-</head><body><h1>Priorité de bionettoyage</h1><p>Exercice {episode}</p>
-<button data-cu-id="priority-U0" type="button">Priorité U0</button>
-<button data-cu-id="priority-U1" type="button">Priorité U1</button>
-<button data-cu-id="submit" type="button" disabled>Enregistrer</button>
-<p data-cu-status>Choisir une unité.</p><pre data-cu-receipt hidden></pre>
+<style nonce="{nonce}">body{{font:18px system-ui;background:#e8eeed;color:#173b36;margin:0}}
+main{{box-sizing:border-box;width:720px;padding:32px;background:#fff;margin:32px}}
+button{{font:inherit;padding:12px 18px;margin:4px}}
+button[aria-pressed=true]{{outline:3px solid #176a59}}
+small{{font-weight:650;color:#386357}}[data-cu-status]{{margin-bottom:0}}</style>
+</head><body><main id="cu-surface" data-cu-version="1" data-workflow="{action}">
+<small>POSTE FICTIF · {html.escape(desk_layout["system"])}</small>
+<h1>{html.escape(desk_layout["title"])}</h1>{choices}
+<button data-cu-id="submit" type="button" disabled>{html.escape(desk_layout["confirm"])}</button>
+<p data-cu-status
+data-after="{html.escape(desk_layout["after"])}">{html.escape(desk_layout["before"])}</p>
+</main><pre data-cu-receipt hidden></pre>
 <script nonce="{nonce}">
 const token = new URLSearchParams(location.hash.slice(1)).get("token");
-let unit = null;
-for (const button of document.querySelectorAll("[data-cu-id^=priority-]")) {{
+history.replaceState(null, "", location.pathname);
+const status = document.querySelector("[data-cu-status]");
+const headers = {{"X-CU-Lease":token || ""}};
+const buttons = [...document.querySelectorAll("[data-cu-id]")];
+function lock() {{ buttons.forEach(b => {{ b.disabled = true; }}); }}
+async function refreshReceipt() {{
+  const res = await fetch(location.pathname + "/receipt", {{headers, cache:"no-store"}});
+  if (!res.ok) throw new Error("Lecture refusée");
+  const body = await res.json();
+  if (body === null) return false;
+  const receipt = document.querySelector("[data-cu-receipt]");
+  receipt.textContent = JSON.stringify(body);
+  receipt.dataset.ready = "true";
+  status.textContent = status.dataset.after;
+  lock();
+  return true;
+}}
+function refused() {{ lock(); status.textContent = "Revue humaine requise."; }}
+lock();
+refreshReceipt().then(exists => {{
+  if (!exists) buttons.filter(b => b.dataset.cuId !== "submit").forEach(b => b.disabled = false);
+}}).catch(refused);
+let selection = null;
+for (const button of buttons.filter(b => b.dataset.cuId !== "submit")) {{
   button.addEventListener("click", () => {{
-    unit = button.dataset.cuId.slice("priority-".length);
+    selection = button.dataset.cuId;
+    for (const b of buttons.filter(b => b.dataset.cuId !== "submit"))
+      b.setAttribute("aria-pressed", String(b === button));
     document.querySelector("[data-cu-id=submit]").disabled = false;
-    document.querySelector("[data-cu-status]").textContent = "Priorité choisie : " + unit;
+    status.textContent = "Sélection : " + button.textContent;
   }});
 }}
 document.querySelector("[data-cu-id=submit]").addEventListener("click", async () => {{
-  const response = await fetch("/hybrid/cu/desk/{episode}/write", {{
-    method: "POST", headers: {{"Content-Type":"application/json","X-CU-Lease":token || ""}},
-    body: JSON.stringify({{unit}})
-  }});
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.detail || "refus");
-  const receipt = document.querySelector("[data-cu-receipt]");
-  receipt.textContent = JSON.stringify(body);
-  receipt.hidden = false;
-  document.querySelector("[data-cu-status]").textContent = "Demande enregistrée et relue.";
+  lock();
+  try {{
+    const response = await fetch(location.pathname + "/apply", {{
+      method: "POST", headers: {{...headers,"Content-Type":"application/json"}},
+      body: JSON.stringify({{target:selection}})
+    }});
+    if (!response.ok || !(await refreshReceipt())) refused();
+  }} catch {{ refused(); }}
 }});
 </script></body></html>"""
         return HTMLResponse(
@@ -117,6 +225,12 @@ document.querySelector("[data-cu-id=submit]").addEventListener("click", async ()
                 "X-Frame-Options": "DENY",
             },
         )
+
+    @app.post("/hybrid/cu/desk/{forecast_id}/apply")
+    def apply_control(
+        forecast_id: str, body: DeskControl, x_cu_lease: str = Header(alias="X-CU-Lease")
+    ) -> dict[str, str]:
+        return safe(lambda: ledger.apply(forecast_id, x_cu_lease, body.target))
 
     @app.post("/hybrid/cu/desk/{forecast_id}/write")
     def write(

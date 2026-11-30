@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Any, Protocol
 
 from services.cu_sandbox.ledger import Ledger, Refused
+from services.cu_sandbox.workflows import expected_target
 
 MODEL = "Qwen/Qwen3.5-27B"
 
@@ -19,6 +20,9 @@ MODEL = "Qwen/Qwen3.5-27B"
 class Snapshot:
     png: bytes
     controls: tuple[str, ...]
+    points: tuple[tuple[str, float, float], ...] = ()
+    synthetic_surface: bool = False
+    action: str | None = None
 
     @property
     def sha256(self) -> str:
@@ -33,9 +37,7 @@ class Decision:
 
 
 class Planner(Protocol):
-    def choose(
-        self, snapshot: Snapshot, intent: dict[str, str], expected: str
-    ) -> Decision: ...
+    def choose(self, snapshot: Snapshot, intent: dict[str, str], expected: str) -> Decision: ...
 
 
 class Screen(Protocol):
@@ -55,11 +57,8 @@ class Qwen27B:
         self.timeout = timeout
 
     def choose(self, snapshot: Snapshot, intent: dict[str, str], expected: str) -> Decision:
-        safe_intent = {
-            "action": intent["action"],
-            "from_unit": intent["from_unit"],
-            "unit": intent["unit"],
-        }
+        fields = ("action", "unit", "from_unit", "target")
+        safe_intent = {k: intent[k] for k in fields if k in intent}
         prompt = (
             "Tu contrôles uniquement un poste hospitalier fictif. Réponds par un objet JSON strict "
             "avec target, screen_sha256 et confidence. N’invente aucun contrôle. "
@@ -99,9 +98,7 @@ class Qwen27B:
             result = json.load(response)
         content = result["choices"][0]["message"]["content"]
         if isinstance(content, list):
-            content = "".join(
-                part.get("text", "") for part in content if isinstance(part, dict)
-            )
+            content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
         raw = json.loads(str(content))
         decision = Decision(
             target=str(raw["target"]),
@@ -123,20 +120,49 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> N
         if not isinstance(intent, dict) or not str(intent.get("site", "")).startswith("cu-demo-"):
             raise Refused("Le worker est limité au poste fictif.")
         screen.open(episode, token)
-        for expected in (f"priority-{intent['unit']}", "submit"):
+        # A known order needs readback only, even after an interrupted first run.
+        targets = () if task["receipt"] is not None else (expected_target(intent), "submit")
+        for expected in targets:
             snapshot = screen.snapshot()
+            if snapshot.synthetic_surface and snapshot.action != intent["action"]:
+                raise Refused("Écran différent du parcours approuvé.")
+            source = ledger.record_step(
+                episode,
+                token,
+                "inspect",
+                target=expected,
+                png=snapshot.png if snapshot.synthetic_surface else None,
+            )
             decision = planner.choose(snapshot, intent, expected)
             if (
                 decision.screen_sha256 != snapshot.sha256
                 or decision.target not in snapshot.controls
                 or decision.target != expected
-                or decision.confidence < 0.80
+                or not 0.80 <= decision.confidence <= 1
             ):
                 raise Refused("L’écran ou le contrôle proposé par Qwen requiert une revue.")
             screen.click(decision.target)
+            point = next(((x, y) for name, x, y in snapshot.points if name == expected), None)
+            ledger.record_step(
+                episode,
+                token,
+                "click",
+                target=expected,
+                point=point,
+                image_ref=source,
+            )
         seen = screen.receipt()
         if seen is None:
             raise Refused("Aucun reçu relu sur le poste fictif.")
+        final = screen.snapshot()
+        if final.synthetic_surface and final.action != intent["action"]:
+            raise Refused("Écran de relecture différent du parcours approuvé.")
+        ledger.record_step(
+            episode,
+            token,
+            "receipt",
+            png=final.png if final.synthetic_surface else None,
+        )
         ledger.verify(episode, token, seen)
     except Exception as error:
         ledger.hold(episode, token, error.__class__.__name__)
