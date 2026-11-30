@@ -1,0 +1,153 @@
+"""Bounded screenshot-to-click controller for the synthetic desk."""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import os
+import urllib.request
+from dataclasses import dataclass
+from typing import Any, Protocol
+
+from services.cu_sandbox.ledger import Ledger, Refused
+
+MODEL = "Qwen/Qwen3.5-27B"
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    png: bytes
+    controls: tuple[str, ...]
+
+    @property
+    def sha256(self) -> str:
+        return hashlib.sha256(self.png).hexdigest()
+
+
+@dataclass(frozen=True)
+class Decision:
+    target: str
+    screen_sha256: str
+    confidence: float
+
+
+class Planner(Protocol):
+    def choose(
+        self, snapshot: Snapshot, intent: dict[str, str], expected: str
+    ) -> Decision: ...
+
+
+class Screen(Protocol):
+    def open(self, episode: str, token: str) -> None: ...
+    def snapshot(self) -> Snapshot: ...
+    def click(self, target: str) -> None: ...
+    def receipt(self) -> dict[str, Any] | None: ...
+    def close(self) -> None: ...
+
+
+class Qwen27B:
+    """OpenAI-compatible vision endpoint. It never receives a lease or archive identifiers."""
+
+    def __init__(self, base_url: str, api_key: str, timeout: float = 45.0):
+        self.url = base_url.rstrip("/") + "/v1/chat/completions"
+        self.api_key = api_key
+        self.timeout = timeout
+
+    def choose(self, snapshot: Snapshot, intent: dict[str, str], expected: str) -> Decision:
+        safe_intent = {
+            "action": intent["action"],
+            "from_unit": intent["from_unit"],
+            "unit": intent["unit"],
+        }
+        prompt = (
+            "Tu contrôles uniquement un poste hospitalier fictif. Réponds par un objet JSON strict "
+            "avec target, screen_sha256 et confidence. N’invente aucun contrôle. "
+            f"Action approuvée: {json.dumps(safe_intent, sort_keys=True)}. "
+            f"Étape attendue: {expected}. Contrôles visibles: {list(snapshot.controls)}. "
+            f"Empreinte écran: {snapshot.sha256}."
+        )
+        body = {
+            "model": MODEL,
+            "temperature": 0,
+            "max_tokens": 120,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64,"
+                                + base64.b64encode(snapshot.png).decode()
+                            },
+                        },
+                    ],
+                }
+            ],
+        }
+        request = urllib.request.Request(
+            self.url,
+            data=json.dumps(body).encode(),
+            headers={
+                "Authorization": "Bearer " + self.api_key,
+                "Content-Type": "application/json",
+            },
+        )
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            result = json.load(response)
+        content = result["choices"][0]["message"]["content"]
+        if isinstance(content, list):
+            content = "".join(
+                part.get("text", "") for part in content if isinstance(part, dict)
+            )
+        raw = json.loads(str(content))
+        decision = Decision(
+            target=str(raw["target"]),
+            screen_sha256=str(raw["screen_sha256"]),
+            confidence=float(raw["confidence"]),
+        )
+        if not 0 <= decision.confidence <= 1:
+            raise Refused("Confiance Qwen invalide.")
+        return decision
+
+
+def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> None:
+    token = ledger.claim(episode)
+    if token is None:
+        return
+    try:
+        task = ledger.view(episode)
+        intent = task["intent"]
+        if not isinstance(intent, dict) or not str(intent.get("site", "")).startswith("cu-demo-"):
+            raise Refused("Le worker est limité au poste fictif.")
+        screen.open(episode, token)
+        for expected in (f"priority-{intent['unit']}", "submit"):
+            snapshot = screen.snapshot()
+            decision = planner.choose(snapshot, intent, expected)
+            if (
+                decision.screen_sha256 != snapshot.sha256
+                or decision.target not in snapshot.controls
+                or decision.target != expected
+                or decision.confidence < 0.80
+            ):
+                raise Refused("L’écran ou le contrôle proposé par Qwen requiert une revue.")
+            screen.click(decision.target)
+        seen = screen.receipt()
+        if seen is None:
+            raise Refused("Aucun reçu relu sur le poste fictif.")
+        ledger.verify(episode, token, seen)
+    except Exception as error:
+        ledger.hold(episode, token, error.__class__.__name__)
+        raise
+    finally:
+        screen.close()
+
+
+def planner_from_env() -> Qwen27B:
+    endpoint = os.environ.get("QWEN_BASE_URL")
+    key = os.environ.get("QWEN_API_KEY")
+    if not endpoint or not key:
+        raise RuntimeError("QWEN_BASE_URL and QWEN_API_KEY are required")
+    return Qwen27B(endpoint, key)

@@ -35,6 +35,7 @@ def create_app(
     observation_inbox: Path | None = None,
     close_observation_journal: bool = False,
     latent_database: Path | None = None,
+    computer_use_database: Path | None = None,
 ) -> FastAPI:
     if live is not None and live.policy.mode != "shadow":
         raise ValueError("The local API only accepts a shadow-mode store")
@@ -64,7 +65,7 @@ def create_app(
     app = FastAPI(
         title="HospitalOS Hybrid MVP - local prototype", version="0.2.0", lifespan=lifespan
     )
-    register_latent_routes(app, clock, latent_database)
+    register_latent_routes(app, clock, latent_database, computer_use_database)
     if observation_journal is not None:
         register_observation_routes(app, observation_journal, clock)
         register_monitor(app, observation_journal, clock)
@@ -127,6 +128,14 @@ def create_observation_app() -> FastAPI:
         observation_inbox=Path(inbox) if inbox else None,
         close_observation_journal=True,
     )
+
+
+def create_computer_use_app() -> FastAPI:
+    """ASGI factory for the isolated synthetic desk; never use a hospital connector."""
+    database = os.environ.get("HOSPITALOS_CU_DB")
+    if not database or database == ":memory:":
+        raise ValueError("HOSPITALOS_CU_DB must name a persistent SQLite file")
+    return create_app(computer_use_database=Path(database))
 
 
 app = create_app()

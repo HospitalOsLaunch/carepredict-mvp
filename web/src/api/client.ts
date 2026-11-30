@@ -1,4 +1,4 @@
-import type { FactualReceipt, OperationalScenarios, LiveSnapshot, ObservationOrigin, ObservedError, Plan, PlanRequest, PlanningOptions, ShadowEpisode } from "./types";
+import type { ComputerUseExercise, ComputerUseTask, FactualReceipt, OperationalScenarios, LiveSnapshot, ObservationOrigin, ObservedError, Plan, PlanRequest, PlanningOptions, ShadowEpisode } from "./types";
 
 // Local FastAPI hybrid app, proxied by Vite under /api (see vite.config.ts).
 // The API has no authentication and no execution endpoint by design.
@@ -46,6 +46,16 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000, rece
 }
 
 export const api = {
+  createComputerUseExercise: () =>
+    call<ComputerUseExercise>("/hybrid/cu/exercises", {method: "POST", body: "{}"}),
+  publishComputerUse: (key: string, forecastId: string) =>
+    call<ComputerUseTask>(`/hybrid/cu/exercises/${encodeURIComponent(key)}/publish/${encodeURIComponent(forecastId)}`,
+      {method: "POST", body: "{}"}),
+  computerUseTask: (forecastId: string) =>
+    call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}`),
+  approveComputerUse: (forecastId: string, digest: string) =>
+    call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}/approve`,
+      {method: "POST", body: JSON.stringify({digest})}),
   latentScenarios: (body: unknown, deliveryKey?: string, receivedAt?: (at: string) => void) =>
     call<OperationalScenarios>("/hybrid/latent/scenarios", {method: "POST", body: JSON.stringify(body),
       headers: deliveryKey ? {"Idempotency-Key": deliveryKey} : undefined}, undefined, receivedAt),

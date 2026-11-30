@@ -479,3 +479,37 @@ export interface OperationalScenarios {
     exit_within_24h: number;
   }>;
 }
+
+export interface ComputerUseExercise {
+  key: string;
+  site: string;
+  anchor: string;
+  model: "Qwen/Qwen3.5-27B";
+  scope: "synthetic_desk_only";
+}
+
+export interface ComputerUseIntent {
+  episode: string;
+  bundle: string;
+  input: string;
+  window: string;
+  issued_at: string;
+  site: string;
+  action: "request_cleaning_priority";
+  from_unit: string;
+  unit: string;
+  start: string;
+  end: string;
+  model: "Qwen/Qwen3.5-27B";
+}
+
+export interface ComputerUseTask {
+  episode: string;
+  intent: ComputerUseIntent | null;
+  digest: string;
+  phase: "withheld" | "proposed" | "approved" | "running" | "review" | "verified";
+  reason: string | null;
+  can_approve: boolean;
+  receipt: (ComputerUseIntent & {digest: string; registered_at: string}) | null;
+  events: Array<{seq: number; at: string; event: string; detail: string}>;
+}
