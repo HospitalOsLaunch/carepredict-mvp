@@ -1,0 +1,5431 @@
+{
+  "scope": "synthetic H4 decision policies using the same unmodified cockpit model",
+  "base_main": "36c1f6abde7d29a3294e212bc403d3606ee952cf",
+  "protocol_commit": "c0e7746",
+  "files_sha256": {
+    "synthetic_initial.pt": "0fc46b91ff0e6d60d555c1eef1b91dbcea3b3ef89b4fa17c424955c2e8790e27",
+    "flow_stay_weights.json": "5e7da8fc6a9c4aa039b99621b6f4566d09f6be4de16560a7085facfad3609617"
+  },
+  "sites": 64,
+  "origins": 768,
+  "feasible_origins": 553,
+  "feasible_loan_options": 1094,
+  "inherited_origins": 299,
+  "forecast_draws_per_shift": 48,
+  "outcome_draws_per_shift": 4,
+  "interpretation": "Positive changes are more waiting or outstanding care. Feasible-risk denominators include all shifts with an admissible loan, regardless of the selected plan.",
+  "policies": {
+    "keep": {
+      "decisions": {
+        "now": 0,
+        "later": 0,
+        "keep": 768,
+        "different_from_native": 252,
+        "floor_breaches": 0
+      },
+      "change_vs_keep": {
+        "receiver_wait": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "donor_wait": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "pair_wait": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "care_peak": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "events": {
+        "donor_queue_events": {
+          "future_outcomes": 0,
+          "all": {
+            "estimate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "feasible": {
+            "estimate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "on_loan": null
+        },
+        "donor_care_events": {
+          "future_outcomes": 0,
+          "all": {
+            "estimate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "feasible": {
+            "estimate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "on_loan": null
+        },
+        "donor_events": {
+          "future_outcomes": 0,
+          "all": {
+            "estimate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "feasible": {
+            "estimate": 0.0,
+            "ci95": [
+              0.0,
+              0.0
+            ]
+          },
+          "on_loan": null
+        }
+      }
+    },
+    "native": {
+      "decisions": {
+        "now": 116,
+        "later": 136,
+        "keep": 516,
+        "different_from_native": 0,
+        "floor_breaches": 0
+      },
+      "change_vs_keep": {
+        "receiver_wait": {
+          "estimate": -14.9853515625,
+          "ci95": [
+            -19.04296875,
+            -11.234985351562498
+          ]
+        },
+        "donor_wait": {
+          "estimate": 8.8330078125,
+          "ci95": [
+            6.6011962890625,
+            11.19140625
+          ]
+        },
+        "pair_wait": {
+          "estimate": -6.15234375,
+          "ci95": [
+            -8.5010986328125,
+            -4.008178710937498
+          ]
+        },
+        "care_peak": {
+          "estimate": 1.689348561285631,
+          "ci95": [
+            1.3128485606547313,
+            2.0905062607402782
+          ]
+        }
+      },
+      "events": {
+        "donor_queue_events": {
+          "future_outcomes": 245,
+          "all": {
+            "estimate": 0.07975260416666667,
+            "ci95": [
+              0.059244791666666664,
+              0.10188802083333333
+            ]
+          },
+          "feasible": {
+            "estimate": 0.11075949367088607,
+            "ci95": [
+              0.08510537746852753,
+              0.13710182353280628
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.24305555555555555,
+            "ci95": [
+              0.20165072820548133,
+              0.2850886254893432
+            ]
+          }
+        },
+        "donor_care_events": {
+          "future_outcomes": 12,
+          "all": {
+            "estimate": 0.00390625,
+            "ci95": [
+              0.0016276041666666667,
+              0.006184895833333333
+            ]
+          },
+          "feasible": {
+            "estimate": 0.0054249547920434,
+            "ci95": [
+              0.0023188951265264972,
+              0.008681832107843143
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.011904761904761904,
+            "ci95": [
+              0.0052519172004466125,
+              0.019138890684943316
+            ]
+          }
+        },
+        "donor_events": {
+          "future_outcomes": 254,
+          "all": {
+            "estimate": 0.08268229166666667,
+            "ci95": [
+              0.061848958333333336,
+              0.10579427083333333
+            ]
+          },
+          "feasible": {
+            "estimate": 0.11482820976491863,
+            "ci95": [
+              0.08848895829103305,
+              0.14190280761566723
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.251984126984127,
+            "ci95": [
+              0.20872564602132895,
+              0.29633445945945946
+            ]
+          }
+        }
+      }
+    },
+    "receiver_first": {
+      "decisions": {
+        "now": 275,
+        "later": 278,
+        "keep": 215,
+        "different_from_native": 347,
+        "floor_breaches": 0
+      },
+      "change_vs_keep": {
+        "receiver_wait": {
+          "estimate": -23.2666015625,
+          "ci95": [
+            -27.656494140625,
+            -19.047607421875
+          ]
+        },
+        "donor_wait": {
+          "estimate": 28.974609375,
+          "ci95": [
+            24.0623779296875,
+            34.00927734375
+          ]
+        },
+        "pair_wait": {
+          "estimate": 5.7080078125,
+          "ci95": [
+            1.821044921875,
+            9.7364501953125
+          ]
+        },
+        "care_peak": {
+          "estimate": 4.196834025741101,
+          "ci95": [
+            3.5673885715006697,
+            4.800647103953837
+          ]
+        }
+      },
+      "events": {
+        "donor_queue_events": {
+          "future_outcomes": 774,
+          "all": {
+            "estimate": 0.251953125,
+            "ci95": [
+              0.20995279947916667,
+              0.2923177083333333
+            ]
+          },
+          "feasible": {
+            "estimate": 0.3499095840867993,
+            "ci95": [
+              0.3148785420368465,
+              0.3845513254021553
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.3499095840867993,
+            "ci95": [
+              0.3148785420368465,
+              0.3845513254021553
+            ]
+          }
+        },
+        "donor_care_events": {
+          "future_outcomes": 39,
+          "all": {
+            "estimate": 0.0126953125,
+            "ci95": [
+              0.0078125,
+              0.018229166666666668
+            ]
+          },
+          "feasible": {
+            "estimate": 0.01763110307414105,
+            "ci95": [
+              0.011108291032148901,
+              0.02483781461498136
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.01763110307414105,
+            "ci95": [
+              0.011108291032148901,
+              0.02483781461498136
+            ]
+          }
+        },
+        "donor_events": {
+          "future_outcomes": 787,
+          "all": {
+            "estimate": 0.2561848958333333,
+            "ci95": [
+              0.21418457031250002,
+              0.296875
+            ]
+          },
+          "feasible": {
+            "estimate": 0.35578661844484627,
+            "ci95": [
+              0.32028222801788375,
+              0.3906869412868337
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.35578661844484627,
+            "ci95": [
+              0.32028222801788375,
+              0.3906869412868337
+            ]
+          }
+        }
+      }
+    },
+    "margin": {
+      "decisions": {
+        "now": 142,
+        "later": 3,
+        "keep": 623,
+        "different_from_native": 298,
+        "floor_breaches": 0
+      },
+      "change_vs_keep": {
+        "receiver_wait": {
+          "estimate": -5.76171875,
+          "ci95": [
+            -8.8282470703125,
+            -3.124755859374999
+          ]
+        },
+        "donor_wait": {
+          "estimate": 7.265625,
+          "ci95": [
+            4.6435546875,
+            10.3516845703125
+          ]
+        },
+        "pair_wait": {
+          "estimate": 1.50390625,
+          "ci95": [
+            0.07312011718750004,
+            3.0177001953125004
+          ]
+        },
+        "care_peak": {
+          "estimate": 0.9139438107678743,
+          "ci95": [
+            0.6140354349439767,
+            1.2461977067184968
+          ]
+        }
+      },
+      "events": {
+        "donor_queue_events": {
+          "future_outcomes": 201,
+          "all": {
+            "estimate": 0.0654296875,
+            "ci95": [
+              0.04263509114583333,
+              0.091796875
+            ]
+          },
+          "feasible": {
+            "estimate": 0.09086799276672694,
+            "ci95": [
+              0.061034241852362635,
+              0.12476402213647785
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.34655172413793106,
+            "ci95": [
+              0.2897685081008101,
+              0.39884420641574375
+            ]
+          }
+        },
+        "donor_care_events": {
+          "future_outcomes": 8,
+          "all": {
+            "estimate": 0.0026041666666666665,
+            "ci95": [
+              0.0006510416666666666,
+              0.0048828125
+            ]
+          },
+          "feasible": {
+            "estimate": 0.003616636528028933,
+            "ci95": [
+              0.0009345358487934161,
+              0.006818292574871522
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.013793103448275862,
+            "ci95": [
+              0.004053509154315607,
+              0.02459016393442623
+            ]
+          }
+        },
+        "donor_events": {
+          "future_outcomes": 203,
+          "all": {
+            "estimate": 0.06608072916666667,
+            "ci95": [
+              0.04296875,
+              0.09245605468750004
+            ]
+          },
+          "feasible": {
+            "estimate": 0.09177215189873418,
+            "ci95": [
+              0.06176044330775789,
+              0.1256654064272212
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.35,
+            "ci95": [
+              0.29354838709677417,
+              0.40179224101921474
+            ]
+          }
+        }
+      }
+    },
+    "two_ward": {
+      "decisions": {
+        "now": 52,
+        "later": 66,
+        "keep": 650,
+        "different_from_native": 138,
+        "floor_breaches": 0
+      },
+      "change_vs_keep": {
+        "receiver_wait": {
+          "estimate": -5.546875,
+          "ci95": [
+            -7.690673828125,
+            -3.6619873046874996
+          ]
+        },
+        "donor_wait": {
+          "estimate": 2.197265625,
+          "ci95": [
+            1.4500732421875,
+            3.0224609375
+          ]
+        },
+        "pair_wait": {
+          "estimate": -3.349609375,
+          "ci95": [
+            -4.9854736328125,
+            -1.9188232421874996
+          ]
+        },
+        "care_peak": {
+          "estimate": 0.6837167399972297,
+          "ci95": [
+            0.4663769688808967,
+            0.9294804373279327
+          ]
+        }
+      },
+      "events": {
+        "donor_queue_events": {
+          "future_outcomes": 60,
+          "all": {
+            "estimate": 0.01953125,
+            "ci95": [
+              0.0126953125,
+              0.027026367187500032
+            ]
+          },
+          "feasible": {
+            "estimate": 0.027124773960216998,
+            "ci95": [
+              0.018498754612546124,
+              0.036564914427309386
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.1271186440677966,
+            "ci95": [
+              0.09475806451612903,
+              0.16406632965686277
+            ]
+          }
+        },
+        "donor_care_events": {
+          "future_outcomes": 4,
+          "all": {
+            "estimate": 0.0013020833333333333,
+            "ci95": [
+              0.0003255208333333333,
+              0.0026041666666666665
+            ]
+          },
+          "feasible": {
+            "estimate": 0.0018083182640144665,
+            "ci95": [
+              0.0004325072759978725,
+              0.0036564745431290225
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.00847457627118644,
+            "ci95": [
+              0.001893939393939394,
+              0.018000450450450452
+            ]
+          }
+        },
+        "donor_events": {
+          "future_outcomes": 64,
+          "all": {
+            "estimate": 0.020833333333333332,
+            "ci95": [
+              0.013671875,
+              0.028971354166666668
+            ]
+          },
+          "feasible": {
+            "estimate": 0.028933092224231464,
+            "ci95": [
+              0.019841062729893628,
+              0.03853629246350968
+            ]
+          },
+          "on_loan": {
+            "estimate": 0.13559322033898305,
+            "ci95": [
+              0.10112034005506362,
+              0.17634256827731096
+            ]
+          }
+        }
+      }
+    }
+  },
+  "paired_candidate_minus_native": {
+    "pair_wait_minus_native": {
+      "estimate": 2.802734375,
+      "ci95": [
+        1.2841796875,
+        4.3505859375
+      ]
+    },
+    "donor_event_minus_native_feasible": {
+      "estimate": -0.08589511754068715,
+      "ci95": [
+        -0.11219237463966897,
+        -0.06227402243523244
+      ]
+    }
+  },
+  "gates": {
+    "pair_wait_better_than_keep": true,
+    "pair_wait_noninferior_to_native": false,
+    "donor_event_lower_than_native": true,
+    "receiver_wait_better_than_keep": true,
+    "no_additional_floor_breaches": true
+  },
+  "verdict": "NO_GO",
+  "discussion_cases_after_primary": {
+    "retime": {
+      "site": 1608,
+      "shift_index": 6,
+      "decision_at": "2030-05-29T14:00:00+00:00",
+      "forecast_seed": 1989102,
+      "native": "loan-now",
+      "two_ward": "loan-plus-30",
+      "wards": [
+        {
+          "unit": "U0",
+          "beds": 12,
+          "occupied": 9.0,
+          "waiting": 0.0,
+          "outstanding_care_minutes": 0.0,
+          "staff_at_decision": 4.14479803622837
+        },
+        {
+          "unit": "U1",
+          "beds": 13,
+          "occupied": 9.0,
+          "waiting": 2.0,
+          "outstanding_care_minutes": 1.7498557207322731,
+          "staff_at_decision": 3.133864830662535
+        }
+      ],
+      "commitments": [
+        {
+          "source": "U0",
+          "target": "U1",
+          "start_min": 45.0,
+          "end_min": 165.0,
+          "fte": 0.5046373267979627
+        }
+      ],
+      "options": {
+        "no_op": {
+          "receiver_wait_change": 0.0,
+          "donor_wait_change": 0.0,
+          "pair_wait_change": 0.0,
+          "care_peak_change": 0.0,
+          "donor_event_probability": 0.0
+        },
+        "loan-now": {
+          "receiver_wait_change": -50.625,
+          "donor_wait_change": 26.25,
+          "pair_wait_change": -24.375,
+          "care_peak_change": 5.617453191212813,
+          "donor_event_probability": 0.20833333333333334
+        },
+        "loan-plus-30": {
+          "receiver_wait_change": -30.625,
+          "donor_wait_change": 18.125,
+          "pair_wait_change": -12.5,
+          "care_peak_change": 6.503963977104333,
+          "donor_event_probability": 0.14583333333333334
+        }
+      }
+    },
+    "decline-loan-now": {
+      "site": 1603,
+      "shift_index": 8,
+      "decision_at": "2030-05-25T00:00:00+00:00",
+      "forecast_seed": 1982919,
+      "native": "loan-now",
+      "two_ward": "no_op",
+      "wards": [
+        {
+          "unit": "U0",
+          "beds": 17,
+          "occupied": 7.0,
+          "waiting": 0.0,
+          "outstanding_care_minutes": 0.0,
+          "staff_at_decision": 3.8137827233750463
+        },
+        {
+          "unit": "U1",
+          "beds": 12,
+          "occupied": 6.0,
+          "waiting": 0.0,
+          "outstanding_care_minutes": 0.0,
+          "staff_at_decision": 3.8863248168267925
+        }
+      ],
+      "commitments": [
+        {
+          "source": "U1",
+          "target": "U0",
+          "start_min": 60.0,
+          "end_min": 180.0,
+          "fte": 0.08749603941063025
+        }
+      ],
+      "options": {
+        "no_op": {
+          "receiver_wait_change": 0.0,
+          "donor_wait_change": 0.0,
+          "pair_wait_change": 0.0,
+          "care_peak_change": 0.0,
+          "donor_event_probability": 0.0
+        },
+        "loan-now": {
+          "receiver_wait_change": -29.6875,
+          "donor_wait_change": 26.5625,
+          "pair_wait_change": -3.125,
+          "care_peak_change": 7.46489177122221,
+          "donor_event_probability": 0.25
+        },
+        "loan-plus-30": {
+          "receiver_wait_change": -21.875,
+          "donor_wait_change": 26.5625,
+          "pair_wait_change": 4.6875,
+          "care_peak_change": 8.707910192375612,
+          "donor_event_probability": 0.2916666666666667
+        }
+      }
+    },
+    "decline-loan-plus-30": {
+      "site": 1600,
+      "shift_index": 3,
+      "decision_at": "2030-05-20T23:00:00+00:00",
+      "forecast_seed": 1979203,
+      "native": "loan-plus-30",
+      "two_ward": "no_op",
+      "wards": [
+        {
+          "unit": "U0",
+          "beds": 9,
+          "occupied": 1.0,
+          "waiting": 0.0,
+          "outstanding_care_minutes": 0.0,
+          "staff_at_decision": 3.987952693759972
+        },
+        {
+          "unit": "U1",
+          "beds": 11,
+          "occupied": 7.0,
+          "waiting": 0.0,
+          "outstanding_care_minutes": 0.0,
+          "staff_at_decision": 2.7843105037571494
+        }
+      ],
+      "commitments": [],
+      "options": {
+        "no_op": {
+          "receiver_wait_change": 0.0,
+          "donor_wait_change": 0.0,
+          "pair_wait_change": 0.0,
+          "care_peak_change": 0.0,
+          "donor_event_probability": 0.0
+        },
+        "loan-now": {
+          "receiver_wait_change": -12.5,
+          "donor_wait_change": 20.625,
+          "pair_wait_change": 8.125,
+          "care_peak_change": 2.631169925931276,
+          "donor_event_probability": 0.16666666666666666
+        },
+        "loan-plus-30": {
+          "receiver_wait_change": -20.625,
+          "donor_wait_change": 20.0,
+          "pair_wait_change": -0.625,
+          "care_peak_change": 3.1358408221817116,
+          "donor_event_probability": 0.20833333333333334
+        }
+      }
+    }
+  },
+  "site_totals": [
+    {
+      "site": 1600,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 8,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 4.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1200.0,
+          "donor_wait": 420.0,
+          "pair_wait": -780.0,
+          "care_peak": 134.1778405805948,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 5.0,
+          "no_op": 3.0
+        },
+        "receiver_first": {
+          "loan-now": 6.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1350.0,
+          "donor_wait": 540.0,
+          "pair_wait": -810.0,
+          "care_peak": 182.37041901115845,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 6.0
+        },
+        "margin": {
+          "loan-now": 4.0,
+          "changed_from_native": 10.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -180.0,
+          "donor_wait": 60.0,
+          "pair_wait": -120.0,
+          "care_peak": 61.622172047842476,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "no_op": 8.0
+        },
+        "two_ward": {
+          "loan-now": 4.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1005.0,
+          "donor_wait": 150.0,
+          "pair_wait": -855.0,
+          "care_peak": 102.74374975080474,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 3.0,
+          "no_op": 5.0
+        }
+      }
+    },
+    {
+      "site": 1601,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "loan-now": 9.0,
+          "changed_from_native": 12.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -360.0,
+          "donor_wait": 1560.0,
+          "pair_wait": 1200.0,
+          "care_peak": 254.38451750613365,
+          "donor_events": 13.0,
+          "donor_queue_events": 13.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 3.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 480.0,
+          "pair_wait": 480.0,
+          "care_peak": 33.48717578045071,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1602,
+      "origins": 12,
+      "feasible_origins": 0,
+      "feasible_loan_options": 0,
+      "inherited_origins": 7,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1603,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 9.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -450.0,
+          "donor_wait": 240.0,
+          "pair_wait": -210.0,
+          "care_peak": 60.555900075468436,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0,
+          "loan-now": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1020.0,
+          "donor_wait": 1740.0,
+          "pair_wait": 720.0,
+          "care_peak": 216.57883487582563,
+          "donor_events": 16.0,
+          "donor_queue_events": 16.0,
+          "donor_care_events": 1.0,
+          "loan-now": 6.0,
+          "no_op": 1.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -30.0,
+          "donor_wait": 150.0,
+          "pair_wait": 120.0,
+          "care_peak": 19.7460718628545,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 1.0,
+          "loan-now": 1.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 0.0,
+          "pair_wait": -60.0,
+          "care_peak": 27.463922611390036,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1604,
+      "origins": 12,
+      "feasible_origins": 0,
+      "feasible_loan_options": 0,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1605,
+      "origins": 12,
+      "feasible_origins": 10,
+      "feasible_loan_options": 20,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "loan-now": 7.0,
+          "changed_from_native": 10.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1185.0,
+          "donor_wait": 2010.0,
+          "pair_wait": 825.0,
+          "care_peak": 247.7381345186379,
+          "donor_events": 18.0,
+          "donor_queue_events": 18.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 3.0,
+          "no_op": 2.0
+        },
+        "margin": {
+          "no_op": 8.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -645.0,
+          "donor_wait": 765.0,
+          "pair_wait": 120.0,
+          "care_peak": 83.14314877914492,
+          "donor_events": 7.0,
+          "donor_queue_events": 7.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1606,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 3.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2265.0,
+          "donor_wait": 630.0,
+          "pair_wait": -1635.0,
+          "care_peak": 169.20186863609086,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 8.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 8.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2235.0,
+          "donor_wait": 930.0,
+          "pair_wait": -1305.0,
+          "care_peak": 201.4091086592772,
+          "donor_events": 9.0,
+          "donor_queue_events": 8.0,
+          "donor_care_events": 1.0,
+          "loan-now": 3.0,
+          "no_op": 1.0
+        },
+        "margin": {
+          "no_op": 6.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1260.0,
+          "donor_wait": 630.0,
+          "pair_wait": -630.0,
+          "care_peak": 104.14520559111882,
+          "donor_events": 7.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 1.0,
+          "loan-now": 6.0
+        },
+        "two_ward": {
+          "no_op": 8.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -855.0,
+          "donor_wait": 150.0,
+          "pair_wait": -705.0,
+          "care_peak": 62.42295549580032,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 4.0
+        }
+      }
+    },
+    {
+      "site": 1607,
+      "origins": 12,
+      "feasible_origins": 1,
+      "feasible_loan_options": 1,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 11.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 375.0,
+          "pair_wait": 315.0,
+          "care_peak": 38.62171487088642,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1608,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 10.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1275.0,
+          "donor_wait": 915.0,
+          "pair_wait": -360.0,
+          "care_peak": 189.56400646939346,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "no_op": 2.0,
+          "loan-now": 5.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1545.0,
+          "donor_wait": 1365.0,
+          "pair_wait": -180.0,
+          "care_peak": 246.59593573822082,
+          "donor_events": 10.0,
+          "donor_queue_events": 10.0,
+          "donor_care_events": 0.0,
+          "loan-now": 7.0
+        },
+        "margin": {
+          "no_op": 7.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -435.0,
+          "donor_wait": 420.0,
+          "pair_wait": -15.0,
+          "care_peak": 89.6205100494192,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-now": 5.0
+        },
+        "two_ward": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -735.0,
+          "donor_wait": 645.0,
+          "pair_wait": -90.0,
+          "care_peak": 139.8859070300124,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "no_op": 5.0,
+          "loan-now": 2.0
+        }
+      }
+    },
+    {
+      "site": 1609,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 9,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 8.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -990.0,
+          "donor_wait": 480.0,
+          "pair_wait": -510.0,
+          "care_peak": 107.21408192787058,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 3.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 10.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1785.0,
+          "donor_wait": 2745.0,
+          "pair_wait": 960.0,
+          "care_peak": 355.1830572947674,
+          "donor_events": 24.0,
+          "donor_queue_events": 24.0,
+          "donor_care_events": 1.0,
+          "loan-now": 7.0
+        },
+        "margin": {
+          "no_op": 8.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -330.0,
+          "donor_wait": 1035.0,
+          "pair_wait": 705.0,
+          "care_peak": 94.47604733712882,
+          "donor_events": 9.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1610,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 1,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 6.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -870.0,
+          "donor_wait": 1005.0,
+          "pair_wait": 135.0,
+          "care_peak": 148.4545192657938,
+          "donor_events": 10.0,
+          "donor_queue_events": 10.0,
+          "donor_care_events": 1.0,
+          "no_op": 4.0,
+          "loan-plus-30": 2.0
+        },
+        "receiver_first": {
+          "loan-now": 8.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1170.0,
+          "donor_wait": 1890.0,
+          "pair_wait": 720.0,
+          "care_peak": 262.2430275262123,
+          "donor_events": 20.0,
+          "donor_queue_events": 19.0,
+          "donor_care_events": 3.0,
+          "loan-plus-30": 4.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -120.0,
+          "donor_wait": 150.0,
+          "pair_wait": 30.0,
+          "care_peak": 22.435175507783974,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 1.0,
+          "loan-now": 1.0
+        },
+        "two_ward": {
+          "loan-now": 1.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -300.0,
+          "donor_wait": 120.0,
+          "pair_wait": -180.0,
+          "care_peak": 19.683220303960347,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "no_op": 10.0,
+          "loan-plus-30": 1.0
+        }
+      }
+    },
+    {
+      "site": 1611,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 3.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -450.0,
+          "donor_wait": 60.0,
+          "pair_wait": -390.0,
+          "care_peak": 52.89902139898327,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "no_op": 9.0
+        },
+        "receiver_first": {
+          "loan-now": 7.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1095.0,
+          "donor_wait": 1500.0,
+          "pair_wait": 405.0,
+          "care_peak": 315.05979551167434,
+          "donor_events": 15.0,
+          "donor_queue_events": 14.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 5.0
+        },
+        "margin": {
+          "no_op": 9.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -180.0,
+          "donor_wait": 330.0,
+          "pair_wait": 150.0,
+          "care_peak": 56.66178453739382,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0
+        },
+        "two_ward": {
+          "loan-now": 3.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -450.0,
+          "donor_wait": 60.0,
+          "pair_wait": -390.0,
+          "care_peak": 52.89902139898327,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "no_op": 9.0
+        }
+      }
+    },
+    {
+      "site": 1612,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 12.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 9.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1635.0,
+          "donor_wait": 540.0,
+          "pair_wait": -1095.0,
+          "care_peak": 196.59761846821021,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 8.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1635.0,
+          "donor_wait": 690.0,
+          "pair_wait": -945.0,
+          "care_peak": 188.59646340849176,
+          "donor_events": 7.0,
+          "donor_queue_events": 7.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0
+        },
+        "margin": {
+          "no_op": 7.0,
+          "changed_from_native": 11.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -765.0,
+          "donor_wait": 240.0,
+          "pair_wait": -525.0,
+          "care_peak": 49.238481899950436,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-now": 5.0
+        },
+        "two_ward": {
+          "loan-plus-30": 8.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1395.0,
+          "donor_wait": 360.0,
+          "pair_wait": -1035.0,
+          "care_peak": 176.16692158751806,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "no_op": 1.0,
+          "loan-now": 3.0
+        }
+      }
+    },
+    {
+      "site": 1613,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1665.0,
+          "donor_wait": 765.0,
+          "pair_wait": -900.0,
+          "care_peak": 237.01881435217788,
+          "donor_events": 9.0,
+          "donor_queue_events": 7.0,
+          "donor_care_events": 2.0,
+          "no_op": 5.0,
+          "loan-now": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 9.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2700.0,
+          "donor_wait": 2070.0,
+          "pair_wait": -630.0,
+          "care_peak": 384.42785293237307,
+          "donor_events": 21.0,
+          "donor_queue_events": 19.0,
+          "donor_care_events": 3.0,
+          "no_op": 1.0,
+          "loan-now": 2.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -30.0,
+          "donor_wait": 60.0,
+          "pair_wait": 30.0,
+          "care_peak": 24.154615922687988,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1614,
+      "origins": 12,
+      "feasible_origins": 9,
+      "feasible_loan_options": 18,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 9.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1080.0,
+          "donor_wait": 330.0,
+          "pair_wait": -750.0,
+          "care_peak": 75.9417665071036,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "loan-now": 4.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1785.0,
+          "donor_wait": 1380.0,
+          "pair_wait": -405.0,
+          "care_peak": 233.4943245813765,
+          "donor_events": 12.0,
+          "donor_queue_events": 12.0,
+          "donor_care_events": 0.0,
+          "no_op": 3.0,
+          "loan-plus-30": 5.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1615,
+      "origins": 12,
+      "feasible_origins": 0,
+      "feasible_loan_options": 0,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1616,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 7,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 8.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -660.0,
+          "donor_wait": 540.0,
+          "pair_wait": -120.0,
+          "care_peak": 97.93786381172633,
+          "donor_events": 8.0,
+          "donor_queue_events": 7.0,
+          "donor_care_events": 1.0,
+          "loan-now": 2.0,
+          "loan-plus-30": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 4.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1380.0,
+          "donor_wait": 2220.0,
+          "pair_wait": 840.0,
+          "care_peak": 260.4328928382158,
+          "donor_events": 22.0,
+          "donor_queue_events": 22.0,
+          "donor_care_events": 0.0,
+          "loan-now": 7.0,
+          "no_op": 1.0
+        },
+        "margin": {
+          "loan-now": 7.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -510.0,
+          "donor_wait": 1170.0,
+          "pair_wait": 660.0,
+          "care_peak": 118.15695347271605,
+          "donor_events": 11.0,
+          "donor_queue_events": 11.0,
+          "donor_care_events": 0.0,
+          "no_op": 5.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -210.0,
+          "donor_wait": 150.0,
+          "pair_wait": -60.0,
+          "care_peak": 18.90771925935114,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1617,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 2,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 6.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -945.0,
+          "donor_wait": 1125.0,
+          "pair_wait": 180.0,
+          "care_peak": 142.01068998991303,
+          "donor_events": 9.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0,
+          "loan-plus-30": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1755.0,
+          "donor_wait": 2565.0,
+          "pair_wait": 810.0,
+          "care_peak": 293.9071894064666,
+          "donor_events": 23.0,
+          "donor_queue_events": 23.0,
+          "donor_care_events": 0.0,
+          "loan-now": 7.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -120.0,
+          "donor_wait": 90.0,
+          "pair_wait": -30.0,
+          "care_peak": 7.033160810183453,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "two_ward": {
+          "no_op": 10.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -435.0,
+          "donor_wait": 300.0,
+          "pair_wait": -135.0,
+          "care_peak": 48.96002650833057,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0,
+          "loan-plus-30": 1.0
+        }
+      }
+    },
+    {
+      "site": 1618,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 5.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1065.0,
+          "donor_wait": 660.0,
+          "pair_wait": -405.0,
+          "care_peak": 219.9572356289089,
+          "donor_events": 7.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 1.0,
+          "loan-now": 2.0,
+          "loan-plus-30": 5.0
+        },
+        "receiver_first": {
+          "no_op": 1.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1410.0,
+          "donor_wait": 1260.0,
+          "pair_wait": -150.0,
+          "care_peak": 344.06782593151297,
+          "donor_events": 13.0,
+          "donor_queue_events": 12.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 8.0,
+          "loan-now": 3.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 10.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -555.0,
+          "donor_wait": 0.0,
+          "pair_wait": -555.0,
+          "care_peak": 59.56243898445687,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0
+        }
+      }
+    },
+    {
+      "site": 1619,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 2,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 5.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -795.0,
+          "donor_wait": 750.0,
+          "pair_wait": -45.0,
+          "care_peak": 116.87202484073947,
+          "donor_events": 7.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 2.0,
+          "no_op": 6.0,
+          "loan-plus-30": 1.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 7.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1740.0,
+          "donor_wait": 2250.0,
+          "pair_wait": 510.0,
+          "care_peak": 275.19382703877193,
+          "donor_events": 17.0,
+          "donor_queue_events": 16.0,
+          "donor_care_events": 3.0,
+          "no_op": 1.0,
+          "loan-now": 4.0
+        },
+        "margin": {
+          "loan-now": 10.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1350.0,
+          "donor_wait": 1575.0,
+          "pair_wait": 225.0,
+          "care_peak": 168.65717320586018,
+          "donor_events": 15.0,
+          "donor_queue_events": 14.0,
+          "donor_care_events": 2.0,
+          "no_op": 2.0
+        },
+        "two_ward": {
+          "loan-now": 3.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -390.0,
+          "donor_wait": 270.0,
+          "pair_wait": -120.0,
+          "care_peak": 42.30210401894918,
+          "donor_events": 3.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 1.0,
+          "no_op": 9.0
+        }
+      }
+    },
+    {
+      "site": 1620,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 7.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -300.0,
+          "donor_wait": 180.0,
+          "pair_wait": -120.0,
+          "care_peak": 112.70109035487516,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 4.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 8.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -660.0,
+          "donor_wait": 1140.0,
+          "pair_wait": 480.0,
+          "care_peak": 251.47012650615898,
+          "donor_events": 9.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0,
+          "no_op": 1.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 7.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -300.0,
+          "donor_wait": 180.0,
+          "pair_wait": -120.0,
+          "care_peak": 112.70109035487516,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 4.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1621,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -90.0,
+          "donor_wait": 30.0,
+          "pair_wait": -60.0,
+          "care_peak": 5.346651864730051,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "receiver_first": {
+          "loan-now": 7.0,
+          "changed_from_native": 11.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -630.0,
+          "donor_wait": 1905.0,
+          "pair_wait": 1275.0,
+          "care_peak": 251.38728389225633,
+          "donor_events": 19.0,
+          "donor_queue_events": 19.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 5.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1622,
+      "origins": 12,
+      "feasible_origins": 0,
+      "feasible_loan_options": 0,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1623,
+      "origins": 12,
+      "feasible_origins": 1,
+      "feasible_loan_options": 1,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 11.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -345.0,
+          "donor_wait": 360.0,
+          "pair_wait": 15.0,
+          "care_peak": 39.07648503555909,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -345.0,
+          "donor_wait": 360.0,
+          "pair_wait": 15.0,
+          "care_peak": 39.07648503555909,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1624,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 6.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2145.0,
+          "donor_wait": 1560.0,
+          "pair_wait": -585.0,
+          "care_peak": 200.92668621128107,
+          "donor_events": 15.0,
+          "donor_queue_events": 15.0,
+          "donor_care_events": 0.0,
+          "no_op": 3.0,
+          "loan-plus-30": 3.0
+        },
+        "receiver_first": {
+          "loan-now": 9.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2520.0,
+          "donor_wait": 2580.0,
+          "pair_wait": 60.0,
+          "care_peak": 298.5989309779719,
+          "donor_events": 21.0,
+          "donor_queue_events": 21.0,
+          "donor_care_events": 2.0,
+          "loan-plus-30": 3.0
+        },
+        "margin": {
+          "loan-now": 10.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2310.0,
+          "donor_wait": 2190.0,
+          "pair_wait": -120.0,
+          "care_peak": 204.31478132144755,
+          "donor_events": 17.0,
+          "donor_queue_events": 17.0,
+          "donor_care_events": 0.0,
+          "no_op": 2.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1625,
+      "origins": 12,
+      "feasible_origins": 10,
+      "feasible_loan_options": 20,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 7.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -750.0,
+          "donor_wait": 915.0,
+          "pair_wait": 165.0,
+          "care_peak": 143.97791067871952,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0,
+          "loan-now": 3.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 6.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1305.0,
+          "donor_wait": 2040.0,
+          "pair_wait": 735.0,
+          "care_peak": 316.10123197569493,
+          "donor_events": 18.0,
+          "donor_queue_events": 18.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0,
+          "no_op": 2.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -30.0,
+          "donor_wait": 240.0,
+          "pair_wait": 210.0,
+          "care_peak": 29.179940907496565,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -120.0,
+          "donor_wait": 0.0,
+          "pair_wait": -120.0,
+          "care_peak": 29.24377178111999,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        }
+      }
+    },
+    {
+      "site": 1626,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 2.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -465.0,
+          "donor_wait": 180.0,
+          "pair_wait": -285.0,
+          "care_peak": 46.823933706090884,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "no_op": 7.0,
+          "loan-plus-30": 3.0
+        },
+        "receiver_first": {
+          "loan-now": 7.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1065.0,
+          "donor_wait": 1395.0,
+          "pair_wait": 330.0,
+          "care_peak": 164.39540337167867,
+          "donor_events": 13.0,
+          "donor_queue_events": 13.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 4.0,
+          "no_op": 1.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "loan-now": 1.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -195.0,
+          "donor_wait": 30.0,
+          "pair_wait": -165.0,
+          "care_peak": 9.625216946831976,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "no_op": 9.0,
+          "loan-plus-30": 2.0
+        }
+      }
+    },
+    {
+      "site": 1627,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 4.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -705.0,
+          "donor_wait": 330.0,
+          "pair_wait": -375.0,
+          "care_peak": 123.98667319538939,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "no_op": 6.0,
+          "loan-now": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 9.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1095.0,
+          "donor_wait": 1380.0,
+          "pair_wait": 285.0,
+          "care_peak": 330.54420147532886,
+          "donor_events": 15.0,
+          "donor_queue_events": 14.0,
+          "donor_care_events": 1.0,
+          "loan-now": 3.0
+        },
+        "margin": {
+          "no_op": 10.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -180.0,
+          "donor_wait": 390.0,
+          "pair_wait": 210.0,
+          "care_peak": 47.00161922856278,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-now": 2.0
+        },
+        "two_ward": {
+          "loan-plus-30": 2.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -270.0,
+          "donor_wait": 90.0,
+          "pair_wait": -180.0,
+          "care_peak": 73.87888244376806,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "no_op": 9.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1628,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 2.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -360.0,
+          "donor_wait": 240.0,
+          "pair_wait": -120.0,
+          "care_peak": 80.94637635763982,
+          "donor_events": 3.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 4.0,
+          "no_op": 6.0
+        },
+        "receiver_first": {
+          "loan-now": 9.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -480.0,
+          "donor_wait": 960.0,
+          "pair_wait": 480.0,
+          "care_peak": 168.66691675850944,
+          "donor_events": 10.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 3.0
+        },
+        "margin": {
+          "no_op": 8.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -90.0,
+          "donor_wait": 210.0,
+          "pair_wait": 120.0,
+          "care_peak": 61.1516006387792,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0
+        },
+        "two_ward": {
+          "loan-now": 2.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -360.0,
+          "donor_wait": 240.0,
+          "pair_wait": -120.0,
+          "care_peak": 80.94637635763982,
+          "donor_events": 3.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 4.0,
+          "no_op": 6.0
+        }
+      }
+    },
+    {
+      "site": 1629,
+      "origins": 12,
+      "feasible_origins": 0,
+      "feasible_loan_options": 0,
+      "inherited_origins": 2,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1630,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 8.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -300.0,
+          "donor_wait": 480.0,
+          "pair_wait": 180.0,
+          "care_peak": 101.74805501784704,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0,
+          "loan-plus-30": 1.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -825.0,
+          "donor_wait": 1920.0,
+          "pair_wait": 1095.0,
+          "care_peak": 346.62074581220907,
+          "donor_events": 17.0,
+          "donor_queue_events": 17.0,
+          "donor_care_events": 0.0,
+          "loan-now": 7.0
+        },
+        "margin": {
+          "loan-now": 7.0,
+          "changed_from_native": 11.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -390.0,
+          "donor_wait": 975.0,
+          "pair_wait": 585.0,
+          "care_peak": 170.84051529368378,
+          "donor_events": 9.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 0.0,
+          "no_op": 5.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -90.0,
+          "donor_wait": 0.0,
+          "pair_wait": -90.0,
+          "care_peak": 21.055515682406366,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1631,
+      "origins": 12,
+      "feasible_origins": 9,
+      "feasible_loan_options": 18,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 7.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1380.0,
+          "donor_wait": 570.0,
+          "pair_wait": -810.0,
+          "care_peak": 103.40068447072234,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 0.0,
+          "loan-now": 2.0,
+          "loan-plus-30": 3.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 6.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1740.0,
+          "donor_wait": 1515.0,
+          "pair_wait": -225.0,
+          "care_peak": 218.79600080020492,
+          "donor_events": 14.0,
+          "donor_queue_events": 14.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0,
+          "no_op": 3.0
+        },
+        "margin": {
+          "loan-now": 3.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -360.0,
+          "donor_wait": 795.0,
+          "pair_wait": 435.0,
+          "care_peak": 75.20532743282104,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 0.0,
+          "no_op": 9.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -465.0,
+          "donor_wait": 60.0,
+          "pair_wait": -405.0,
+          "care_peak": 4.263604303946128,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        }
+      }
+    },
+    {
+      "site": 1632,
+      "origins": 12,
+      "feasible_origins": 3,
+      "feasible_loan_options": 4,
+      "inherited_origins": 7,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 9.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -300.0,
+          "donor_wait": 615.0,
+          "pair_wait": 315.0,
+          "care_peak": 94.794119573493,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 3.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1633,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 3.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1560.0,
+          "donor_wait": 885.0,
+          "pair_wait": -675.0,
+          "care_peak": 162.3533995027174,
+          "donor_events": 9.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 0.0,
+          "no_op": 5.0,
+          "loan-now": 4.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 7.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2085.0,
+          "donor_wait": 2220.0,
+          "pair_wait": 135.0,
+          "care_peak": 288.6021207598482,
+          "donor_events": 21.0,
+          "donor_queue_events": 21.0,
+          "donor_care_events": 0.0,
+          "no_op": 1.0,
+          "loan-now": 4.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -270.0,
+          "donor_wait": 120.0,
+          "pair_wait": -150.0,
+          "care_peak": 22.86501797324388,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1634,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 1.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -780.0,
+          "donor_wait": 795.0,
+          "pair_wait": 15.0,
+          "care_peak": 144.89287559034295,
+          "donor_events": 10.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 4.0,
+          "no_op": 7.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 11.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1440.0,
+          "donor_wait": 2055.0,
+          "pair_wait": 615.0,
+          "care_peak": 326.3487396580462,
+          "donor_events": 22.0,
+          "donor_queue_events": 22.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "loan-now": 1.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -360.0,
+          "donor_wait": 195.0,
+          "pair_wait": -165.0,
+          "care_peak": 52.38049329717978,
+          "donor_events": 3.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 1.0,
+          "no_op": 10.0,
+          "loan-plus-30": 1.0
+        }
+      }
+    },
+    {
+      "site": 1635,
+      "origins": 12,
+      "feasible_origins": 0,
+      "feasible_loan_options": 0,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1636,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 1,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 0.0,
+          "pair_wait": -60.0,
+          "care_peak": 21.055515682406437,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "loan-now": 10.0,
+          "changed_from_native": 11.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -570.0,
+          "donor_wait": 1650.0,
+          "pair_wait": 1080.0,
+          "care_peak": 167.40465638438417,
+          "donor_events": 17.0,
+          "donor_queue_events": 16.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 2.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 0.0,
+          "pair_wait": -60.0,
+          "care_peak": 21.055515682406437,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1637,
+      "origins": 12,
+      "feasible_origins": 1,
+      "feasible_loan_options": 1,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -150.0,
+          "donor_wait": 270.0,
+          "pair_wait": 120.0,
+          "care_peak": 35.425564890573796,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "receiver_first": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -150.0,
+          "donor_wait": 270.0,
+          "pair_wait": 120.0,
+          "care_peak": 35.425564890573796,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1638,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 5.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1050.0,
+          "donor_wait": 630.0,
+          "pair_wait": -420.0,
+          "care_peak": 68.98841493751311,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0,
+          "loan-plus-30": 4.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 9.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1410.0,
+          "donor_wait": 1020.0,
+          "pair_wait": -390.0,
+          "care_peak": 158.5604335216558,
+          "donor_events": 9.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 0.0,
+          "no_op": 1.0,
+          "loan-now": 2.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 9.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -360.0,
+          "donor_wait": 210.0,
+          "pair_wait": -150.0,
+          "care_peak": 36.902608449569314,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 3.0
+        }
+      }
+    },
+    {
+      "site": 1639,
+      "origins": 12,
+      "feasible_origins": 9,
+      "feasible_loan_options": 18,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -180.0,
+          "donor_wait": 120.0,
+          "pair_wait": -60.0,
+          "care_peak": 0.0,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "loan-now": 7.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -480.0,
+          "donor_wait": 2355.0,
+          "pair_wait": 1875.0,
+          "care_peak": 243.92629700997054,
+          "donor_events": 16.0,
+          "donor_queue_events": 16.0,
+          "donor_care_events": 4.0,
+          "loan-plus-30": 2.0,
+          "no_op": 3.0
+        },
+        "margin": {
+          "loan-now": 1.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 135.0,
+          "pair_wait": 75.0,
+          "care_peak": 25.250841726358935,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "no_op": 11.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -180.0,
+          "donor_wait": 120.0,
+          "pair_wait": -60.0,
+          "care_peak": 0.0,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1640,
+      "origins": 12,
+      "feasible_origins": 10,
+      "feasible_loan_options": 20,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "loan-now": 8.0,
+          "changed_from_native": 10.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -180.0,
+          "donor_wait": 1380.0,
+          "pair_wait": 1200.0,
+          "care_peak": 158.4349120271854,
+          "donor_events": 14.0,
+          "donor_queue_events": 14.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0,
+          "no_op": 2.0
+        },
+        "margin": {
+          "no_op": 8.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 630.0,
+          "pair_wait": 570.0,
+          "care_peak": 57.94517439025456,
+          "donor_events": 7.0,
+          "donor_queue_events": 7.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1641,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 10.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -660.0,
+          "donor_wait": 390.0,
+          "pair_wait": -270.0,
+          "care_peak": 58.042029936891424,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 6.0,
+          "changed_from_native": 11.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1950.0,
+          "donor_wait": 2280.0,
+          "pair_wait": 330.0,
+          "care_peak": 316.51592126218975,
+          "donor_events": 16.0,
+          "donor_queue_events": 16.0,
+          "donor_care_events": 1.0,
+          "no_op": 1.0,
+          "loan-now": 5.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1642,
+      "origins": 12,
+      "feasible_origins": 1,
+      "feasible_loan_options": 1,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 120.0,
+          "pair_wait": 120.0,
+          "care_peak": 30.469059721139274,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "receiver_first": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 120.0,
+          "pair_wait": 120.0,
+          "care_peak": 30.469059721139274,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1643,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 7.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -570.0,
+          "donor_wait": 855.0,
+          "pair_wait": 285.0,
+          "care_peak": 59.866404860753754,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 0.0,
+          "loan-now": 5.0
+        },
+        "receiver_first": {
+          "loan-now": 11.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1110.0,
+          "donor_wait": 2265.0,
+          "pair_wait": 1155.0,
+          "care_peak": 191.90814388903266,
+          "donor_events": 18.0,
+          "donor_queue_events": 18.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 1.0
+        },
+        "margin": {
+          "loan-now": 5.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -390.0,
+          "donor_wait": 750.0,
+          "pair_wait": 360.0,
+          "care_peak": 78.36567163747603,
+          "donor_events": 7.0,
+          "donor_queue_events": 7.0,
+          "donor_care_events": 1.0,
+          "no_op": 7.0
+        },
+        "two_ward": {
+          "no_op": 9.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -330.0,
+          "donor_wait": 510.0,
+          "pair_wait": 180.0,
+          "care_peak": 44.98197456842638,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0
+        }
+      }
+    },
+    {
+      "site": 1644,
+      "origins": 12,
+      "feasible_origins": 10,
+      "feasible_loan_options": 20,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 5.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1800.0,
+          "donor_wait": 780.0,
+          "pair_wait": -1020.0,
+          "care_peak": 199.2735085162238,
+          "donor_events": 10.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 1.0,
+          "loan-now": 4.0,
+          "loan-plus-30": 3.0
+        },
+        "receiver_first": {
+          "no_op": 2.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2010.0,
+          "donor_wait": 1560.0,
+          "pair_wait": -450.0,
+          "care_peak": 296.97573374436206,
+          "donor_events": 18.0,
+          "donor_queue_events": 17.0,
+          "donor_care_events": 1.0,
+          "loan-now": 4.0,
+          "loan-plus-30": 6.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -240.0,
+          "donor_wait": 120.0,
+          "pair_wait": -120.0,
+          "care_peak": 45.292589010772694,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1645,
+      "origins": 12,
+      "feasible_origins": 2,
+      "feasible_loan_options": 3,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -240.0,
+          "donor_wait": 165.0,
+          "pair_wait": -75.0,
+          "care_peak": 31.413335359283238,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "receiver_first": {
+          "no_op": 10.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -600.0,
+          "donor_wait": 435.0,
+          "pair_wait": -165.0,
+          "care_peak": 68.45868126760968,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1646,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 2.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -405.0,
+          "donor_wait": 315.0,
+          "pair_wait": -90.0,
+          "care_peak": 77.65330688855278,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "no_op": 8.0,
+          "loan-now": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -705.0,
+          "donor_wait": 1230.0,
+          "pair_wait": 525.0,
+          "care_peak": 259.30669420734966,
+          "donor_events": 8.0,
+          "donor_queue_events": 8.0,
+          "donor_care_events": 0.0,
+          "loan-now": 6.0,
+          "no_op": 1.0
+        },
+        "margin": {
+          "no_op": 10.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 90.0,
+          "pair_wait": 30.0,
+          "care_peak": 29.545539952607214,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 2.0
+        },
+        "two_ward": {
+          "no_op": 10.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -195.0,
+          "donor_wait": 90.0,
+          "pair_wait": -105.0,
+          "care_peak": 49.05368035814639,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1647,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 7.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1275.0,
+          "donor_wait": 480.0,
+          "pair_wait": -795.0,
+          "care_peak": 116.25174106104123,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-now": 2.0,
+          "no_op": 3.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 8.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1725.0,
+          "donor_wait": 630.0,
+          "pair_wait": -1095.0,
+          "care_peak": 150.70419736060808,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 9.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1305.0,
+          "donor_wait": 450.0,
+          "pair_wait": -855.0,
+          "care_peak": 104.1948706792847,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0,
+          "no_op": 4.0
+        }
+      }
+    },
+    {
+      "site": 1648,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 10.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 3.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -3000.0,
+          "donor_wait": 2085.0,
+          "pair_wait": -915.0,
+          "care_peak": 251.08913585041338,
+          "donor_events": 21.0,
+          "donor_queue_events": 20.0,
+          "donor_care_events": 1.0,
+          "loan-now": 7.0,
+          "no_op": 2.0
+        },
+        "receiver_first": {
+          "loan-now": 9.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -3240.0,
+          "donor_wait": 2835.0,
+          "pair_wait": -405.0,
+          "care_peak": 319.1926127331516,
+          "donor_events": 27.0,
+          "donor_queue_events": 27.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 3.0
+        },
+        "margin": {
+          "loan-now": 10.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -3210.0,
+          "donor_wait": 2595.0,
+          "pair_wait": -615.0,
+          "care_peak": 243.9844866632138,
+          "donor_events": 23.0,
+          "donor_queue_events": 23.0,
+          "donor_care_events": 2.0,
+          "no_op": 2.0
+        },
+        "two_ward": {
+          "loan-plus-30": 1.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -795.0,
+          "donor_wait": 210.0,
+          "pair_wait": -585.0,
+          "care_peak": 50.13600132528886,
+          "donor_events": 3.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 1.0,
+          "no_op": 10.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1649,
+      "origins": 12,
+      "feasible_origins": 9,
+      "feasible_loan_options": 18,
+      "inherited_origins": 7,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 2.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2220.0,
+          "donor_wait": 1530.0,
+          "pair_wait": -690.0,
+          "care_peak": 123.29209409588155,
+          "donor_events": 13.0,
+          "donor_queue_events": 13.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 4.0,
+          "no_op": 6.0
+        },
+        "receiver_first": {
+          "loan-now": 3.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2580.0,
+          "donor_wait": 2385.0,
+          "pair_wait": -195.0,
+          "care_peak": 213.3716762406723,
+          "donor_events": 20.0,
+          "donor_queue_events": 20.0,
+          "donor_care_events": 2.0,
+          "loan-plus-30": 6.0,
+          "no_op": 3.0
+        },
+        "margin": {
+          "loan-now": 4.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -630.0,
+          "donor_wait": 795.0,
+          "pair_wait": 165.0,
+          "care_peak": 69.60549440127755,
+          "donor_events": 8.0,
+          "donor_queue_events": 8.0,
+          "donor_care_events": 0.0,
+          "no_op": 8.0
+        },
+        "two_ward": {
+          "loan-now": 1.0,
+          "changed_from_native": 5.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -300.0,
+          "donor_wait": 60.0,
+          "pair_wait": -240.0,
+          "care_peak": 19.822080360685458,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "no_op": 11.0
+        }
+      }
+    },
+    {
+      "site": 1650,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 2,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 21.05551568240638,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 7.0,
+          "changed_from_native": 11.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -300.0,
+          "donor_wait": 2040.0,
+          "pair_wait": 1740.0,
+          "care_peak": 351.46340964797815,
+          "donor_events": 18.0,
+          "donor_queue_events": 17.0,
+          "donor_care_events": 4.0,
+          "loan-now": 4.0,
+          "no_op": 1.0
+        },
+        "margin": {
+          "no_op": 3.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -90.0,
+          "donor_wait": 1425.0,
+          "pair_wait": 1335.0,
+          "care_peak": 222.22104546929216,
+          "donor_events": 12.0,
+          "donor_queue_events": 12.0,
+          "donor_care_events": 0.0,
+          "loan-now": 9.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 21.05551568240638,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        }
+      }
+    },
+    {
+      "site": 1651,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 2,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 10.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -570.0,
+          "donor_wait": 495.0,
+          "pair_wait": -75.0,
+          "care_peak": 64.32118459314499,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-now": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 2.0,
+          "changed_from_native": 10.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1980.0,
+          "donor_wait": 4755.0,
+          "pair_wait": 2775.0,
+          "care_peak": 401.00801310522326,
+          "donor_events": 31.0,
+          "donor_queue_events": 31.0,
+          "donor_care_events": 3.0,
+          "loan-now": 10.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -210.0,
+          "donor_wait": 60.0,
+          "pair_wait": -150.0,
+          "care_peak": 28.154392910303805,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1652,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 12.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 6.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -3180.0,
+          "donor_wait": 1020.0,
+          "pair_wait": -2160.0,
+          "care_peak": 297.7547156507068,
+          "donor_events": 12.0,
+          "donor_queue_events": 12.0,
+          "donor_care_events": 0.0,
+          "loan-now": 6.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 3.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -3210.0,
+          "donor_wait": 1050.0,
+          "pair_wait": -2160.0,
+          "care_peak": 270.198940586224,
+          "donor_events": 12.0,
+          "donor_queue_events": 12.0,
+          "donor_care_events": 0.0,
+          "loan-now": 9.0
+        },
+        "margin": {
+          "no_op": 8.0,
+          "changed_from_native": 10.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1035.0,
+          "donor_wait": 420.0,
+          "pair_wait": -615.0,
+          "care_peak": 75.30834022553185,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0
+        },
+        "two_ward": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2310.0,
+          "donor_wait": 540.0,
+          "pair_wait": -1770.0,
+          "care_peak": 230.30674845794036,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 0.0,
+          "no_op": 3.0,
+          "loan-now": 4.0
+        }
+      }
+    },
+    {
+      "site": 1653,
+      "origins": 12,
+      "feasible_origins": 3,
+      "feasible_loan_options": 5,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 9.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1275.0,
+          "donor_wait": 420.0,
+          "pair_wait": -855.0,
+          "care_peak": 81.5036981624521,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "no_op": 9.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1275.0,
+          "donor_wait": 420.0,
+          "pair_wait": -855.0,
+          "care_peak": 81.5036981624521,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0,
+          "loan-now": 1.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -240.0,
+          "donor_wait": 120.0,
+          "pair_wait": -120.0,
+          "care_peak": 10.515543078919379,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 3.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1654,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 6.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -600.0,
+          "donor_wait": 510.0,
+          "pair_wait": -90.0,
+          "care_peak": 117.81338641857045,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-now": 4.0,
+          "loan-plus-30": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 5.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -870.0,
+          "donor_wait": 1110.0,
+          "pair_wait": 240.0,
+          "care_peak": 249.013610030845,
+          "donor_events": 8.0,
+          "donor_queue_events": 8.0,
+          "donor_care_events": 0.0,
+          "loan-now": 7.0
+        },
+        "margin": {
+          "no_op": 10.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -90.0,
+          "donor_wait": 90.0,
+          "pair_wait": 0.0,
+          "care_peak": 32.55901546018004,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-now": 2.0
+        },
+        "two_ward": {
+          "no_op": 7.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -480.0,
+          "donor_wait": 270.0,
+          "pair_wait": -210.0,
+          "care_peak": 102.63164351959456,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-now": 3.0,
+          "loan-plus-30": 2.0
+        }
+      }
+    },
+    {
+      "site": 1655,
+      "origins": 12,
+      "feasible_origins": 7,
+      "feasible_loan_options": 14,
+      "inherited_origins": 8,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "loan-now": 5.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -240.0,
+          "donor_wait": 2490.0,
+          "pair_wait": 2250.0,
+          "care_peak": 231.07228812198474,
+          "donor_events": 16.0,
+          "donor_queue_events": 16.0,
+          "donor_care_events": 0.0,
+          "no_op": 5.0,
+          "loan-plus-30": 2.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1656,
+      "origins": 12,
+      "feasible_origins": 2,
+      "feasible_loan_options": 2,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 11.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 0.0,
+          "pair_wait": -60.0,
+          "care_peak": 10.3268913400119,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "receiver_first": {
+          "no_op": 10.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -120.0,
+          "donor_wait": 150.0,
+          "pair_wait": 30.0,
+          "care_peak": 33.563785250679636,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0
+        },
+        "margin": {
+          "no_op": 11.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -60.0,
+          "donor_wait": 150.0,
+          "pair_wait": 90.0,
+          "care_peak": 23.23689391066774,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1657,
+      "origins": 12,
+      "feasible_origins": 11,
+      "feasible_loan_options": 22,
+      "inherited_origins": 3,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 1.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -750.0,
+          "donor_wait": 495.0,
+          "pair_wait": -255.0,
+          "care_peak": 47.539461582327085,
+          "donor_events": 5.0,
+          "donor_queue_events": 5.0,
+          "donor_care_events": 0.0,
+          "no_op": 8.0,
+          "loan-plus-30": 3.0
+        },
+        "receiver_first": {
+          "loan-now": 3.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1440.0,
+          "donor_wait": 1755.0,
+          "pair_wait": 315.0,
+          "care_peak": 201.05477737105562,
+          "donor_events": 16.0,
+          "donor_queue_events": 16.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 8.0,
+          "no_op": 1.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "loan-now": 1.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -330.0,
+          "donor_wait": 345.0,
+          "pair_wait": 15.0,
+          "care_peak": 47.539461582327085,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "no_op": 9.0,
+          "loan-plus-30": 2.0
+        }
+      }
+    },
+    {
+      "site": 1658,
+      "origins": 12,
+      "feasible_origins": 2,
+      "feasible_loan_options": 2,
+      "inherited_origins": 5,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 10.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -420.0,
+          "donor_wait": 930.0,
+          "pair_wait": 510.0,
+          "care_peak": 87.41387877202692,
+          "donor_events": 6.0,
+          "donor_queue_events": 6.0,
+          "donor_care_events": 1.0,
+          "loan-plus-30": 2.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    },
+    {
+      "site": 1659,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 10.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -360.0,
+          "donor_wait": 180.0,
+          "pair_wait": -180.0,
+          "care_peak": 39.20018363428328,
+          "donor_events": 2.0,
+          "donor_queue_events": 2.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0,
+          "loan-now": 1.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 4.0,
+          "changed_from_native": 11.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1065.0,
+          "donor_wait": 1860.0,
+          "pair_wait": 795.0,
+          "care_peak": 289.5919252784959,
+          "donor_events": 18.0,
+          "donor_queue_events": 18.0,
+          "donor_care_events": 0.0,
+          "loan-now": 8.0
+        },
+        "margin": {
+          "no_op": 5.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -210.0,
+          "donor_wait": 810.0,
+          "pair_wait": 600.0,
+          "care_peak": 148.41032615218845,
+          "donor_events": 8.0,
+          "donor_queue_events": 8.0,
+          "donor_care_events": 0.0,
+          "loan-now": 7.0
+        },
+        "two_ward": {
+          "no_op": 11.0,
+          "changed_from_native": 1.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -30.0,
+          "donor_wait": 60.0,
+          "pair_wait": 30.0,
+          "care_peak": 31.899307305273872,
+          "donor_events": 1.0,
+          "donor_queue_events": 1.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 1.0
+        }
+      }
+    },
+    {
+      "site": 1660,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 4.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 8.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -345.0,
+          "donor_wait": 0.0,
+          "pair_wait": -345.0,
+          "care_peak": 10.890149598577494,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0,
+          "loan-now": 2.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 8.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -840.0,
+          "donor_wait": 930.0,
+          "pair_wait": 90.0,
+          "care_peak": 126.76711812439926,
+          "donor_events": 10.0,
+          "donor_queue_events": 9.0,
+          "donor_care_events": 1.0,
+          "loan-now": 4.0
+        },
+        "margin": {
+          "loan-now": 7.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -270.0,
+          "donor_wait": 390.0,
+          "pair_wait": 120.0,
+          "care_peak": 55.08695322405927,
+          "donor_events": 4.0,
+          "donor_queue_events": 4.0,
+          "donor_care_events": 0.0,
+          "no_op": 5.0
+        },
+        "two_ward": {
+          "no_op": 8.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -345.0,
+          "donor_wait": 0.0,
+          "pair_wait": -345.0,
+          "care_peak": 10.890149598577494,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 2.0,
+          "loan-now": 2.0
+        }
+      }
+    },
+    {
+      "site": 1661,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 8,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-plus-30": 6.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -930.0,
+          "donor_wait": 360.0,
+          "pair_wait": -570.0,
+          "care_peak": 51.46854851677494,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "no_op": 6.0
+        },
+        "receiver_first": {
+          "loan-plus-30": 11.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1590.0,
+          "donor_wait": 1290.0,
+          "pair_wait": -300.0,
+          "care_peak": 202.6730531725176,
+          "donor_events": 11.0,
+          "donor_queue_events": 11.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 8.0,
+          "changed_from_native": 2.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -690.0,
+          "donor_wait": 330.0,
+          "pair_wait": -360.0,
+          "care_peak": 48.27627628686272,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 4.0
+        }
+      }
+    },
+    {
+      "site": 1662,
+      "origins": 12,
+      "feasible_origins": 12,
+      "feasible_loan_options": 24,
+      "inherited_origins": 6,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 7.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "loan-now": 4.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2175.0,
+          "donor_wait": 1290.0,
+          "pair_wait": -885.0,
+          "care_peak": 199.47734438619918,
+          "donor_events": 10.0,
+          "donor_queue_events": 10.0,
+          "donor_care_events": 0.0,
+          "no_op": 5.0,
+          "loan-plus-30": 3.0
+        },
+        "receiver_first": {
+          "loan-now": 6.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -2715.0,
+          "donor_wait": 2640.0,
+          "pair_wait": -75.0,
+          "care_peak": 360.98781694593356,
+          "donor_events": 23.0,
+          "donor_queue_events": 23.0,
+          "donor_care_events": 0.0,
+          "loan-plus-30": 6.0
+        },
+        "margin": {
+          "no_op": 5.0,
+          "changed_from_native": 8.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -1455.0,
+          "donor_wait": 1605.0,
+          "pair_wait": 150.0,
+          "care_peak": 172.2523367363817,
+          "donor_events": 14.0,
+          "donor_queue_events": 14.0,
+          "donor_care_events": 0.0,
+          "loan-now": 7.0
+        },
+        "two_ward": {
+          "loan-plus-30": 1.0,
+          "changed_from_native": 6.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": -240.0,
+          "donor_wait": 255.0,
+          "pair_wait": 15.0,
+          "care_peak": 54.2268303906708,
+          "donor_events": 3.0,
+          "donor_queue_events": 3.0,
+          "donor_care_events": 0.0,
+          "loan-now": 1.0,
+          "no_op": 10.0
+        }
+      }
+    },
+    {
+      "site": 1663,
+      "origins": 12,
+      "feasible_origins": 0,
+      "feasible_loan_options": 0,
+      "inherited_origins": 4,
+      "policies": {
+        "keep": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "native": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "receiver_first": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "margin": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        },
+        "two_ward": {
+          "no_op": 12.0,
+          "changed_from_native": 0.0,
+          "floor_breaches": 0.0,
+          "receiver_wait": 0.0,
+          "donor_wait": 0.0,
+          "pair_wait": 0.0,
+          "care_peak": 0.0,
+          "donor_events": 0.0,
+          "donor_queue_events": 0.0,
+          "donor_care_events": 0.0
+        }
+      }
+    }
+  ]
+}

@@ -7,6 +7,8 @@ initialisations. Les résultats portent sur **192 gardes synthétiques et 16 sit
 
 [Protocole fixé avant le test](H4_JEPA_LOAN_PROTOCOL.md) · [Résultats et mesures par site](H4_JEPA_LOAN_RESULTS.json)
 
+L’essai suivant compare deux règles de prêt sur le moteur du cockpit, en suivant aussi la file de patients du donneur. [Résultats sur 768 nouvelles gardes et cas pour la revue métier](H4_TWO_WARD_RULE_REVIEW.md)
+
 ## Ce qui a été mis en œuvre
 
 La variante prédit une représentation de chaque unité toutes les 30 minutes et une

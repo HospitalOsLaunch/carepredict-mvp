@@ -19,6 +19,7 @@ from numpy.typing import NDArray
 from hospitalos.latent_world import learning
 from hospitalos.latent_world.learning import decode_blob, load_net
 from hospitalos.latent_world.model import GraphWorld
+from hospitalos.latent_world.scenario_contract import ScenarioRequest
 from hospitalos.latent_world.scenarios import Array, common_tape, heads, simulate
 from scripts.latent_flow_benchmark import make_requests, meter
 from scripts.latent_jepa_loan import (
@@ -80,6 +81,50 @@ def two_ward_choice(predictions: dict[str, Outcome]) -> str:
     return best
 
 
+def discussion_case(
+    site: int,
+    index: int,
+    req: ScenarioRequest,
+    predictions: dict[str, Outcome],
+    native: str,
+    candidate: str,
+) -> dict[str, Any]:
+    """Save only the information available before outcomes are simulated."""
+    options = {}
+    for pid, plan in predictions.items():
+        impact = change(plan, predictions[KEEP])
+        options[pid] = {
+            "receiver_wait_change": float(impact.receiver_wait.mean()),
+            "donor_wait_change": float(impact.donor_wait.mean()),
+            "pair_wait_change": float(impact.pair_wait.mean()),
+            "care_peak_change": float(impact.care_peak.mean()),
+            "donor_event_probability": float(impact.donor_event.mean()),
+        }
+    _, initial_staff, _ = staffing_intervals(req, ())
+    frame = req.origin.history[-1]
+    return {
+        "site": site,
+        "shift_index": index,
+        "decision_at": req.origin.at.isoformat(),
+        "forecast_seed": req.seed,
+        "native": native,
+        "two_ward": candidate,
+        "wards": [
+            {
+                "unit": w.id,
+                "beds": w.beds,
+                "occupied": frame.wards[w.id].occupied,
+                "waiting": frame.wards[w.id].waiting,
+                "outstanding_care_minutes": frame.wards[w.id].nursing_backlog_minutes,
+                "staff_at_decision": float(initial_staff[0, j]),
+            }
+            for j, w in enumerate(req.origin.wards)
+        ],
+        "commitments": [m.model_dump() for m in req.origin.decision_commitments()],
+        "options": options,
+    }
+
+
 @lru_cache(maxsize=1)
 def cockpit() -> GraphWorld:
     return load_net(decode_blob((ROOT / "synthetic_initial.pt").read_bytes())["weights"])
@@ -90,6 +135,7 @@ def score_site(site: int) -> dict[str, Any]:
     model, weights = cockpit(), heads()
     policies: dict[str, dict[str, float]] = {name: defaultdict(float) for name in NAMES}
     population: Counter[str] = Counter()
+    examples: dict[str, Any] = {}
     for i, base in enumerate(make_requests(site, ORIGINS, ORIGIN_STREAM, nodes=2)):
         req = loan_menu(base)
         assert [w.id for w in req.origin.wards] == ["U0", "U1"] and req.origin.lag_minutes == 0
@@ -106,6 +152,11 @@ def score_site(site: int) -> dict[str, Any]:
             "margin": margin_choice(req),
             "two_ward": two_ward_choice(pred),
         }
+        native, candidate = chosen["native"], chosen["two_ward"]
+        if native != candidate:
+            category = f"decline-{native}" if candidate == KEEP else "retime"
+            if category not in examples:
+                examples[category] = discussion_case(site, i, req, pred, native, candidate)
         population.update(
             origins=1,
             feasible_origins=int(len(menu) > 1),
@@ -137,7 +188,7 @@ def score_site(site: int) -> dict[str, Any]:
             p["donor_events"] += int(delta.donor_event.sum())
             p["donor_queue_events"] += int(np.sum(delta.donor_wait > DONOR_QUEUE_LIMIT))
             p["donor_care_events"] += int(np.sum(delta.care_peak > EXTRA_MINUTES))
-    return {"site": site, **population, "policies": policies}
+    return {"site": site, **population, "policies": policies, "examples": examples}
 
 
 def interval(
@@ -217,6 +268,16 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "receiver_wait_better_than_keep": result["change_vs_keep"]["receiver_wait"]["ci95"][1] < 0,
         "no_additional_floor_breaches": result["decisions"]["floor_breaches"] == 0,
     }
+    # Post-study discussion material. Use the first available case per category on distinct
+    # sites, selecting the rare timing disagreement first. Outcome values never select a case.
+    examples = {}
+    used_sites = set()
+    for kind in ("retime", "decline-loan-now", "decline-loan-plus-30"):
+        for row in rows:
+            if row["site"] not in used_sites and kind in row["examples"]:
+                examples[kind] = row["examples"][kind]
+                used_sites.add(row["site"])
+                break
     return {
         "scope": "synthetic H4 decision policies using the same unmodified cockpit model",
         "base_main": "36c1f6abde7d29a3294e212bc403d3606ee952cf",
@@ -240,7 +301,8 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "paired_candidate_minus_native": paired,
         "gates": gate,
         "verdict": "GO_SYNTHETIC" if all(gate.values()) else "NO_GO",
-        "site_totals": rows,
+        "discussion_cases_after_primary": examples,
+        "site_totals": [{k: v for k, v in row.items() if k != "examples"} for row in rows],
     }
 
 
