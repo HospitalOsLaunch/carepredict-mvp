@@ -6,6 +6,7 @@ import { DataQuality } from "./ui/DataQuality";
 import { DecisionPlan } from "./ui/DecisionPlan";
 import { Journal } from "./ui/Journal";
 import { LatentForecast } from "./ui/LatentForecast";
+import { ShiftPlan } from "./ui/ShiftPlan";
 import { ObservationMonitor } from "./ui/ObservationMonitor";
 import { InProgress, Proposal, type ToastFn } from "./ui/Proposal";
 import { ProposalDetail } from "./ui/ProposalDetail";
@@ -15,7 +16,7 @@ import { Toast, type ToastState, useNow } from "./ui/common";
 import { Alert, BoardIcon, BookIcon, Clock, Mark, PulseIcon, ScalesIcon } from "./ui/icons";
 import { Illu, momentIllu } from "./ui/illustrations";
 
-type Route = "latent" | "unite" | "proposition" | "plan" | "journal" | "donnees";
+type Route = "latent" | "garde" | "unite" | "proposition" | "plan" | "journal" | "donnees";
 
 interface Location {
   route: Route;
@@ -26,7 +27,7 @@ interface Location {
 function readRoute(): Location {
   const [head = "", ...rest] = window.location.hash.replace(/^#\/?/, "").split("/");
   const route =
-    head === "latent" || head === "proposition" || head === "plan" || head === "donnees" || head === "journal" ? head : "unite";
+    head === "latent" || head === "garde" || head === "proposition" || head === "plan" || head === "donnees" || head === "journal" ? head : "unite";
   return { route, param: rest.length ? decodeURIComponent(rest.join("/")) : null };
 }
 
@@ -51,6 +52,7 @@ const ROUTES: Array<{ id: Route; href: string; label: string; key: string; Icon:
   { id: "unite", href: "#/", label: "Unité", key: "A", Icon: () => <BoardIcon /> },
   { id: "proposition", href: "#/proposition", label: "Proposition", key: "D", Icon: () => <ScalesIcon /> },
   { id: "plan", href: "#/plan", label: "Plan 24 h", key: "P", Icon: () => <Clock /> },
+  { id: "garde", href: "#/garde", label: "Plan de garde", key: "G", Icon: () => <ScalesIcon /> },
   { id: "latent", href: "#/latent", label: "Dynamique apprise", key: "L", Icon: () => <PulseIcon /> },
   { id: "journal", href: "#/journal", label: "Journal", key: "J", Icon: () => <BookIcon /> },
   { id: "donnees", href: "#/donnees", label: "Données", key: "Q", Icon: () => <PulseIcon /> },
@@ -64,6 +66,7 @@ const ORIGIN: Record<Connection, string> = {
 };
 
 const TITLES: Record<Route, string> = {
+  garde: "Plan de garde",
   latent: "Dynamique apprise",
   unite: "Unité",
   proposition: "Proposition",
@@ -82,6 +85,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ["A", "Vue unité"],
   ["D", "Détail de la proposition"],
   ["L", "Dynamique apprise"],
+  ["G", "Tester mon plan de garde"],
   ["P", "Plan jusqu'à demain (24 h)"],
   ["J", "Journal des décisions"],
   ["Q", "Qualité des données"],
@@ -111,6 +115,7 @@ function useShortcuts(
       else if (k === "f") emit("done");
       else if (k === "j") go("journal");
       else if (k === "l") go("latent");
+      else if (k === "g") go("garde");
       else if (k === "r") store.evaluate();
       else if (k === "a") go("unite");
       else if (k === "d") go("proposition");
@@ -227,7 +232,7 @@ export function App() {
             <span>{store.error}</span>
           </div>
         ) : null}
-        {route !== "latent" && route !== "plan" && store.connection !== "api-live" && store.connection !== "probing" && a ? (
+        {route !== "latent" && route !== "garde" && route !== "plan" && store.connection !== "api-live" && store.connection !== "probing" && a ? (
           <div className="demobar">
             <span className="demobar__tag">Démonstration</span>
             <span className="demobar__text">{ORIGIN[store.connection]}</span>
@@ -250,7 +255,7 @@ export function App() {
             ) : null}
           </div>
         ) : null}
-        {route === "latent" ? <LatentForecast archiveId={param} /> : route === "plan" ? (
+        {route === "garde" ? <ShiftPlan /> : route === "latent" ? <LatentForecast archiveId={param} /> : route === "plan" ? (
           // Independent synthetic unit and engine: computed on arrival, no scenario typed.
           <DecisionPlan />
         ) : route === "donnees" ? (

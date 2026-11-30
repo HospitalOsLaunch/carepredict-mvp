@@ -9,12 +9,13 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException
+from fastapi import FastAPI, Header, HTTPException, Response
 from pydantic import ValidationError
 
 from hospitalos.latent_world import learning
 from hospitalos.latent_world.contract import ForecastRequest
 from hospitalos.latent_world.learning import OnlineWorld, Realization
+from hospitalos.latent_world.outcomes import ScenarioOutcome
 from hospitalos.latent_world.scenario_archive import (
     RetryConflict,
     get_issue,
@@ -59,9 +60,12 @@ def register_latent_routes(
     @app.post("/hybrid/latent/scenarios")
     def scenarios(
         body: dict[str, Any],
+        response: Response,
         idempotency_key: str | None = Header(default=None),
     ) -> dict[str, Any]:
         received = instant(clock())
+        # A retry gets a fresh time reference while its archived JSON remains immutable.
+        response.headers["X-HospitalOS-Received-At"] = received.isoformat()
         try:
             local = world()
             if idempotency_key is not None:
@@ -86,7 +90,9 @@ def register_latent_routes(
             return issue(
                 world(),
                 request,
-                request.model_dump(mode="json"),
+                request.model_dump(
+                    mode="json", exclude={"shift_plan"} if request.shift_plan is None else set()
+                ),
                 request.origin.at,
                 "replay",
                 instant(clock()),
@@ -103,9 +109,13 @@ def register_latent_routes(
             raise HTTPException(status_code=404, detail="Unknown scenario forecast")
         return archived
 
+    @app.get("/hybrid/latent/scenarios/{forecast_id}/outcome")
+    def read_receipt(forecast_id: str) -> dict[str, Any] | None:
+        return world().receipt(forecast_id)
+
     @app.post("/hybrid/latent/outcome")
-    def receive(request: Realization) -> dict[str, int]:
+    def receive(request: Realization | ScenarioOutcome) -> dict[str, Any]:
         try:
-            return {"model_version": world().update(request, clock())}
+            return world().ingest(request, clock())
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error

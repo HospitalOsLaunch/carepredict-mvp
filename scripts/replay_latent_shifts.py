@@ -1,4 +1,4 @@
-"""In situ factual replay and scoring of frozen H4 forecasts.
+"""In situ factual replay and scoring of frozen H4 and H8 forecasts.
 
 predict emits simulated decisions at the declared origin. score also accepts archived
 cockpit GET responses (one JSON object per line), without running a model. For live
@@ -10,8 +10,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from collections import Counter
-from dataclasses import dataclass
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any, Self
@@ -21,7 +21,8 @@ import torch
 from pydantic import Field, field_validator, model_validator
 
 from hospitalos.latent_world import learning
-from hospitalos.latent_world.contract import Nonneg
+from hospitalos.latent_world.outcomes import Followup, check_grid
+from hospitalos.latent_world.scenario_archive import bundle_id
 from hospitalos.latent_world.scenario_contract import ScenarioRequest
 from hospitalos.latent_world.scenarios import explore, heads
 from hospitalos.operational.contract import Closed, Identifier, instant
@@ -30,34 +31,14 @@ TARGETS = ("waiting", "occupied", "nursing_backlog_minutes")
 ROOT = Path(learning.__file__).parent
 
 
-class Observed(Closed):
-    waiting: Annotated[int, Field(ge=0, strict=True)]
-    occupied: Annotated[int, Field(ge=0, strict=True)]
-    nursing_backlog_minutes: Nonneg
-
-
-class Followup(Closed):
-    at: datetime
-    available_at: datetime
-    wards: dict[Identifier, Observed]
-
-    @field_validator("at", "available_at")
-    @classmethod
-    def timezone_required(cls, value: datetime) -> datetime:
-        return instant(value)
-
-    @model_validator(mode="after")
-    def received(self) -> Self:
-        if self.available_at < self.at:
-            raise ValueError("Outcome received before its observation")
-        return self
-
-
 class Truth(Closed):
     hospital_id: Identifier
     origin_at: datetime
-    frames: Annotated[tuple[Followup, ...], Field(min_length=8, max_length=8)]
+    frames: Annotated[tuple[Followup, ...], Field(min_length=8, max_length=16)]
     # Ground truth at the decision, which can become known after issuance. Never passed to predict.
+    forecast_id: Identifier | None = None
+    bundle_id: Identifier | None = None
+    executed_plan_id: Identifier | None = None
     origin_observation: Followup | None = None
     new_action_during_followup: bool | None = Field(strict=True)
 
@@ -68,13 +49,17 @@ class Truth(Closed):
 
     @model_validator(mode="after")
     def span(self) -> Self:
+        if self.bundle_id is not None and self.forecast_id is None:
+            raise ValueError("A versioned outcome requires the sealed forecast_id")
         if self.origin_observation is not None and self.origin_observation.at != self.origin_at:
             raise ValueError("Independent initial observation must refer to the decision instant")
-        if any(
-            f.at != self.origin_at + timedelta(minutes=30 * h)
-            for h, f in enumerate(self.frames, start=1)
+        if (
+            self.executed_plan_id is not None
+            and self.new_action_during_followup is not None
+            and ((self.executed_plan_id != "no_op") != self.new_action_during_followup)
         ):
-            raise ValueError("Eight full half-hours of future observations required")
+            raise ValueError("Executed plan conflicts with the declared exposure")
+        check_grid(self.origin_at, self.frames)
         return self
 
 
@@ -97,15 +82,18 @@ def forecast(origins: list[dict[str, Any]]) -> list[dict[str, Any]]:
     state_hash = hashlib.sha256(learning.encode_blob(pack["weights"])).hexdigest()
     issued = []
     last: dict[str, datetime] = {}
+    seen: set[tuple[str, datetime, int]] = set()
     for body in origins:
         request = ScenarioRequest.model_validate(body)
         origin = request.origin
         prev = last.get(origin.hospital_id)
-        if prev is not None and origin.at <= prev:
+        identity = (origin.hospital_id, origin.at, request.steps)
+        if (prev is not None and origin.at < prev) or identity in seen:
             raise ValueError(
                 "Site decision times must be strictly increasing; duplicate or out of order"
             )
         last[origin.hospital_id] = origin.at
+        seen.add(identity)
         if origin.at < datetime.fromisoformat(pack["trained_until"]):
             raise ValueError("Forecast predates the frozen graph")
         factual = request.model_copy(update={"generate_plans": False, "plans": ()})
@@ -151,6 +139,7 @@ class ScoreTotals:
     lead_to_start: list[float]
     risk_loss: list[np.ndarray]
     persistence_loss: list[np.ndarray]
+    live_windows: list[dict[str, Any]] = field(default_factory=list)
 
 
 def timestamp(value: str) -> datetime:
@@ -208,9 +197,50 @@ def score_one(
     high = np.stack([readings(f) >= limits for f in frames])
     persisted = (last_known >= limits).astype(float)
     # The levels at 10:30 are forecastable from 10:07 even when the onset interval straddles 10:07.
-    totals.risk_loss.append(((risks[~past] - high[~past]) ** 2).mean(axis=(0, 1)))
+    squared_error = (risks[~past] - high[~past]) ** 2
+    totals.risk_loss.append(squared_error.mean(axis=(0, 1)))
     totals.persistence_loss.append(((persisted - high[~past]) ** 2).mean(axis=(0, 1)))
     counts["windows_with_future_levels"] += 1
+    if (
+        row.get("mode") == "live"
+        and truth.forecast_id is not None
+        and truth.bundle_id is not None
+        and truth.executed_plan_id is not None
+        and (truth.forecast_id, truth.bundle_id) == (row["forecast_id"], row["bundle_id"])
+    ):
+        totals.live_windows.append(
+            {
+                **{
+                    k: row[k]
+                    for k in (
+                        "hospital_id",
+                        "forecast_id",
+                        "bundle_id",
+                        "graph_sha256",
+                        "heads_sha256",
+                        "calibration_sha256",
+                        "model_version",
+                        "executed_plan_id",
+                        "controls_sha256",
+                        "input_sha256",
+                        "flow_readout",
+                        "graph_available_at",
+                        "origin_at",
+                        "issued_at",
+                    )
+                },
+                "horizon_hours": len(ends) // 2,
+                "slots_per_unit": int((~past).sum()),
+                "units": {
+                    uid: {
+                        "mean_probability": risks[~past, i].mean(axis=0).tolist(),
+                        "observed_frequency": high[~past, i].mean(axis=0).tolist(),
+                        "brier": squared_error[:, i].mean(axis=0).tolist(),
+                    }
+                    for i, uid in enumerate(ids)
+                },
+            }
+        )
     # The model predicts the *first* onset in its grid. Probability mass on older slots
     # cannot support a later alert; later recurrences require a different prediction.
     mass = first_mass * prospective[:, None, None]
@@ -273,14 +303,18 @@ def score_one(
         totals.lead_to_start.append((starts[h] - issue).total_seconds() / 60)
 
 
-def from_archive(result: dict[str, Any]) -> dict[str, Any]:
-    """Extract only the factual reference arm, retaining the decision and availability clocks."""
+def from_archive(result: dict[str, Any], arm_id: str = "no_op") -> dict[str, Any]:
+    """Extract a sealed arm, retaining the decision and availability clocks."""
     if "forecast_id" not in result or result.get("mode") not in {"replay", "live"}:
         raise ValueError("Require a sealed live or replay scenario response")
-    reference = [plan for plan in result["plans"] if plan["id"] == "no_op"]
+    reference = [plan for plan in result["plans"] if plan["id"] == arm_id]
     if len(reference) != 1:
-        raise ValueError("Expected exactly one sealed no_op arm")
+        raise ValueError("Expected exactly one matching sealed arm")
     keep = reference[0]
+    if arm_id != "no_op" and not keep.get(
+        "executable_at_issue", keep.get("available_to_recommend")
+    ):
+        raise ValueError("Executed plan had elapsed at issue")
     if result["mode"] == "live":
         # Server delivery is an optimistic bound on receipt by the user.
         effective_issue = result.get("delivered_at")
@@ -292,7 +326,39 @@ def from_archive(result: dict[str, Any]) -> dict[str, Any]:
     else:
         effective_issue = result["issued_at"]
         clock = "simulated_decision"
+    components = {k: result.get(k) for k in ("graph_sha256", "heads_sha256", "calibration_sha256")}
+    binding = ("heads_reference_graph_sha256", "heads_trained_until", "heads_available_at")
+    if any(k in result for k in binding) and (
+        not all(isinstance(result.get(k), str) for k in binding)
+        or result[binding[0]] != components["graph_sha256"]
+        or not timestamp(result["graph_available_at"])
+        <= timestamp(result[binding[1]])
+        <= timestamp(result[binding[2]])
+        <= timestamp(result["decision_at"])
+    ):
+        raise ValueError("Fitted heads are incompatible with the graph or the decision cutoff")
+    if result.get("bundle_id") is not None:
+        hashes = list(components.values())
+        if any(
+            not isinstance(v, str) or len(v) != 64 or any(c not in "0123456789abcdef" for c in v)
+            for v in hashes
+        ) or result["bundle_id"] != bundle_id(
+            result["graph_sha256"], result["heads_sha256"], result["calibration_sha256"]
+        ):
+            raise ValueError("Bundle identity does not match the sealed component hashes")
     return {
+        **components,
+        "mode": result["mode"],
+        "forecast_id": result["forecast_id"],
+        "bundle_id": result.get("bundle_id"),
+        "model_version": result.get("model_version"),
+        "input_sha256": result.get("input_sha256"),
+        "flow_readout": result.get("flow_readout"),
+        "graph_available_at": result.get("graph_available_at"),
+        "executed_plan_id": arm_id,
+        "controls_sha256": digest(
+            [keep.get("moves", []), keep.get("cleaning_priority"), keep.get("departure_offers", [])]
+        ),
         "hospital_id": result["hospital_id"],
         "origin_at": result["decision_at"],
         "observed_at": result["observed_at"],
@@ -309,49 +375,123 @@ def from_archive(result: dict[str, Any]) -> dict[str, Any]:
 
 
 def score(
-    issued: list[dict[str, Any]], labels: list[dict[str, Any]], *, all_issues: bool = False
+    issued: list[dict[str, Any]],
+    labels: list[dict[str, Any]],
+    *,
+    all_issues: bool = False,
+    strict_live: bool = False,
 ) -> dict[str, Any]:
-    """Choose disjoint windows before reading outcomes. All-issues is descriptive."""
+    """Fix the cohort before seeing outcomes. Bind active exposures to their issuing archive."""
     keys = set()
     forecasts = []
+    archive_versions: dict[str, set[str | None]] = defaultdict(set)
+    archive_scopes = {}
+    scopes: Counter[tuple[str, datetime, datetime, tuple[str, ...]]] = Counter()
     for source in issued:
-        row = from_archive(source) if "plans" in source else source
+        row = {**from_archive(source), "source_archive": source} if "plans" in source else source
+        sealed = "plans" in source
+        if strict_live and not (
+            sealed
+            and row["mode"] == "live"
+            and row["bundle_id"]
+            and row["issued_at"]
+            and row["graph_available_at"]
+            and type(row["model_version"]) is int
+        ):
+            raise ValueError("Strict live evaluation requires a delivered, versioned live archive")
         origin = timestamp(row["origin_at"])
+        if (
+            row.get("graph_available_at") is not None
+            and timestamp(row["graph_available_at"]) > origin
+        ):
+            raise ValueError("Graph became available after the forecast decision")
         issue = timestamp(row["issued_at"]) if row.get("issued_at") is not None else None
         if issue is not None and (
             issue < origin or timestamp(row.get("observed_at", row["origin_at"])) > origin
         ):
             raise ValueError("Require measurement <= origin <= issuance")
-        key = (row["hospital_id"], origin, issue)
+        times = [timestamp(t) for t in row.get("target_times", [])]
+        if "target_times" in row and (
+            len(times) not in (8, 16)
+            or times != [origin + timedelta(minutes=30 * i) for i in range(1, len(times) + 1)]
+        ):
+            raise ValueError("Invalid archived target instants")
+        end = times[-1] if times else origin + timedelta(hours=4)
+        units = tuple(sorted(row.get("unit_ids", ())))
+        if len(set(units)) != len(units):
+            raise ValueError("Duplicate forecast unit")
+        scope = row["hospital_id"], origin, end, units
+        scopes[scope] += 1
+        fid = row["forecast_id"] if sealed else None
+        bundle = row["bundle_id"] if sealed else None
+        if sealed:
+            if not isinstance(fid, str) or not fid:
+                raise ValueError("A sealed forecast requires a nonempty forecast_id")
+            if bundle in archive_versions[fid]:
+                raise ValueError("Duplicate sealed forecast identity")
+            archive_versions[fid].add(bundle)
+            archive_scopes[(fid, bundle)] = scope
+        key = (scope, issue, fid, bundle)
         if key in keys:
             raise ValueError("Duplicate forecast for the same site, origin and issuance")
         keys.add(key)
-        forecasts.append((row["hospital_id"], origin, issue, row))
+        forecasts.append((row["hospital_id"], origin, issue, end, row))
 
     # No target or label availability is used to select the primary cohort.
-    forecasts.sort(key=lambda x: (x[0], x[1], x[2] is None, x[2]))
-    known_origins = {(site, origin) for site, origin, _, _ in forecasts}
+    forecasts.sort(
+        key=lambda x: (
+            x[0],
+            x[1],
+            x[2] is None,
+            x[2],
+            -x[3].timestamp(),
+            x[4].get("forecast_id") or "",
+            x[4].get("bundle_id") or "",
+        )
+    )
+    known_origins = {(site, origin, end) for site, origin, _, end, _ in forecasts}
     selected = []
     next_start: dict[str, datetime] = {}
-    for site, origin, issue, row in forecasts:
+    for site, origin, issue, end, row in forecasts:
         if all_issues or site not in next_start or origin >= next_start[site]:
-            selected.append((site, origin, issue, row))
-            next_start[site] = origin + timedelta(hours=4)
+            selected.append((site, origin, issue, end, row))
+            next_start[site] = end
     truths = {}
     for raw in labels:
         y = Truth.model_validate(raw)
-        target_key = y.hospital_id, y.origin_at
-        if target_key not in known_origins or target_key in truths:
-            raise ValueError("Unmatched or duplicate truth")
-        truths[target_key] = y
+        window = y.hospital_id, y.origin_at, y.frames[-1].at
+        label_units = tuple(sorted(y.frames[0].wards))
+        label_scope = (*window, label_units)
+        if window not in known_origins or label_scope in truths:
+            raise ValueError("Unmatched or duplicate truth for forecast target instants")
+        if label_scope not in scopes or any(
+            tuple(sorted(f.wards)) != label_units for f in y.frames
+        ):
+            raise ValueError("Independent labels must cover the forecast units exactly")
+        if y.forecast_id is not None:
+            versions = archive_versions.get(y.forecast_id, set())
+            if y.bundle_id is None and len(versions) > 1:
+                raise ValueError("Ambiguous forecast_id across versions: supply bundle_id")
+            expected = y.bundle_id if y.bundle_id is not None else next(iter(versions), None)
+            if archive_scopes.get((y.forecast_id, expected)) != label_scope:
+                raise ValueError("Unmatched forecast_id, bundle_id or scope in factual outcome")
+        truths[label_scope] = y
     totals = ScoreTotals(Counter(), [], [], [], [])
     matched = 0
-    for site, origin, issue, row in selected:
-        followup = truths.get((site, origin))
+    for site, origin, issue, end, row in selected:
+        scope = site, origin, end, tuple(sorted(row.get("unit_ids", ())))
+        followup = truths.get(scope)
         if followup is not None:
+            counts = totals.counts
+            if followup.forecast_id is not None and (
+                "source_archive" not in row
+                or followup.forecast_id != row.get("forecast_id")
+                or (followup.bundle_id is not None and followup.bundle_id != row.get("bundle_id"))
+            ):
+                counts["unscored_different_archive"] += 1
+                continue
             matched += 1
             action = followup.new_action_during_followup
-            counts = totals.counts
             clock = row.get("issue_clock", "explicit_issue" if issue else "unknown_clock")
             if clock not in {
                 "live_server_delivery",
@@ -366,9 +506,30 @@ def score(
                 if action is None
                 else ("new_action_yes" if action else "new_action_no")
             ] += 1
+            if action is None and followup.executed_plan_id is None:
+                counts["exposure_unknown_descriptive"] += 1
+                continue
+            if strict_live and (
+                followup.forecast_id is None
+                or followup.bundle_id is None
+                or followup.executed_plan_id is None
+            ):
+                counts["unscored_unbound_followup"] += 1
+                continue
+            if followup.forecast_id is None and scopes[scope] > 1 and "source_archive" in row:
+                counts["unscored_ambiguous_archive"] += 1
+                continue
+            if followup.executed_plan_id not in (None, "no_op"):
+                if "source_archive" not in row:
+                    raise ValueError("An active exposure needs a sealed plan forecast")
+                row = from_archive(row["source_archive"], str(followup.executed_plan_id))
+                counts["matched_executed_arm"] += 1
+            elif action is True:
+                counts["unscored_unspecified_active_exposure"] += 1
+                continue
             score_one(row, followup, issue, totals)
     return {
-        "cohort": "all_issues_descriptive" if all_issues else "disjoint_four_hour_windows_by_site",
+        "cohort": "all_issues_descriptive" if all_issues else "disjoint_archived_horizons_by_site",
         "issued": len(issued),
         "selected": len(selected),
         "overlapping_issues_excluded": len(issued) - len(selected),
@@ -376,6 +537,8 @@ def score(
         "scored": totals.counts["windows_with_future_levels"],
         "missing_truth": len(selected) - matched,
         "counts": dict(totals.counts),
+        "strict_live": strict_live,
+        "versioned_live_windows": totals.live_windows,
         "first_possible_lead_minutes_median": float(np.median(totals.lead_to_start))
         if totals.lead_to_start
         else None,
@@ -403,6 +566,11 @@ if __name__ == "__main__":
     verify.add_argument("outcomes", type=Path)
     verify.add_argument("summary", type=Path)
     verify.add_argument(
+        "--strict-live",
+        action="store_true",
+        help="Require live archives and exact forecast, executed arm and component identities",
+    )
+    verify.add_argument(
         "--all-issues",
         action="store_true",
         help="Descriptive metrics for every issuance, including overlapping windows",
@@ -415,5 +583,10 @@ if __name__ == "__main__":
         with a.forecasts.open("x") as f:
             f.writelines(json.dumps(row, allow_nan=False) + "\n" for row in result)
     else:
-        summary = score(jsonlines(a.forecasts), jsonlines(a.outcomes), all_issues=a.all_issues)
+        summary = score(
+            jsonlines(a.forecasts),
+            jsonlines(a.outcomes),
+            all_issues=a.all_issues,
+            strict_live=a.strict_live,
+        )
         a.summary.write_text(json.dumps(summary, indent=2, allow_nan=False) + "\n")

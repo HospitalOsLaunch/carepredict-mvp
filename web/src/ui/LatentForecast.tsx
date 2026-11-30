@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { clock, clockPlus } from "../domain/view";
-import type { OperationalScenarios } from "../api/types";
+import type { FactualReceipt, OperationalScenarios } from "../api/types";
 import origin from "../fixtures/latent-origin.json";
 import operations from "../fixtures/latent-operations.json";
+import bedTurnover from "../fixtures/latent-bed-turnover.json";
+import { ShiftPlanResult } from "./ShiftPlan";
 
 const num = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
+const signed = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1, signDisplay: "exceptZero" });
 const pct = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 0 });
 
 const dateTime = new Intl.DateTimeFormat("fr-FR", {
@@ -13,6 +16,11 @@ const dateTime = new Intl.DateTimeFormat("fr-FR", {
 });
 const names: Record<string, string> = {
   waiting: "File d’attente", beds: "Lits occupés", nursing_backlog: "Charge IDE",
+};
+const flowNames: Record<NonNullable<OperationalScenarios["flow_readout"]>, string> = {
+  legacy_work_only: "charge de soins, réglage historique", work_only: "charge de soins",
+  full_state: "file, occupation et charge", no_latent: "flux sans graphe",
+  action_state: "effets des actions avec le graphe", action_observed: "effets des actions sans le graphe",
 };
 
 const edge = operations.plans[0]!.moves[0]!;
@@ -22,12 +30,17 @@ function minutesAfter(stamp: string, minutes: number) {
 }
 
 function planName(plan: OperationalScenarios["plans"][number], decisionAt: string) {
-  if (!plan.moves.length) return "Maintenir les affectations";
-  return plan.moves.map(move => {
+  const actions = plan.moves.map(move => {
     const start = clockPlus(decisionAt, move.start_min);
     const end = clockPlus(decisionAt, move.end_min);
     return `${move.source} → ${move.target} · ${num.format(60 * move.fte)} min/h de ${start} à ${end}`;
-  }).join(" puis ");
+  });
+  const p = plan.cleaning_priority;
+  if (p) actions.push(`Bionettoyage prioritaire en ${p.unit_id} de ${clockPlus(decisionAt, p.start_min)} à ${clockPlus(decisionAt, p.end_min)}`);
+  for (const offer of plan.departure_offers ?? []) {
+    actions.push(`${offer.resource === "smr" ? "Place SMR" : "Transport"} pour le séjour ${offer.stay_id} · confirmer à ${clock(offer.accept_at)} pour ${clock(offer.slot_at)}`);
+  }
+  return actions.length ? actions.join(" · ") : "Maintenir les affectations";
 }
 
 function stateSummary(values: number[]) {
@@ -53,6 +66,12 @@ function SyntheticShift() {
   const [gathering, setGathering] = useState(0);
   const [weather, setWeather] = useState(0);
   const [activity, setActivity] = useState(0);
+  const [horizon, setHorizon] = useState(4);
+  const [cleaning, setCleaning] = useState(true);
+  const [verified, setVerified] = useState(false);
+  const [departure, setDeparture] = useState("");
+  const [readout, setReadout] = useState("default");
+  const [cleanUnit, setCleanUnit] = useState("");
   const [result, setResult] = useState<OperationalScenarios | null>(null);
   const [failed, setFailed] = useState(false);
   const [pending, setPending] = useState(true);
@@ -65,30 +84,69 @@ function SyntheticShift() {
     const history = origin.history.map((frame, i) =>
       i === origin.history.length - 1 ? { ...frame, available_at: decision } : frame,
     );
+    const series = (values: number[], variation: number) => bulletinAtDecision(
+      horizon === 8 ? [...values, ...Array<number>(8).fill(0)] : values, delay, variation);
     const context = Object.fromEntries(Object.entries(operations.context).map(([id, b]) => [id, {
       ...b,
       ...(id === edge.target && (gathering || activity || weather) ? {
         issued_at: decision, source: "synthetic-what-if",
       } : {}),
-      gathering_activity: bulletinAtDecision(b.gathering_activity, delay, id === edge.target ? gathering : 0),
-      programmed_activity: bulletinAtDecision(b.programmed_activity, delay, id === edge.target ? activity : 0),
-      weather_anomaly: bulletinAtDecision(b.weather_anomaly, delay, id === edge.target ? weather : 0),
+      gathering_activity: series(b.gathering_activity, id === edge.target ? gathering : 0),
+      programmed_activity: series(b.programmed_activity, id === edge.target ? activity : 0),
+      weather_anomaly: series(b.weather_anomaly, id === edge.target ? weather : 0),
     }]));
     const custom = dose ? [{ id: "custom", moves: [{ ...edge, fte: dose / 60, end_min: duration }] }] : [];
+    const cleanPlan = cleaning && cleanUnit ? [{ id: "custom-clean", cleaning_priority: {
+      unit_id: cleanUnit, start_min: 0, end_min: 120,
+    } }] : [];
+    const booked = operations.stays[0]!;
+    const atMinute = (m: number) => minutesAfter(decision, m).toISOString();
+    const departureBookings = horizon === 8 && departure ? [{
+      stay_id: booked.id, ready_at: origin.at, available_at: decision,
+      transport_at: atMinute(departure === "transport" ? 435 : 330),
+      smr_at: atMinute(departure === "smr" ? 435 : 330), handoff_median_minutes: 15,
+      offers: ["transport", "smr"].map(resource => ({
+        id: resource, resource, available_at: decision, accept_at: atMinute(255), slot_at: atMinute(300),
+      })),
+    }] : [];
     const timer = setTimeout(() => {
       void api.replayLatentScenarios({
         ...operations, origin: { ...origin, at: decision, history }, context,
-        generate_plans: true, plans: [...operations.plans, ...custom],
+        horizon_hours: horizon, bed_turnover: cleaning ? bedTurnover : null,
+        planning_policy: verified ? "verified_short_actions" : "standard", departure_bookings: departureBookings,
+        flow_readout: readout === "default" ? null : readout,
+        generate_plans: true, plans: [...operations.plans, ...custom, ...cleanPlan],
       }).then(
         r => { if (active) { setResult(r); setPending(false); } },
         () => { if (active) { setFailed(true); setPending(false); } },
       );
     }, 100);
     return () => { active = false; clearTimeout(timer); };
-  }, [delay, dose, duration, gathering, weather, activity]);
+  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout, cleanUnit, verified, departure]);
 
   return <>
     <p>Garde synthétique · {origin.wards.length} unités · {operations.samples} futurs simulés par plan · heures de Paris</p>
+    <label><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} /> Comparer aussi les actions courtes avec une seconde simulation indépendante</label>
+    {horizon === 8 && <label>Sortie avec créneaux dédiés <select value={departure} onChange={e => setDeparture(e.target.value)}>
+      <option value="">Aucune</option><option value="transport">Le transport retarde la sortie</option>
+      <option value="smr">La place en SMR retarde la sortie</option>
+    </select></label>}
+    <label>Horizon des scénarios <select value={horizon} onChange={e => setHorizon(Number(e.target.value))}>
+      <option value={4}>4 heures</option><option value={8}>8 heures · expérimental</option>
+    </select></label>
+    {horizon === 8 && <p>De la quatrième à la huitième heure, le bulletin synthétique de référence suppose une activité ordinaire.</p>}
+    <label><input type="checkbox" checked={cleaning} onChange={e => setCleaning(e.target.checked)} /> Tenir compte du bionettoyage</label>
+    {cleaning && <p>Une équipe partagée termine le lit en cours avant de passer au suivant. Une priorité d’unité change l’ordre des tâches en attente.</p>}
+    {cleaning && <label>Priorité de bionettoyage à comparer <select value={cleanUnit} onChange={e => setCleanUnit(e.target.value)}>
+      <option value="">Plans proposés par le moteur</option>
+      {origin.wards.map(w => <option value={w.id} key={w.id}>{w.id} pendant deux heures</option>)}
+    </select></label>}
+    <label>Sorties du réseau utilisées pour les flux <select value={readout} onChange={e => setReadout(e.target.value)}>
+      <option value="default">Réglage du moteur</option><option value="full_state">File, occupation et charge · expérimental</option>
+      <option value="action_state">Effets des actions avec le graphe · expérimental</option>
+      <option value="action_observed">Effets des actions sans le graphe · comparaison</option>
+      <option value="work_only">Charge seule</option><option value="no_latent">Aucune · comparaison</option>
+    </select></label>
     <label>Réception du dernier relevé <select value={delay} onChange={e => setDelay(Number(e.target.value))}>
       <option value={0}>Immédiate</option><option value={7}>Après 7 min</option><option value={35}>Après 35 min</option>
     </select></label>
@@ -104,11 +162,56 @@ function SyntheticShift() {
       <label key={name}>{name} <select value={value} onChange={e => update(Number(e.target.value))}>
         <option value={0}>Bulletin initial</option><option value={1}>Indice +1</option><option value={-1}>Indice −1</option>
       </select>{" "}</label>)}</div>
-    {delay > 0 && <p>Au-delà du bulletin initial, les indices de référence valent zéro. Les variations choisies s’appliquent aux quatre heures simulées.</p>}
+    {delay > 0 && <p>Au-delà du bulletin initial, les indices de référence valent zéro. Les variations choisies s’appliquent à l’horizon simulé.</p>}
     {failed || __DEMO_ONLY__ ? <p role="status">Le rejeu nécessite l’API locale du world model.</p>
       : pending && <p role="status">Calcul des trajectoires…</p>}
     {result && <div hidden={pending || failed}><ScenarioResult result={result} preferredUnit={edge.target} /></div>}
   </>;
+}
+
+function FactualFollowup({result}: {result: OperationalScenarios}) {
+  const [file, setFile] = useState<File | null>(null);
+  const [receipt, setReceipt] = useState<FactualReceipt | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    void api.scenarioOutcome(result.forecast_id).then(r => { if (active && r) setReceipt(r); },
+      () => { if (active) setError("Le reçu de suivi n’a pas pu être relu."); });
+    return () => { active = false; };
+  }, [result.forecast_id]);
+
+  async function submit() {
+    if (!file) return;
+    setBusy(true);
+    setError("");
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.forecast_id !== result.forecast_id || data.hospital_id !== result.hospital_id)
+        throw new Error("Le fichier doit identifier cette prévision et cet établissement.");
+      if (data.bundle_id != null && data.bundle_id !== result.bundle_id)
+        throw new Error("La version du modèle dans le suivi diffère de celle de la prévision.");
+      if (!Array.isArray(data.frames) || data.frames.length !== result.target_times.length)
+        throw new Error(`Le fichier doit contenir ${result.target_times.length} relevés horodatés.`);
+      setReceipt(await api.submitScenarioOutcome(data));
+    } catch (e) { setError(e instanceof Error ? e.message : "Suivi refusé."); }
+    finally { setBusy(false); }
+  }
+
+  return <details><summary>Suivi du plan exécuté</summary>
+    {result.bundle_id && <p>Empreinte du modèle émis (<code>bundle_id</code>) <code style={{ overflowWrap: "anywhere" }}>{result.bundle_id}</code></p>}
+    {receipt ? <p role="status">Suivi enregistré pour {receipt.horizon_hours} h ·
+      {receipt.issued_model_version != null && <> version à l’émission {receipt.issued_model_version} ·</>} version après suivi {receipt.model_version}.
+      {" "}{receipt.graph_updated ? "Transition mise à jour." : "Exposition enregistrée."}
+      {" "}{receipt.intervals_updated && "Erreurs de prévision ajoutées à la calibration."}</p>
+    : <><p>Le fichier JSON contient les identifiants de cette prévision et de l’établissement, le plan effectivement exécuté
+      (<code>executed_plan_id</code>) ou ses actions réelles (<code>executed_exposure</code>), les relevés par unité
+      (<code>frames</code>) et leur date de disponibilité (<code>available_at</code>).</p>
+      {result.shift_plan && <p>Déclarer <code>no_op</code> pour le plan consigné ou <code>shift-change</code> pour la priorité modifiée.</p>}
+      <label>Suivi observé <input type="file" accept=".json,application/json" onChange={e => setFile(e.target.files?.[0] ?? null)} /></label>
+      <button type="button" disabled={busy || !file} onClick={() => void submit()}>Enregistrer le suivi</button></>}
+    {error && <p role="alert">{error}</p>}
+  </details>;
 }
 
 function ArchivedForecast({ id }: { id: string }) {
@@ -129,11 +232,12 @@ function ArchivedForecast({ id }: { id: string }) {
     return () => { active = false; };
   }, [id]);
   return <>
-    <p><a href="#/latent">Ouvrir la garde synthétique</a></p>
+    <p>{result?.shift_plan ? <a href="#/garde">Retour au plan de garde</a> : <a href="#/latent">Ouvrir la garde synthétique</a>}</p>
     {__DEMO_ONLY__ ? <p role="status">La lecture des archives nécessite l’API locale du world model.</p>
       : error ? <p role="alert">{error}</p>
       : result ? <><p>{result.mode === "replay" ? "Rejeu archivé" : "Prévision archivée"} · enregistré le {dateTime.format(new Date(result.recorded_at))} · heures de Paris</p>
-          <ScenarioResult result={result} archived /></>
+          {result.shift_plan ? <ShiftPlanResult review={result.shift_plan} archived /> : <ScenarioResult result={result} archived />}
+          {result.mode === "live" && result.hospital_id && <FactualFollowup key={result.forecast_id} result={result}/>}</>
       : <p role="status">Lecture de la prévision archivée…</p>}
   </>;
 }
@@ -142,11 +246,12 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
   result: OperationalScenarios; preferredUnit?: string; archived?: boolean;
 }) {
   const [unit, setUnit] = useState(preferredUnit && result.unit_ids.includes(preferredUnit) ? preferredUnit : result.unit_ids[0]!);
-  const [choice, setChoice] = useState("selected");
+  const [choice, setChoice] = useState("");
   const [sample, setSample] = useState(-1);
   const i = result.unit_ids.indexOf(unit);
   const limits = result.thresholds[unit];
   const selected = result.plans.find(p => p.id === result.selected_plan)!;
+  const review = result.plans.find(p => p.id === result.review_plan_id);
   const shown = result.plans.find(p => p.id === choice) ?? selected;
   const path = sample >= 0 ? shown.examples[sample]! : shown.mean;
   const cell = shown.first_incident_mass.flatMap((rows, h) =>
@@ -160,6 +265,10 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
   const issued = Date.parse(result.issued_at);
   const delayedDelivery = issued > Date.parse(result.decision_at);
   const eligible = result.plans.filter(p => p.available_to_recommend).length;
+  const olderArchive = archived && !selected.unit_wait_effects;
+  const planHeading = olderArchive ? "Choix archivé" : "Plan recommandé";
+  const scope = selected.unit_wait_effects ? "exécutables à l’émission qui respectent les tolérances de chaque unité" : "encore réalisables à l’émission";
+  const onlyPlan = selected.unit_wait_effects ? " est le seul plan exécutable à l’émission qui respecte les tolérances de chaque unité." : " est le seul plan réalisable à l’émission.";
   return <>
     <p>Mesure le <time dateTime={result.observed_at}>{dateTime.format(new Date(result.observed_at))}</time>
       {" · reçue le "}<time dateTime={result.observations_available_at}>{dateTime.format(new Date(result.observations_available_at))}</time>
@@ -168,7 +277,10 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
       {" "}{!archived && <a href={`#/latent/${encodeURIComponent(result.forecast_id)}`}>Ouvrir cette prévision archivée</a>}</p>
     <label>Unité <select value={unit} onChange={e => setUnit(e.target.value)}>{result.unit_ids.map(u => <option key={u}>{u}</option>)}</select></label>
     <h2>État de l’unité {unit}</h2>
+    {archived && result.flow_readout && <p>Prévision archivée sur {result.horizon_hours ?? 4} h avec le réglage « {flowNames[result.flow_readout]} ».</p>}
     <p>Dernier relevé confirmé · {stateSummary(observed)}</p>
+    {result.bed_availability === "immediate_after_discharge" && <p>Sans inventaire de bionettoyage, la simulation compte chaque lit libéré comme immédiatement prêt.</p>}
+    {result.observed_bed_availability?.[unit] && <p>Au relevé, {result.observed_bed_availability[unit]!.unavailable} lits à nettoyer ou en cours et {result.observed_bed_availability[unit]!.ready} lits prêts.</p>}
     <p>{confirmed.length ? `Seuils atteints au relevé : ${confirmed.map(t => names[t.resource] ?? t.resource).join(", ")}.` : "Aucun seuil atteint au dernier relevé."}</p>
     {gap && <>
       <p>Estimation à la décision · {stateSummary(estimated)}</p>
@@ -179,33 +291,56 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
       </details>}
     </>}
     {elapsedHorizon
-      ? <><h2>Recommandation indisponible</h2><p>Les quatre heures simulées étaient écoulées à l’émission de la prévision.</p></>
-      : <><h2>Plan recommandé</h2><p>
+      ? <><h2>Recommandation indisponible</h2><p>L’horizon simulé était écoulé à l’émission de la prévision.</p></>
+      : <>{review && <section aria-label="Arbitrage entre unités">
+        <h2>Plan à arbitrer</h2>
+        <p><strong>{planName(review, result.action_reference_at)}</strong> réduirait davantage l’attente totale dans la première simulation.
+          {review.requires_unit_review && " Le plan dépasse la tolérance des unités suivantes."}
+          {review.benefit_unconfirmed && " La seconde simulation ne confirme pas un gain positif."}</p>
+        <ul>{Object.entries(review.verification?.unit_wait_effects ?? review.unit_wait_effects ?? {}).filter(([, effect]) => effect.requires_review).map(([uid, effect]) =>
+          <li key={uid}>{uid} · {signed.format(effect.expected_added_patient_minutes)} patients·min en moyenne · dépassement dans {pct.format(effect.probability_above_limit)} des futurs simulés.</li>
+        )}</ul>
+        <button type="button" onClick={() => setChoice(review.id)}>Comparer le plan à arbitrer</button>
+      </section>}
+        <h2>{review ? "Plan applicable en attendant l’arbitrage" : planHeading}</h2><p>
           <strong>{planName(selected, result.action_reference_at)}</strong>
-          {eligible === 1 ? " est le seul plan réalisable à l’émission." :
-            ` minimise l’attente moyenne parmi les ${eligible} plans encore réalisables à l’émission.`}
+          {eligible === 1 ? onlyPlan : ` minimise l’attente moyenne parmi les ${eligible} plans ${scope}.`}
           {" "}{result.plans.length} {result.plans.length === 1 ? "plan simulé." : "plans simulés."}
         </p></>}
-    <label>Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : "selected"}
+    {olderArchive && <p>Cette émission a été archivée avant l’introduction du contrôle d’attente par unité.</p>}
+    <label>Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : ""}
       onChange={e => setChoice(e.target.value)}>
-      <option value="selected">{elapsedHorizon ? "Référence" : "Recommandation"}</option>
+      <option value="">{elapsedHorizon ? "Référence" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
       {result.plans.map(p => <option key={p.id} value={p.id}>{planName(p, result.action_reference_at)}</option>)}
     </select></label>
-    {!elapsedHorizon && !shown.available_to_recommend && <p>
+    {!elapsedHorizon && !(shown.executable_at_issue ?? shown.available_to_recommend) && <p>
       Le début de ce plan précède l’émission. Son gain correspond à une hypothèse rétrospective.
     </p>}
+    {shown.executable_at_issue && shown.requires_unit_review && <p>Ce plan nécessite un arbitrage entre unités avant son application.</p>}
     <p>{num.format(shown.expected_wait_patient_minutes)} patients·min d’attente simulée sur l’horizon · gain de {num.format(shown.gain_vs_no_op)} patients·min face au maintien · risque d’aggraver l’attente {pct.format(shown.probability_worse)}.</p>
+    {shown.verification && <p>Vérification sur {shown.verification.samples} futurs supplémentaires · borne inférieure estimée du gain moyen à 95 % : {signed.format(shown.verification.gain_lower_95)} patients·min.</p>}
+    {shown.unit_wait_effects && <div className="table-wrap"><table className="table">
+      <caption>Effet du plan affiché sur l’attente de chaque unité face au maintien{shown.verification ? " · seconde simulation" : ""}</caption>
+      <thead><tr><th>Unité</th><th>Écart moyen (patients·min)</th><th>Risque de hausse</th><th>Tolérance (patients·min)</th><th>Risque de dépassement</th><th>Risque toléré</th><th>Décision</th></tr></thead>
+      <tbody>{Object.entries(shown.verification?.unit_wait_effects ?? shown.unit_wait_effects).map(([uid, effect]) => {
+        const limit = result.thresholds[uid];
+        return <tr key={uid}><th scope="row">{uid}</th><td>{signed.format(effect.expected_added_patient_minutes)}</td><td>{pct.format(effect.probability_worse)}</td>
+          <td>{limit?.max_added_wait_patient_minutes == null ? "—" : num.format(limit.max_added_wait_patient_minutes)}</td><td>{pct.format(effect.probability_above_limit)}</td>
+          <td>{limit?.max_wait_exceedance_probability == null ? "—" : pct.format(limit.max_wait_exceedance_probability)}</td><td>{effect.requires_review ? "Arbitrage requis" : "Dans la tolérance"}</td></tr>;
+      })}</tbody>
+    </table></div>}
     <h2>{delayedDelivery ? "Premier franchissement dans l’horizon simulé" : "Premier franchissement futur"}</h2>
     {cell && cell.p > 0 && <p>{names[result.risk_resources[cell.k]!] ?? result.risk_resources[cell.k]} · unité {result.unit_ids[cell.w]} · créneau se terminant à <time dateTime={result.target_times[cell.h]}>{clock(result.target_times[cell.h]!)}</time> · {pct.format(cell.p)} des futurs pour cette première localisation.</p>}
-    <p>Probabilité de traverser les quatre heures sans nouveau franchissement : {pct.format(shown.no_new_incident_probability)}.</p>
+    <p>Probabilité de traverser l’horizon de {result.horizon_hours ?? 4} h sans nouveau franchissement : {pct.format(shown.no_new_incident_probability)}.</p>
     <h2>Trajectoire {delayedDelivery ? "simulée" : "future"} de {unit}</h2>
+    {shown.cleaning_block_probability && <p>Sur l’horizon, la probabilité maximale par demi-heure d’avoir des patients en attente, des lits à nettoyer et aucun lit prêt atteint {pct.format(Math.max(...shown.cleaning_block_probability.map(row => row[i]!)))} pour {unit}.</p>}
     <label>Trajectoire <select value={sample} onChange={e => setSample(Number(e.target.value))}><option value={-1}>Moyenne</option>{shown.examples.map((_,j) => <option key={j} value={j}>Futur {j+1}</option>)}</select></label>
     {limits && <p>Seuils de tension pour {unit} : {limits.queue_patients} patients en attente, {pct.format(limits.occupied_fraction)} de lits occupés ou {num.format(limits.outstanding_nursing_minutes)} minutes de soins IDE en attente.</p>}
     <div className="table-wrap">
       <table className="table">
         <thead><tr>
           <th>Fin du créneau</th>{delayedDelivery && <th>Créneau à l’émission</th>}<th>Arrivées / 30 min</th><th>En attente</th>
-          <th>Lits occupés</th><th>Soins en attente</th><th>Risque file / lits / IDE</th>
+          <th>Lits occupés</th>{result.bed_availability === "clean_after_discharge" && <><th>Lits à nettoyer ou en cours</th><th>Lits prêts</th></>}<th>Soins en attente</th><th>Risque file / lits / IDE</th>
         </tr></thead>
         <tbody>{path.map((units, h) => {
           const row = units[i]!;
@@ -217,12 +352,20 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
             <td>{num.format(row[3]!)}</td>
             <td>{num.format(row[0]!)}</td>
             <td>{num.format(row[1]!)}</td>
+            {result.bed_availability === "clean_after_discharge" && <><td>{num.format(row[6]!)}</td><td>{num.format(row[7]!)}</td></>}
             <td>{num.format(row[2]!)} min</td>
             <td>{shown.risks[h]![i]!.map(x => pct.format(x)).join(" / ")}</td>
           </tr>;
         })}</tbody>
       </table>
     </div>
+    {shown.lower90 && shown.upper90 && <details><summary>Intervalles à 90 % · {unit}</summary>
+      <p>{result.interval_source === "local_factual_residuals" ? "Calibration sur les erreurs observées dans cet établissement." : "Intervalles issus des futurs simulés."}</p>
+      <table className="table"><thead><tr><th>Échéance</th><th>File</th><th>Occupation</th><th>Charge IDE (min)</th><th>Gardes de calibration</th></tr></thead>
+        <tbody>{shown.lower90.map((units,h) => <tr key={result.target_times[h]}><th>{clock(result.target_times[h]!)}</th>
+          {units[i]!.map((lo,k) => <td key={k}>{num.format(lo)} – {num.format(shown.upper90![h]![i]![k]!)}</td>)}
+          <td>{shown.calibration_origins_by_lead?.[h] ?? 0}</td></tr>)}</tbody></table>
+    </details>}
     <details>
       <summary>Durées de séjour · {unit}</summary>
       {gap && <p>Ces séjours étaient confirmés au dernier relevé. Le temps restant et la probabilité de sortie
@@ -252,6 +395,6 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
 export function LatentForecast({ archiveId = null }: { archiveId?: string | null }) {
   return <section className="section" aria-labelledby="latent-title">
     <header className="page-head"><h1 id="latent-title">Tensions et trajectoires</h1></header>
-    {archiveId ? <ArchivedForecast key={archiveId} id={archiveId} /> : <SyntheticShift />}
+    {archiveId ? <ArchivedForecast key={archiveId} id={archiveId} /> : <><p><a href="#/garde">Tester mon plan de garde</a></p><SyntheticShift /></>}
   </section>;
 }

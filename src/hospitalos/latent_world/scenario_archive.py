@@ -10,11 +10,15 @@ from contextlib import closing
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
+import numpy as np
+
 from hospitalos.operational.contract import instant
 
-from .learning import OnlineWorld, decode_blob, encode_blob, load_net
-from .scenario_contract import ScenarioRequest
-from .scenarios import explore, heads
+from .calibration import residual_history
+from .learning import OnlineWorld, decode_blob, encode_blob, load_net, scenario_channel
+from .scenario_contract import OperationalControls, ScenarioRequest
+from .scenarios import explore, heads, select_plans, validate_scenario_heads
+from .shift_plan import shift_status
 
 
 class RetryConflict(ValueError):
@@ -27,6 +31,53 @@ def _json(value: Any) -> str:
 
 def _sha(value: bytes) -> str:
     return hashlib.sha256(value).hexdigest()
+
+
+def bundle_id(graph_sha256: str, heads_sha256: str, calibration_sha256: str) -> str:
+    """Identity of the components used together at issue, independent of the site counter."""
+    return _sha(_json([graph_sha256, heads_sha256, calibration_sha256]).encode())
+
+
+def register_heads(
+    world: OnlineWorld,
+    hospital_id: str,
+    channel: str,
+    graph_sha256: str,
+    coefficients: dict[str, Any],
+    trained_until: datetime,
+    available_at: datetime,
+) -> str:
+    """Publish fitted coefficients for one local graph and scenario channel."""
+    trained, available = instant(trained_until), instant(available_at)
+    if not channel or not (
+        instant(datetime.fromisoformat(coefficients["available_from"])) <= available
+        and trained <= available
+    ):
+        raise ValueError("Coefficients cannot precede their required inputs")
+    content = _json(coefficients).encode()
+    fingerprint = _sha(content)
+    key = (hospital_id, channel, graph_sha256, available.isoformat())
+    with closing(world.db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        previous = db.execute(
+            "SELECT trained_until,heads_sha FROM scenario_head_versions "
+            "WHERE hospital_id=? AND channel=? AND graph_sha=? AND available_at=?",
+            key,
+        ).fetchone()
+        if previous is not None:
+            if previous != (trained.isoformat(), fingerprint):
+                raise ValueError("Conflicting coefficients at the same publication time")
+            return fingerprint
+        _, graph_at, state = world.weights(db, hospital_id)
+        current_sha = _sha(encode_blob(decode_blob(state)["weights"]))
+        if graph_sha256 != current_sha or trained < datetime.fromisoformat(graph_at):
+            raise ValueError("Fitted heads require the declared graph at training time")
+        db.execute("INSERT OR IGNORE INTO scenario_artifacts VALUES(?,?)", (fingerprint, content))
+        db.execute(
+            "INSERT OR IGNORE INTO scenario_head_versions VALUES(?,?,?,?,?,?)",
+            (*key, trained.isoformat(), fingerprint),
+        )
+    return fingerprint
 
 
 def receive_request(body: dict[str, Any], received: datetime) -> tuple[ScenarioRequest, datetime]:
@@ -86,16 +137,25 @@ def _source_json(source: dict[str, Any]) -> str:
             if isinstance(origin.get(field), list):
                 origin[field] = sorted(origin[field], key=_json)
         packet["origin"] = origin
+    if isinstance(source.get("bed_turnover"), dict):
+        snapshot = dict(source["bed_turnover"])
+        if isinstance(snapshot.get("jobs"), list):
+            snapshot["jobs"] = sorted(snapshot["jobs"], key=_json)
+        packet["bed_turnover"] = snapshot
     return _json(packet)
 
 
 def _cached(db: sqlite3.Connection, fid: str, packet_hash: str) -> dict[str, Any] | None:
-    row = db.execute("SELECT input_hash,result FROM scenario_issues WHERE id=?", (fid,)).fetchone()
-    if not row:
+    row = db.execute(
+        "SELECT input_hash,result FROM scenario_issues WHERE id=? UNION ALL "
+        "SELECT input_hash,NULL FROM scenario_pending_keys WHERE id=?",
+        (fid, fid),
+    ).fetchone()
+    if row is None:
         return None
     if row[0] != packet_hash:
         raise RetryConflict("Idempotency key already belongs to a different packet")
-    saved: dict[str, Any] = json.loads(row[1])
+    saved: dict[str, Any] | None = json.loads(row[1]) if row[1] is not None else None
     return saved
 
 
@@ -108,6 +168,48 @@ def previous_delivery(world: OnlineWorld, body: dict[str, Any], key: str) -> dic
     fid = _sha(_json(["live", origin["hospital_id"], ["retry", key]]).encode())
     with closing(world.db()) as db:
         return _cached(db, fid, _sha(_source_json(body).encode()))
+
+
+def _record_shift(
+    db: sqlite3.Connection, req: ScenarioRequest, received: datetime
+) -> dict[str, str]:
+    """Freeze the live comparator before inference, including concurrent deliveries."""
+    plan = req.shift_plan
+    assert plan is not None
+    window = {
+        "hospital_id": req.origin.hospital_id,
+        "units": sorted(req.thresholds),
+        "start_at": plan.start_at.isoformat(),
+        "end_at": plan.end_at.isoformat(),
+    }
+    key = _sha(_json(window).encode())
+    inherited = req.bed_turnover.confirmed_priority if req.bed_turnover else None
+    inherited_priority = None
+    if (
+        plan.planned_unit_id is None
+        and inherited is not None
+        and inherited.start_at < plan.end_at
+        and plan.start_at < inherited.end_at
+    ):
+        inherited_priority = inherited.model_dump(mode="json")
+    initial = _json(
+        {
+            **window,
+            "unit": plan.planned_unit_id,
+            "recorded_at": plan.recorded_at.isoformat(),
+            "inherited_priority": inherited_priority,
+        }
+    )
+    db.execute(
+        "INSERT OR IGNORE INTO shift_plan_records VALUES(?,?,?)",
+        (key, initial, received.isoformat()),
+    )
+    saved, stamp = db.execute(
+        "SELECT initial_plan,received_at FROM shift_plan_records WHERE id=?", (key,)
+    ).fetchone()
+    if saved != initial:
+        raise RetryConflict("Another initial plan is already recorded for these wards and window")
+    return {"id": key, "received_at": stamp}
 
 
 def issue(
@@ -133,6 +235,9 @@ def issue(
         cached = _cached(db, fid, packet_hash)
         if cached is not None:
             return cached
+        residuals = (
+            residual_history(db, req.origin, scenario_channel(req)) if mode == "live" else []
+        )
         if mode == "live":
             version, trained_at, state = world.weights(db, req.origin.hospital_id)
         else:
@@ -143,57 +248,137 @@ def issue(
             prior = None
             if mode == "live":
                 prior = db.execute(
-                    "SELECT version,weights FROM previous_graphs WHERE hospital_id=? AND cutoff<=? "
-                    "ORDER BY version DESC LIMIT 1",
+                    "SELECT version,cutoff,weights FROM previous_graphs "
+                    "WHERE hospital_id=? AND cutoff<=? ORDER BY version DESC LIMIT 1",
                     (req.origin.hospital_id, cutoff.isoformat()),
                 ).fetchone()
             if prior is None:
                 raise ValueError("Forecast predates the applicable model weights")
-            version, model_bytes = prior
+            version, trained_at, model_bytes = prior
             weight_map = decode_blob(model_bytes)
         else:
             weight_map = decode_blob(state)["weights"]
             model_bytes = encode_blob(weight_map)
-    coefficients = heads()
+        model_hash = _sha(model_bytes)
+        fitted = None
+        if mode == "live":
+            fitted = db.execute(
+                "SELECT v.trained_until,v.available_at,v.heads_sha,a.content "
+                "FROM scenario_head_versions v "
+                "LEFT JOIN scenario_artifacts a ON a.sha=v.heads_sha "
+                "WHERE v.hospital_id=? AND v.channel=? AND v.graph_sha=? AND v.available_at<=? "
+                "ORDER BY v.available_at DESC LIMIT 1",
+                (req.origin.hospital_id, scenario_channel(req), model_hash, cutoff.isoformat()),
+            ).fetchone()
+    provenance = {}
+    if fitted is None:
+        coefficients = heads()
+        head_bytes = _json(coefficients).encode()
+        head_hash = _sha(head_bytes)
+    else:
+        horizon, published, head_hash, head_bytes = fitted
+        if head_bytes is None or _sha(head_bytes) != head_hash:
+            raise ValueError("Registered coefficients do not match their archived artifact")
+        coefficients = json.loads(head_bytes)
+        provenance = {
+            "heads_reference_graph_sha256": model_hash,
+            "heads_trained_until": horizon,
+            "heads_available_at": published,
+        }
     next_slot = cutoff.replace(
         minute=30 * (cutoff.minute // 30), second=0, microsecond=0
     ) + timedelta(minutes=30)
+    model = load_net(weight_map)
+    record = None
+    if mode == "live" and (req.shift_plan or retry_key):
+        validate_scenario_heads(req, coefficients)
+        # Bind the delivery key and its initial comparator in the same short transaction.
+        # A timely retry can resume with the same packet after an interrupted calculation.
+        with closing(world.db()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            cached = _cached(db, fid, packet_hash)
+            if cached is not None:
+                return cached
+            if retry_key:
+                db.execute(
+                    "INSERT OR IGNORE INTO scenario_pending_keys VALUES(?,?)", (fid, packet_hash)
+                )
+            if req.shift_plan:
+                record = _record_shift(db, req, received)
     result = explore(
         req,
-        load_net(weight_map),
+        model,
         version,
         coefficients,
+        residuals=residuals,
         next_action_minute=(next_slot - cutoff).total_seconds() / 60 if mode == "live" else None,
     )
-    head_bytes = _json(coefficients).encode()
-    model_hash, head_hash = _sha(model_bytes), _sha(head_bytes)
+    # Missing leads in a partial historical receipt are NaN in memory and null in JSON.
+    history = []
+    for residual in residuals:
+        values = residual.astype(object)
+        values[np.isnan(residual)] = None
+        history.append(values.tolist())
+    calibration_bytes = _json(
+        {
+            "method": "scenario_intervals_v1",
+            "residuals": history,
+        }
+    ).encode()
+    calibration_hash = _sha(calibration_bytes)
 
     with closing(world.db()) as db, db:
         db.execute("BEGIN IMMEDIATE")
         cached = _cached(db, fid, packet_hash)
         if cached is not None:
             return cached
-        for sha, blob in ((model_hash, model_bytes), (head_hash, head_bytes)):
+        for sha, blob in (
+            (model_hash, model_bytes),
+            (head_hash, head_bytes),
+            (calibration_hash, calibration_bytes),
+        ):
             db.execute("INSERT OR IGNORE INTO scenario_artifacts VALUES(?,?)", (sha, blob))
         ready_at = instant(clock())
         if ready_at < received:
             raise ValueError("Server clock regressed during scenario calculation")
         issued_at = ready_at if mode == "live" else cutoff
-        last_target = cutoff + timedelta(hours=4)
+        last_target = cutoff + timedelta(hours=req.horizon_hours)
         for plan in result["plans"]:
-            plan["available_to_recommend"] = issued_at < last_target and all(
-                cutoff + timedelta(minutes=m["start_min"]) >= issued_at for m in plan["moves"]
+            if req.shift_plan is not None:
+                on_schedule = plan["id"] == "no_op" or issued_at < req.shift_plan.start_at
+            else:
+                controls = OperationalControls.from_issued(plan)
+                on_schedule = all(start >= issued_at for start in req.control_starts(controls))
+            executable = issued_at < last_target and on_schedule
+            plan["executable_at_issue"] = executable
+            plan["available_to_recommend"] = (
+                executable
+                and not plan["requires_unit_review"]
+                and not plan.get("benefit_unconfirmed", False)
             )
-        eligible = [p for p in result["plans"] if p["available_to_recommend"]]
+        on_time = [p for p in result["plans"] if p["executable_at_issue"]]
         result["selected_at_decision"] = result["selected_plan"]
-        result["selected_plan"] = (
-            min(eligible, key=lambda p: p["expected_wait_patient_minutes"])["id"]
-            if eligible
-            else "no_op"
-        )
+        result["review_plan_at_decision"] = result["review_plan_id"]
+        if req.shift_plan is not None:
+            review = result["shift_plan"]
+            status_at_issue = shift_status(
+                req.shift_plan, review["nominal"], review["delayed"], issued_at
+            )
+            review.update(status=status_at_issue, live_record=record)
+            if issued_at >= req.shift_plan.start_at:
+                review["rule_plan_id"] = "no_op"
+            supported = status_at_issue == "change_supported"
+            result["selected_plan"] = "shift-change" if supported else "no_op"
+            change = next(p for p in result["plans"] if p["id"] == "shift-change")
+            change["available_to_recommend"] = supported
+            needs_review = status_at_issue == "confirm_transport"
+        else:
+            result["selected_plan"], result["review_plan_id"] = select_plans(on_time)
+            needs_review = result["review_plan_id"] is not None
+        status = "review_required" if needs_review else "ready"
         result.update(
             action_reference_at=cutoff.isoformat(),
-            recommendation_status="ready" if eligible else "elapsed_horizon",
+            recommendation_status=status if on_time else "elapsed_horizon",
             forecast_id=fid,
             hospital_id=req.origin.hospital_id,
             mode=mode,
@@ -204,7 +389,7 @@ def issue(
             knowledge_at=cutoff.isoformat(),
             packet_reference_at=anchor.isoformat(),
             observations_available_at=req.origin.history[-1].available_at.isoformat(),
-            bulletin_coverage_ends_at=(anchor + timedelta(hours=4)).isoformat(),
+            bulletin_coverage_ends_at=(anchor + timedelta(hours=req.horizon_hours)).isoformat(),
             thresholds={u: t.model_dump(mode="json") for u, t in req.thresholds.items()},
             limits=[
                 [
@@ -215,8 +400,12 @@ def issue(
                 for w in req.origin.wards
             ],
             input_sha256=packet_hash,
+            graph_available_at=trained_at,
             graph_sha256=model_hash,
             heads_sha256=head_hash,
+            calibration_sha256=calibration_hash,
+            bundle_id=bundle_id(model_hash, head_hash, calibration_hash),
+            **provenance,
         )
         db.execute(
             "INSERT INTO scenario_issues VALUES(?,?,?,?,?,?,?)",
@@ -224,10 +413,12 @@ def issue(
                 fid,
                 packet_hash,
                 _json(source),
-                world.canonical(req),
+                _json(req.model_dump(mode="json")),
                 model_hash,
                 head_hash,
                 _json(result),
             ),
         )
+        if retry_key:
+            db.execute("DELETE FROM scenario_pending_keys WHERE id=?", (fid,))
         return result

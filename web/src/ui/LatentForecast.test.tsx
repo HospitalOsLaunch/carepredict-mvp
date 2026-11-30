@@ -6,6 +6,34 @@ import { LatentForecast } from "./LatentForecast";
 
 afterEach(() => vi.restoreAllMocks());
 
+test("replays cleaning dispatch and an eight-hour bulletin from the cockpit", async () => {
+  const run = vi.spyOn(api, "replayLatentScenarios").mockImplementation(async raw => {
+    const input = raw as { origin:{at:string}; horizon_hours:4|8 };
+    const r = example(input.origin.at);
+    r.horizon_hours = input.horizon_hours;
+    r.bed_availability = "clean_after_discharge";
+    r.observed_bed_availability = { U2: {unavailable:2, ready:2} };
+    r.plans[0]!.cleaning_priority = {unit_id:"U2",start_min:0,end_min:120};
+    r.plans[0]!.moves = [];
+    for (const frame of r.plans[0]!.mean) frame[0]!.push(1,3);
+    return r;
+  });
+  render(<LatentForecast />);
+  await screen.findByRole("columnheader", {name:"Lits prêts"});
+  expect(screen.getByText(/Bionettoyage prioritaire en U2/, {selector:"strong"})).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Horizon des scénarios"), { target:{value:"8"}});
+  fireEvent.change(screen.getByLabelText("Priorité de bionettoyage à comparer"), {target:{value:"U2"}});
+  fireEvent.change(screen.getByLabelText("Sorties du réseau utilisées pour les flux"), {target:{value:"action_state"}});
+  await waitFor(() => {
+    expect(run.mock.calls.at(-1)?.[0]).toMatchObject({
+      horizon_hours:8, flow_readout:"action_state", bed_turnover:{teams:1},
+      plans:expect.arrayContaining([{id:"custom-clean",cleaning_priority:{unit_id:"U2",start_min:0,end_min:120}}]),
+    });
+    const body=run.mock.calls.at(-1)?.[0] as {context:Record<string,{programmed_activity:number[]}>};
+    expect(Object.values(body.context).every(b=>b.programmed_activity.length===16)).toBe(true);
+  });
+});
+
 function example(issuedAt: string): OperationalScenarios {
   const at = (minutes: number) => new Date(Date.parse(issuedAt) + minutes * 60_000).toISOString();
   const grid = Array.from({ length: 8 }, () => [[1, 2, 4, 3, 1, 1]]);
@@ -105,6 +133,36 @@ test("missing archive is reported without substituting the synthetic shift", asy
   expect(demo).not.toHaveBeenCalled();
 });
 
+test("identifies the disadvantaged unit and keeps the arbitration separate from the applicable plan", async () => {
+  const result = example("2026-05-20T08:00:00Z");
+  result.mode = "live";
+  result.recommendation_status = "review_required";
+  result.selected_plan = "no_op";
+  result.review_plan_id = "selected";
+  result.unit_ids = ["U2", "U1"];
+  const limits = { ...result.thresholds.U2!, max_added_wait_patient_minutes: 0, max_wait_exceedance_probability: 0 };
+  result.thresholds = { U2: limits, U1: limits };
+  const zero = { expected_added_patient_minutes: 0, probability_worse: 0, probability_above_limit: 0, requires_review: false };
+  const template = result.plans[0]!;
+  const hold = { ...template, id: "no_op", moves: [], executable_at_issue: true,
+    requires_unit_review: false, unit_wait_effects: { U2: zero, U1: zero } };
+  result.plans = [hold, { ...hold, id: "selected", available_to_recommend: false, requires_unit_review: true,
+    cleaning_priority: { unit_id: "U2", start_min: 30, end_min: 150 },
+    unit_wait_effects: { U2: { ...zero, expected_added_patient_minutes: -296 },
+      U1: { expected_added_patient_minutes: 276, probability_worse: 1, probability_above_limit: 1, requires_review: true } } }];
+  vi.spyOn(api, "archivedLatentScenarios").mockResolvedValue(result);
+  render(<LatentForecast archiveId="tradeoff" />);
+  await screen.findByRole("heading", { name: "Plan à arbitrer" });
+  expect(screen.queryByRole("heading", { name: "Plan recommandé" })).toBeNull();
+  expect(screen.getByRole("heading", { name: "Plan applicable en attendant l’arbitrage" })).toBeTruthy();
+  expect(screen.getByText(/U1 · \+276 patients·min en moyenne/)).toBeTruthy();
+  expect(screen.queryByRole("cell", { name: "Arbitrage requis" })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Comparer le plan à arbitrer" }));
+  const table = screen.getByRole("table", { name: /Effet du plan affiché/ });
+  expect(within(table).getByRole("row", { name: /U1.*\+276.*Arbitrage requis/ })).toBeTruthy();
+  expect(screen.queryByText(/hypothèse rétrospective/)).toBeNull();
+});
+
 test("live archive separates an elapsed action from an eligible plan, and suppresses recommendations after H4", async () => {
   const result = example("2026-05-20T08:00:00Z");
   result.mode = "live";
@@ -116,7 +174,8 @@ test("live archive separates an elapsed action from an eligible plan, and suppre
     ...result, issued_at: "2026-05-20T13:00:00Z", recommendation_status: "elapsed_horizon",
   });
   const { rerender } = render(<LatentForecast archiveId="partial" />);
-  await screen.findByText("Plan recommandé");
+  await screen.findByRole("heading", { name: "Choix archivé" });
+  expect(screen.getByText(/avant l’introduction du contrôle d’attente par unité/)).toBeTruthy();
   expect(screen.getByText("Maintenir les affectations", { selector: "strong" })).toBeTruthy();
   fireEvent.change(screen.getByLabelText("Plan affiché"), { target: { value: "loan" } });
   expect(screen.getByText(/hypothèse rétrospective/)).toBeTruthy();
@@ -126,4 +185,41 @@ test("live archive separates an elapsed action from an eligible plan, and suppre
   await screen.findByText("Recommandation indisponible");
   expect(screen.queryByText("Plan recommandé")).toBeNull();
   expect(screen.queryByRole("option", { name: "Recommandation" })).toBeNull();
+});
+
+test("imports only factual follow-up bound to this live archive", async () => {
+  const r = example(origin.at);
+  r.mode = "live";
+  r.hospital_id = "site-A";
+  r.bundle_id = "a".repeat(64);
+  vi.spyOn(api, "archivedLatentScenarios").mockResolvedValue(r);
+  vi.spyOn(api, "scenarioOutcome").mockResolvedValue(null);
+  const post = vi.spyOn(api, "submitScenarioOutcome").mockResolvedValue({forecast_id:r.forecast_id,
+    issued_model_version:0,model_version:1,graph_updated:true,intervals_updated:true,executed_arm:"no_op",horizon_hours:4});
+  render(<LatentForecast archiveId={r.forecast_id}/>);
+  await screen.findByText("Suivi du plan exécuté");
+  fireEvent.click(screen.getByText("Suivi du plan exécuté"));
+  const input = screen.getByLabelText("Suivi observé");
+  const button = screen.getByRole("button",{name:"Enregistrer le suivi"});
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  const label = {forecast_id:r.forecast_id,bundle_id:r.bundle_id,hospital_id:r.hospital_id,executed_plan_id:"no_op",
+    available_at:r.target_times.at(-1),frames:r.target_times.map(at=>({at,available_at:at,wards:{U2:{waiting:2,occupied:8,nursing_backlog_minutes:30}}}))};
+  function attach(data:unknown) {
+    const file = new File([],"observations.json",{type:"application/json"});
+    Object.defineProperty(file,"text",{value:async()=>JSON.stringify(data)});
+    fireEvent.change(input,{target:{files:[file]}});
+  }
+  attach({...label,hospital_id:"site-B"});
+  fireEvent.click(button);
+  await screen.findByRole("alert");
+  expect(post).not.toHaveBeenCalled();
+  attach({...label,bundle_id:"b".repeat(64)});
+  fireEvent.click(button);
+  await screen.findByText(/La version du modèle dans le suivi diffère/);
+  expect(post).not.toHaveBeenCalled();
+  attach(label);
+  fireEvent.click(button);
+  await screen.findByText(/Suivi enregistré pour 4 h/);
+  expect(screen.getByRole("status").textContent).toMatch(/version à l’émission 0.*version après suivi 1/);
+  expect(post).toHaveBeenCalledWith(label);
 });

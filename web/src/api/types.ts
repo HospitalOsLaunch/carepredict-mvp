@@ -357,7 +357,61 @@ export interface ObservedError {
   brier_score: number | null;
 }
 
+export interface FactualReceipt {
+  forecast_id: string;
+  bundle_id?: string | null;
+  issued_model_version?: number;
+  model_version: number;
+  graph_updated: boolean;
+  intervals_updated: boolean;
+  executed_arm: string | null;
+  horizon_hours: number;
+}
+
+export interface UnitWaitEffect {
+  expected_added_patient_minutes: number;
+  probability_worse: number;
+  probability_above_limit: number;
+  requires_review: boolean;
+}
+
+export interface ShiftPlanInput {
+  recorded_at: string;
+  start_at: string;
+  end_at: string;
+  planned_unit_id: string | null;
+  alternative_unit_id: string;
+  transport_check?: {stay_id: string; known_at: string; answer_by: string; delayed_transport_at: string} | null;
+}
+
+export interface ShiftEvidence {
+  supports_change: boolean;
+  gain_patient_minutes: number;
+  gain_lower_95: number;
+  unit_wait_effects: Record<string, UnitWaitEffect>;
+}
+
+export interface ShiftPlanReview extends ShiftPlanInput {
+  status: "window_closed" | "confirm_transport" | "keep_unresolved" | "change_supported" | "keep_unit_limit" | "keep_unconfirmed";
+  nominal: ShiftEvidence;
+  delayed: ShiftEvidence | null;
+  samples: number;
+  rule_plan_id: "no_op" | "shift-change";
+  limits: Record<string, {added_minutes: number; exceedance_probability: number}>;
+  bookings: Array<{stay_id: string; unit_id: string; transport_at: string; smr_at: string}>;
+  live_record: {id: string; received_at: string} | null;
+}
+
 export interface OperationalScenarios {
+  shift_plan?: ShiftPlanReview;
+  hospital_id?: string;
+  bundle_id?: string;
+  interval_source?: "scenario_draws" | "local_factual_residuals";
+  planning_policy?: "standard" | "verified_short_actions";
+  horizon_hours?: 4 | 8;
+  bed_availability?: "immediate_after_discharge" | "clean_after_discharge";
+  observed_bed_availability?: Record<string, {unavailable:number; ready:number}> | null;
+  flow_readout?: "legacy_work_only" | "work_only" | "full_state" | "no_latent" | "action_state" | "action_observed";
   origin: string;
   forecast_id: string;
   mode: "live" | "replay";
@@ -366,7 +420,7 @@ export interface OperationalScenarios {
   knowledge_at: string;
   decision_at: string;
   action_reference_at: string;
-  recommendation_status: "ready" | "elapsed_horizon";
+  recommendation_status: "ready" | "review_required" | "elapsed_horizon";
   risk_resources: string[];
   observed_at: string;
   observations_available_at: string;
@@ -384,13 +438,27 @@ export interface OperationalScenarios {
     queue_patients: number;
     occupied_fraction: number;
     outstanding_nursing_minutes: number;
+    max_added_wait_patient_minutes?: number;
+    max_wait_exceedance_probability?: number;
   }>;
   unit_ids: string[];
   selected_plan: string;
+  review_plan_id?: string | null;
   plans: Array<{
     id: string;
     moves: Array<{source:string; target:string; fte:number; start_min:number; end_min:number}>;
+    cleaning_priority?: {unit_id:string; start_min:number; end_min:number} | null;
+    cleaning_block_probability?: number[][] | null;
     available_to_recommend: boolean;
+    executable_at_issue?: boolean;
+    requires_unit_review?: boolean;
+    unit_wait_effects?: Record<string, UnitWaitEffect>;
+    departure_offers?: Array<{id:string; stay_id:string; resource:"transport" | "smr"; accept_at:string; slot_at:string}>;
+    verification?: {samples:number; gain_lower_95:number; unit_wait_effects:Record<string, UnitWaitEffect>};
+    benefit_unconfirmed?: boolean;
+    lower90?: number[][][];
+    upper90?: number[][][];
+    calibration_origins_by_lead?: number[];
     expected_wait_patient_minutes: number;
     gain_vs_no_op: number;
     probability_worse: number;

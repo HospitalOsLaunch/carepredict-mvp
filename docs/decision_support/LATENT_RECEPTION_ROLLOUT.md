@@ -1,5 +1,7 @@
 # Cockpit H4 · observations retardées et début du pilote
 
+Les travaux suivants ajoutent la disponibilité des lits après bionettoyage, comparent les sorties neuronales utilisées pour les décisions et étendent le rejeu à huit heures. [Résultats sur deux cohortes synthétiques et mode d’emploi](LATENT_BED_TURNOVER_REVIEW.md)
+
 Le cockpit accepte une photographie datée de 10 h reçue à 10 h 07. Il conserve la photographie, estime l’évolution entre mesure et décision, puis calcule huit échéances futures, de 10 h 37 à 14 h 07. L’estimation de 10 h 07 et les événements supposés s’être produits entre les deux horloges conservent leur statut d’estimations.
 
 ## Préparer le graphe sur la machine locale
@@ -24,6 +26,8 @@ Cette commande entraîne le graphe sur le générateur synthétique du dépôt e
 Les candidats partagent le même état estimé à la décision, les tirages prospectifs et les engagements hérités. Le plan `no_op` laisse évoluer ces engagements. Une proposition datée fixe `reference_at` et conserve l’horaire absolu de tous ses mouvements. Une proposition dont le début est déjà échu à réception figure dans `elapsed_candidate_ids`. Les propositions interactives sans référence explicite expriment leurs délais depuis la décision.
 
 Le moteur peut évaluer un début immédiat et un début à la prochaine demi-heure pour les plans automatiques. Il simule chaque variante avec sa durée effective et vérifie les deux unités. Au moment de la mise à disposition, un plan dont le début est dépassé est exclu du classement opérationnel. Sa trajectoire reste consultable pour analyse s’il avait été évalué à la décision.
+
+Pour chaque plan, `executable_at_issue` indique la faisabilité horaire. `available_to_recommend` exige aussi le respect des tolérances d’attente de toutes les unités. `selected_plan` identifie le plan applicable à l’émission. Quand `recommendation_status` vaut `review_required`, `review_plan_id` identifie une alternative plus favorable au total qui nécessite un arbitrage. Le plan applicable peut lui-même être une action. Après la fin de l’horizon, `elapsed_horizon` signale que toute recommandation a expiré. [Règle de classement et évaluation des décisions livrées](LATENT_ISSUED_PLANS.md)
 
 ## Ce qui a été mesuré
 

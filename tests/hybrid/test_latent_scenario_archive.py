@@ -163,7 +163,8 @@ def test_pilot_loan_keeps_its_appointment_and_expires_before_receipt(tmp_path: P
             plans = {p["id"]: p for p in result["plans"]}
             if stamp < planned:
                 loan = plans[proposal.id]
-                assert loan["available_to_recommend"]
+                assert loan["executable_at_issue"]
+                assert loan["available_to_recommend"] == (not loan["requires_unit_review"])
                 assert stamp + timedelta(minutes=loan["moves"][0]["start_min"]) == planned
             else:
                 assert result["elapsed_candidate_ids"] == [proposal.id]
