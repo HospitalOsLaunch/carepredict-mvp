@@ -48,7 +48,7 @@ jobs:
       - name: Type check
         run: PYTHONPATH=src:. mypy --strict src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py tests/hybrid
       - name: Tests
-        run: PYTHONPATH=src:. pytest -q tests/hybrid
+        run: HOSPITALOS_REQUIRE_H4_INTEGRATION=1 PYTHONPATH=src:. pytest -q tests/hybrid
       - name: Demonstrator
         run: |
           PYTHONPATH=src python -m hospitalos.hybrid --demo

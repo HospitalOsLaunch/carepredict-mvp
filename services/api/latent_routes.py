@@ -25,10 +25,15 @@ from hospitalos.latent_world.scenario_archive import (
 )
 from hospitalos.latent_world.scenario_contract import ScenarioRequest
 from hospitalos.operational.contract import instant
+from services.api.computer_use_routes import register_computer_use_routes
+from services.cu_sandbox.reference import SqliteReference
 
 
 def register_latent_routes(
-    app: FastAPI, clock: Callable[[], datetime], database: Path | None
+    app: FastAPI,
+    clock: Callable[[], datetime],
+    database: Path | None,
+    computer_use_database: Path | None = None,
 ) -> None:
     @lru_cache(maxsize=1)
     def world() -> OnlineWorld:
@@ -119,3 +124,12 @@ def register_latent_routes(
             return world().ingest(request, clock())
         except ValueError as error:
             raise HTTPException(status_code=422, detail=str(error)) from error
+
+    if computer_use_database is not None:
+        register_computer_use_routes(
+            app,
+            clock,
+            computer_use_database,
+            lambda forecast_id: get_issue(world(), forecast_id),
+            SqliteReference(lambda: world().path),
+        )

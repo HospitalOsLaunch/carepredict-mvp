@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
-import type { ShiftEvidence, ShiftPlanInput, ShiftPlanReview } from "../api/types";
+import type {
+  ComputerUseExercise,
+  ComputerUseTask,
+  ShiftEvidence,
+  ShiftPlanInput,
+  ShiftPlanReview,
+} from "../api/types";
+import { ComputerUse } from "./ComputerUse";
 import demo from "../fixtures/shift-plan-demo.json";
 import { clock } from "../domain/view";
+import { shiftTimestamps } from "../domain/shiftClock";
 import "../styles/decision.css";
 
 const number = new Intl.NumberFormat("fr-FR", { maximumFractionDigits: 1 });
@@ -155,10 +163,17 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
   const [editedAt, setEditedAt] = useState(input.recorded_at);
   const [other, setOther] = useState(input.alternative_unit_id);
   const [live, setLive] = useState(false);
+  const [computerUse, setComputerUse] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<{ review: ShiftPlanReview; archiveId?: string; receiptClock?: ReceiptClock } | null>(null);
+  const [result, setResult] = useState<{
+    review: ShiftPlanReview;
+    archiveId?: string;
+    receiptClock?: ReceiptClock;
+    computerUse?: ComputerUseTask;
+  } | null>(null);
   const delivery = useRef<{body: string; key: string} | null>(null);
+  const exercise = useRef<ComputerUseExercise | null>(null);
   const alternate = planned ? units.find(id => id !== planned)! : other;
 
   async function compare() {
@@ -171,8 +186,16 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
       } else {
         const recorded = (planned || null) === input.planned_unit_id ? input.recorded_at
           : live ? editedAt : packet.origin.at;
-        const body = { ...packet, shift_plan: { ...input, planned_unit_id: planned || null,
+        let body = { ...packet, shift_plan: { ...input, planned_unit_id: planned || null,
           alternative_unit_id: alternate, recorded_at: recorded } };
+        let sandbox: ComputerUseExercise | null = null;
+        if (synthetic && live && computerUse) {
+          sandbox = exercise.current ?? await api.createComputerUseExercise();
+          exercise.current = sandbox;
+          const offset = Date.parse(sandbox.anchor) - Date.parse(packet.origin.at);
+          body = shiftTimestamps(body, offset);
+          body = {...body, origin: {...body.origin, hospital_id: sandbox.site}};
+        }
         if (live) {
           const serialized = JSON.stringify(body);
           if (delivery.current?.body !== serialized) delivery.current = {body: serialized, key: crypto.randomUUID()};
@@ -184,7 +207,15 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
           if (isTimestamp(at)) receiptClock = {serverTime: Date.parse(at), requestStarted, wallStarted};
         }) : await api.replayLatentScenarios(body);
         if (!response.shift_plan) throw new Error("Cette version de l’API ne prend pas en charge le plan de garde.");
-        setResult({ review: response.shift_plan, archiveId: response.forecast_id, receiptClock });
+        const task = live && sandbox
+          ? await api.publishComputerUse(sandbox.key, response.forecast_id, sandbox.operator_token)
+          : undefined;
+        setResult({
+          review: response.shift_plan,
+          archiveId: response.forecast_id,
+          receiptClock,
+          computerUse: task,
+        });
       }
     } catch (e) {
       setError(e instanceof ApiError && e.status === 409 && e.detail.includes("Idempotency key") ? "Cet envoi a déjà été associé à un autre point lits."
@@ -201,6 +232,8 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
       {" · "}{packet.bed_turnover.teams} équipe{packet.bed_turnover.teams > 1 ? "s" : ""} de bionettoyage</p>
     {result ? <>
       <ShiftPlanResult {...result} />
+      {result.computerUse ? <ComputerUse key={result.computerUse.episode} initial={result.computerUse}
+        viewer={exercise.current?.viewer_token} operator={exercise.current?.operator_token} /> : null}
       {!live && <button type="button" className="btn btn--quiet" onClick={() => setResult(null)}>Modifier le plan et rejouer</button>}
     </> : <form className="ds-form" onSubmit={e => { e.preventDefault(); if (!busy) void compare(); }}>
       <fieldset disabled={busy}><legend>Plan du point lits</legend>
@@ -214,8 +247,20 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
         {planned ? <p>La variante donne la priorité à <strong>{alternate}</strong> sur ce même créneau.</p>
           : <label>Unité à prioriser dans la variante<select className="select" value={other} onChange={e => setOther(e.target.value)}>
             {units.map(u => <option key={u}>{u}</option>)}</select></label>}
-        {!synthetic && <label className="ds-check"><input type="checkbox" checked={live} onChange={e => setLive(e.target.checked)} />
-          Consigner en observation à l’heure actuelle sur l’API locale</label>}
+        <label className="ds-check"><input type="checkbox" checked={live}
+          onChange={e => {
+            setLive(e.target.checked);
+            if (!e.target.checked) setComputerUse(false);
+          }} />
+          {synthetic ? "Consigner cet exercice sur l’API locale" :
+            "Consigner en observation à l’heure actuelle sur l’API locale"}</label>
+        {synthetic && live && <label className="ds-check"><input type="checkbox"
+          checked={computerUse} onChange={e => {
+            setComputerUse(e.target.checked);
+            delivery.current = null;
+            exercise.current = null;
+          }} />
+          Préparer un exercice Computer Use sur un poste fictif</label>}
       </fieldset>
       <button className="btn btn--primary" type="submit" disabled={busy}>{busy ? "Comparaison en cours…" : live ? "Consigner et comparer" : "Tester ce plan sur quatre heures"}</button>
       {error && <p role="alert">{error}</p>}
@@ -250,6 +295,8 @@ export function ShiftPlan() {
   return <section className="section ds-page ds-stack" aria-labelledby="shift-title">
     <header className="page-head"><h1 id="shift-title">Tester mon plan de garde</h1>
       <p>À quel service donner la priorité pour le bionettoyage, et avec quel effet sur l’attente dans l’autre unité ?</p></header>
+    {!__DEMO_ONLY__ && <p><a className="btn btn--quiet" href="#/atelier">Ouvrir l’atelier d’actions</a>
+      {" "}Planning, missions, orientations, lits et flux sur postes fictifs.</p>}
     {source.state === "demo" && <ShiftEditor key="demo" packet={demo.packet} synthetic />}
     {source.state === "ready" && <ShiftEditor key={source.revision} packet={source.packet} synthetic={false} />}
     {!__DEMO_ONLY__ && <details><summary>Charger un point lits</summary>

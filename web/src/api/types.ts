@@ -479,3 +479,94 @@ export interface OperationalScenarios {
     exit_within_24h: number;
   }>;
 }
+
+export interface ComputerUseExercise {
+  key: string;
+  viewer_token?: string;
+  operator_token?: string;
+  site: string;
+  anchor: string;
+  model: "Qwen/Qwen3.5-27B";
+  scope: "synthetic_desk_only";
+}
+
+export type AtelierAction = "change_roster_assignment" | "publish_relief_mission"
+  | "send_orientation_request" | "reserve_bed_for_transfer" | "dispatch_ordered_cleaning"
+  | "open_surge_reception" | "request_internal_transport" | "register_confirmed_arrival"
+  | "register_confirmed_departure";
+export type PressureFacts = Partial<Record<"roster_authorized" | "relief_authorized" |
+  "room_released" | "cleaning_order_validated" | "orientation_validated" | "destination_confirmed" |
+  "reception_staff_ready" | "reception_authorized" | "transfer_validated" | "bed_free_compatible" |
+  "transport_available" | "arrival_witnessed" | "arrival_to_record" | "discharge_authorized" |
+  "departure_witnessed" | "departure_to_record", boolean>> & {ide_u0?: number; ide_u1?: number};
+export interface DeskSituation {
+  id: string; title: string; description: string;
+}
+
+export interface DecisionEvidence {
+  forecast?: {id: string; expected_arrivals_h4: number; unit: string; threshold: number;
+    peaks: Record<string,{p: number; at: string; mean: number; limit: number; label: string; unit: string}>};
+  engine: string; episode: string; site: string; as_of: string | null;
+  situation: string; reference: string; facts: string[]; metrics: string[];
+  source: {effective_at?: string; recorded_at?: string; issued_at?: string;
+    archive_sha256?: string; bundle?: string; verification_samples?: number} | null;
+  arms: Array<{id: string; label: string; eligible: boolean; values: number[] | null; note: string; resource?:string}>;
+  selected: string | null; target: string | null; reason: string; limits: string;
+}
+
+export interface ComputerUseIntent {
+  episode: string;
+  bundle: string;
+  input: string;
+  window: string;
+  issued_at: string;
+  site: string;
+  action: "request_cleaning_priority" | AtelierAction;
+  from_unit?: string;
+  unit?: string;
+  title?: string;
+  before_label?: string;
+  after_label?: string;
+  decision_sha256?: string;
+  arm?: string;
+  target?: string;
+  start: string;
+  write_before?: string;
+  end: string;
+  model: "Qwen/Qwen3.5-27B";
+}
+
+export interface ComputerUseTask {
+  episode: string;
+  intent: ComputerUseIntent | null;
+  decision?: DecisionEvidence | null;
+  decision_sha256?: string | null;
+  digest: string;
+  phase: "withheld" | "proposed" | "approved" | "running" | "readback_queued" | "reading" | "review" | "verified" | "rejected";
+  reason: string | null;
+  can_approve: boolean;
+  can_resume_readback?: boolean;
+  receipt: (ComputerUseIntent & {digest: string; registered_at: string}) | null;
+  attempts?: Array<{seq:number; at:string; status:"verified"|"not_written"|"unverified_write"|"indeterminate"|"rejected";
+    stage:string; detail:string}>;
+  effect_on_pressure?: "not_measured";
+  events: Array<{seq: number; at: string; event: string; detail: string}>;
+}
+
+export interface AgentStep {
+  seq: number;
+  at: string;
+  kind: "start" | "resume" | "inspect" | "click" | "receipt" | "verified" | "review" | "rejected";
+  target: string | null;
+  px: number | null;
+  py: number | null;
+  frame: number | null;
+}
+
+export interface AgentFeed {
+  episode: string;
+  phase: ComputerUseTask["phase"] | "lease_expired";
+  steps: AgentStep[];
+  at_limit: boolean;
+  expires_at: number;
+}

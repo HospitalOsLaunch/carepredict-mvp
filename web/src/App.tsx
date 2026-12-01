@@ -7,6 +7,7 @@ import { DecisionPlan } from "./ui/DecisionPlan";
 import { Journal } from "./ui/Journal";
 import { LatentForecast } from "./ui/LatentForecast";
 import { ShiftPlan } from "./ui/ShiftPlan";
+import { ActionWorkshop } from "./ui/ActionWorkshop";
 import { ObservationMonitor } from "./ui/ObservationMonitor";
 import { InProgress, Proposal, type ToastFn } from "./ui/Proposal";
 import { ProposalDetail } from "./ui/ProposalDetail";
@@ -16,7 +17,7 @@ import { Toast, type ToastState, useNow } from "./ui/common";
 import { Alert, BoardIcon, BookIcon, Clock, Mark, PulseIcon, ScalesIcon } from "./ui/icons";
 import { Illu, momentIllu } from "./ui/illustrations";
 
-type Route = "latent" | "garde" | "unite" | "proposition" | "plan" | "journal" | "donnees";
+type Route = "atelier" | "latent" | "garde" | "unite" | "proposition" | "plan" | "journal" | "donnees";
 
 interface Location {
   route: Route;
@@ -27,7 +28,7 @@ interface Location {
 function readRoute(): Location {
   const [head = "", ...rest] = window.location.hash.replace(/^#\/?/, "").split("/");
   const route =
-    head === "latent" || head === "garde" || head === "proposition" || head === "plan" || head === "donnees" || head === "journal" ? head : "unite";
+    (!__DEMO_ONLY__ && head === "atelier") || head === "latent" || head === "garde" || head === "proposition" || head === "plan" || head === "donnees" || head === "journal" ? head : "unite";
   return { route, param: rest.length ? decodeURIComponent(rest.join("/")) : null };
 }
 
@@ -57,6 +58,9 @@ const ROUTES: Array<{ id: Route; href: string; label: string; key: string; Icon:
   { id: "journal", href: "#/journal", label: "Journal", key: "J", Icon: () => <BookIcon /> },
   { id: "donnees", href: "#/donnees", label: "Données", key: "Q", Icon: () => <PulseIcon /> },
 ];
+if (!__DEMO_ONLY__) ROUTES.push({
+  id: "atelier", href: "#/atelier", label: "Actions", key: "C", Icon: () => <BoardIcon />,
+});
 
 const ORIGIN: Record<Connection, string> = {
   probing: "Connexion…",
@@ -66,6 +70,7 @@ const ORIGIN: Record<Connection, string> = {
 };
 
 const TITLES: Record<Route, string> = {
+  atelier: "Atelier d’actions",
   garde: "Plan de garde",
   latent: "Dynamique apprise",
   unite: "Unité",
@@ -91,6 +96,7 @@ const SHORTCUTS: Array<[string, string]> = [
   ["Q", "Qualité des données"],
   ["?", "Afficher cette aide"],
 ];
+if (!__DEMO_ONLY__) SHORTCUTS.push(["C", "Atelier d’actions synthétiques"]);
 
 /** Single-key shortcuts, ignored while typing or with a modifier held. */
 function useShortcuts(
@@ -104,7 +110,7 @@ function useShortcuts(
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
-      if (t?.closest('[role="listbox"], dialog[open]')) return;
+      if (t?.closest('[role="listbox"], dialog[open], [data-cu-player]')) return;
       const k = e.key.toLowerCase();
       const emit = (detail: string) => window.dispatchEvent(new CustomEvent("hos:shortcut", { detail }));
       const digit = Number(e.key);
@@ -116,6 +122,7 @@ function useShortcuts(
       else if (k === "j") go("journal");
       else if (k === "l") go("latent");
       else if (k === "g") go("garde");
+      else if (k === "c" && !__DEMO_ONLY__) go("atelier");
       else if (k === "r") store.evaluate();
       else if (k === "a") go("unite");
       else if (k === "d") go("proposition");
@@ -201,7 +208,7 @@ export function App() {
             ))}
           </nav>
           <div className="topbar__end">
-            {a && route !== "plan" ? (
+            {a && route !== "plan" && route !== "atelier" ? (
               <span className="stateclock" title={`État reconstruit pour le ${longClock(a.state.at)}`}>
                 <span className="stateclock__label">État</span>
                 <span className="stateclock__time num">{clock(a.state.at)}</span>
@@ -209,14 +216,15 @@ export function App() {
             ) : null}
             <span
               className="mode"
-              title="Mode observation : HospitalOS propose, vous décidez. Rien n'est envoyé ni réservé."
+              title={route === "atelier" ? "Exercices locaux : aucun logiciel hospitalier connecté."
+                : "Mode observation : HospitalOS propose, vous décidez. Rien n'est envoyé ni réservé dans un logiciel réel."}
             >
               <span className="mode__dot" aria-hidden="true" />
-              <span className="mode__text">Observation seule</span>
+              <span className="mode__text">{route === "atelier" ? "Bac à sable" : "Observation seule"}</span>
               <span className="mode__short" aria-hidden="true">
-                Observation
+                {route === "atelier" ? "Fictif" : "Observation"}
               </span>
-              <span className="visually-hidden">: aucune commande envoyée</span>
+              <span className="visually-hidden">: aucune commande envoyée à un logiciel réel</span>
             </span>
             <button type="button" className="helpbtn" onClick={openHelp} aria-label="Raccourcis clavier">
               ?
@@ -232,7 +240,7 @@ export function App() {
             <span>{store.error}</span>
           </div>
         ) : null}
-        {route !== "latent" && route !== "garde" && route !== "plan" && store.connection !== "api-live" && store.connection !== "probing" && a ? (
+        {route !== "atelier" && route !== "latent" && route !== "garde" && route !== "plan" && store.connection !== "api-live" && store.connection !== "probing" && a ? (
           <div className="demobar">
             <span className="demobar__tag">Démonstration</span>
             <span className="demobar__text">{ORIGIN[store.connection]}</span>
@@ -255,7 +263,7 @@ export function App() {
             ) : null}
           </div>
         ) : null}
-        {route === "garde" ? <ShiftPlan /> : route === "latent" ? <LatentForecast archiveId={param} /> : route === "plan" ? (
+        {route === "atelier" && !__DEMO_ONLY__ ? <ActionWorkshop /> : route === "garde" ? <ShiftPlan /> : route === "latent" ? <LatentForecast archiveId={param} /> : route === "plan" ? (
           // Independent synthetic unit and engine: computed on arrival, no scenario typed.
           <DecisionPlan />
         ) : route === "donnees" ? (
@@ -293,7 +301,8 @@ export function App() {
       </main>
 
       <footer className="foot">
-        <span>HospitalOS propose, vous décidez. Rien n'est envoyé. Identifiants pseudonymes.</span>
+        <span>{route === "atelier" ? "Exercices sur données fictives. Aucun envoi vers un logiciel tiers."
+          : "HospitalOS propose, vous décidez. Rien n'est envoyé. Identifiants pseudonymes."}</span>
       </footer>
 
       <nav className="tabbar" aria-label="Sections">

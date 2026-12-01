@@ -18,6 +18,7 @@ from pydantic import Field, model_validator
 from torch import Tensor
 
 from hospitalos.operational.contract import Closed, Identifier, instant
+from services.cu_sandbox import reference
 
 from .calibration import intervals, pressure_context, residual_history
 from .contract import ForecastRequest, Origin, path_tensors, physical, tensors
@@ -248,6 +249,7 @@ class OnlineWorld:
                 "trained_until TEXT NOT NULL, heads_sha TEXT NOT NULL, "
                 "PRIMARY KEY(hospital_id,channel,graph_sha,available_at))"
             )
+            reference.initialize(db)
             db.execute(
                 "CREATE TABLE IF NOT EXISTS scenario_issues(id TEXT PRIMARY KEY, "
                 "input_hash TEXT NOT NULL, "
