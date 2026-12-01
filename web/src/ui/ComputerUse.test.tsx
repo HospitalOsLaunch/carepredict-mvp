@@ -66,13 +66,17 @@ it("polls with the episode grant, flags a gap, and recovers on a factual status"
   } finally { view.unmount(); vi.useRealTimers(); }
 });
 
-it("only offers readback for an existing receipt matching this command", () => {
+it("only requests readback for a matching receipt, never a new approval", async () => {
   const t = task("review");
   const receipt = {...intent, digest:t.digest, registered_at:intent.issued_at};
-  const v = render(<ComputerUse initial={{...t, can_approve:true, receipt}} operator="op"/>);
-  expect(screen.getByRole("button",{name:/relecture du reçu.*sans nouvelle saisie/i})).not.toBeNull();
+  const resume = vi.spyOn(api, "resumeComputerUseReadback").mockResolvedValue({...t, phase:"readback_queued",receipt});
+  const approve = vi.spyOn(api, "approveComputerUse");
+  const v = render(<ComputerUse initial={{...t, can_approve:false, can_resume_readback:true, receipt}} operator="op"/>);
+  fireEvent.click(screen.getByRole("button",{name:/relecture du reçu.*sans nouvelle saisie/i}));
+  await waitFor(() => expect(resume).toHaveBeenCalledWith(t.episode,t.digest,"op"));
+  expect(approve).not.toHaveBeenCalled();
   v.unmount();
-  render(<ComputerUse initial={{...t, can_approve:true, receipt:{...receipt, digest:"wrong"}}} operator="op"/>);
+  render(<ComputerUse initial={{...t, can_resume_readback:true, receipt:{...receipt, digest:"wrong"}}} operator="op"/>);
   expect(screen.queryByRole("button",{name:/relecture du reçu|approuver/i})).toBeNull();
 });
 

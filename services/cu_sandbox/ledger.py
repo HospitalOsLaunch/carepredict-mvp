@@ -6,7 +6,7 @@ import json
 import secrets
 import sqlite3
 from collections.abc import Callable, Iterator
-from contextlib import closing, contextmanager
+from contextlib import ExitStack, closing, contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any, cast
@@ -15,14 +15,22 @@ from uuid import UUID
 from services.cu_sandbox import decisions, h4, pressure, replay
 from services.cu_sandbox.decisions import canonical as canonical
 from services.cu_sandbox.decisions import digest as digest
+from services.cu_sandbox.reference import Head, Reference
 from services.cu_sandbox.workflows import CASES, CLEANING, MODEL, expected_target
 
 LEASE = timedelta(seconds=90)
 TERMINAL = ("verified", "observed")
+SUPERSEDED = "Bulletin H4 opérationnel plus récent : ordre suspendu, nouvelle proposition requise."
+CONFLICT = "Bulletins H4 opérationnels contradictoires au même instant : revue requise."
+UNAVAILABLE = "Bulletin H4 de référence indisponible : aucune écriture."
 
 
 class Refused(ValueError):
     """Safe public failure without model or patient payloads."""
+
+
+class LeaseLost(Refused):
+    """The worker lease ended while the desk waited: nothing written, the order is not judged."""
 
 
 def moment(value: str) -> datetime:
@@ -33,9 +41,13 @@ def moment(value: str) -> datetime:
 
 
 class Ledger:
-    def __init__(self, path: Path, clock: Callable[[], datetime]):
+    def __init__(
+        self, path: Path, clock: Callable[[], datetime], reference: Reference | None = None
+    ):
         self.path = path
         self.clock = clock
+        # Without the H4 store this ledger can queue and read back, never write an H4 order.
+        self.reference = reference
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.tx() as db:
             db.executescript("""
@@ -53,6 +65,10 @@ class Ledger:
                 CREATE TABLE IF NOT EXISTS audit(
                     seq INTEGER PRIMARY KEY, episode TEXT NOT NULL, at TEXT NOT NULL,
                     event TEXT NOT NULL, detail TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS cu_dispatch_proofs(
+                    dispatch_seq INTEGER PRIMARY KEY REFERENCES audit(seq),
+                    lease_hash TEXT NOT NULL UNIQUE,
+                    no_write_seq INTEGER UNIQUE REFERENCES audit(seq));
                 CREATE TABLE IF NOT EXISTS cu_evidence(
                     episode TEXT PRIMARY KEY, sha TEXT NOT NULL, body TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS cu_snapshots(
@@ -79,11 +95,12 @@ class Ledger:
             db.execute("BEGIN IMMEDIATE")
             yield db
 
-    def event(self, db: sqlite3.Connection, episode: str, name: str, detail: str = "") -> None:
-        db.execute(
+    def event(self, db: sqlite3.Connection, episode: str, name: str, detail: str = "") -> int:
+        seq = db.execute(
             "INSERT INTO audit(episode,at,event,detail) VALUES(?,?,?,?)",
             (episode, self.clock().isoformat(), name, detail),
-        )
+        ).lastrowid
+        assert seq is not None
         marker = {
             "worker_claimed": "start",
             "readback_requested": "resume",
@@ -94,6 +111,7 @@ class Ledger:
         }.get(name)
         if marker:
             replay.append(db, self.clock(), episode, marker)
+        return seq
 
     def exercise(
         self, key: UUID, *, viewer: str | None = None, operator: str | None = None
@@ -386,6 +404,8 @@ class Ledger:
         intent: dict[str, str],
         *,
         check_current: bool = True,
+        fence: ExitStack | None = None,
+        queue: bool = False,
     ) -> dict[str, Any]:
         report = self.evidence(db, episode)
         if not (
@@ -400,6 +420,7 @@ class Ledger:
             and digest(report) == intent.get("decision_sha256")
         ):
             raise Refused("Décision non liée à une comparaison vérifiable ; refaire l’analyse.")
+        self.check_reference(report, fence, queue=queue)
         if intent["action"] != CLEANING:
             if (
                 report["engine"] not in (decisions.VERSION, pressure.VERSION)
@@ -422,6 +443,63 @@ class Ledger:
         elif report["engine"] != h4.VERSION or intent["arm"] != "shift-change":
             raise Refused("Le bras H4 approuvé ne correspond pas.")
         return report
+
+    def check_reference(
+        self, report: dict[str, Any], fence: ExitStack | None, *, queue: bool = False
+    ) -> None:
+        """An H4 order stays writable only while its bulletin is the current live revision.
+
+        With a fence, the H4 store stays write-locked until the desk transaction commits:
+        a bulletin published meanwhile is ordered after the order, never in between.
+        Only the claim queue may skip the check (queue=True); approval, display and writing
+        belong to the service that holds the H4 store.
+        """
+        if report["engine"] == pressure.VERSION:
+            ref, cutoff = report["forecast"].get("reference"), report["forecast"]["knowledge_at"]
+        elif report["engine"] == h4.VERSION:
+            ref, cutoff = report["source"].get("reference"), report["as_of"]
+        else:
+            return
+        if not (
+            isinstance(ref, dict)
+            and isinstance(ref.get("key"), str)
+            and type(ref.get("revision")) is int
+            and ref["revision"] >= 1
+            and isinstance(ref.get("content_sha256"), str)
+        ):
+            raise Refused("Bulletin H4 hors flux opérationnel de référence : aucune écriture.")
+        if self.reference is None:
+            if queue and fence is None:
+                return  # The claim queue defers to the desk, which has the H4 store.
+            raise Refused("Service de référence H4 absent : ni approbation ni première écriture.")
+        try:
+            head: Head | None = (
+                fence.enter_context(self.reference.pinned(ref["key"]))
+                if fence is not None
+                else self.reference.head(ref["key"])
+            )
+        except (OSError, sqlite3.Error) as exc:
+            raise Refused(UNAVAILABLE) from exc
+        if head is None or head.revision < ref["revision"]:
+            raise Refused(UNAVAILABLE)
+        if head.conflict and moment(head.knowledge_at) == moment(cutoff):
+            raise Refused(CONFLICT)
+        if head.revision != ref["revision"]:
+            raise Refused(SUPERSEDED)
+        if head.content_sha != ref["content_sha256"]:
+            # Same key and number, other content: the H4 store was rebuilt or diverged.
+            raise Refused("Révision H4 attribuée à un autre bulletin : aucune écriture.")
+
+    def reference_check(self, episode: str, token: str) -> dict[str, str]:
+        """The worker asks before its first click; the desk still has the last word."""
+        with self.reader() as db:
+            intent = self.owner(db, episode, token)
+            if self.order(db, episode) is None:
+                self.check_write_attempt(db, episode, token)
+                if self.reference is None or not self.timely(intent):
+                    raise Refused(UNAVAILABLE)
+                self.guard(db, episode, intent)
+            return {"status": "current"}
 
     def replay_comparison(
         self,
@@ -461,9 +539,7 @@ class Ledger:
                 result, _ = h4.h4_comparison(archive, saved["site"])
                 mode = "h4_archive_matched"
             else:
-                raise Refused(
-                    "Ancienne politique : consultation de la preuve archivée uniquement."
-                )
+                raise Refused("Ancienne politique : consultation de la preuve archivée uniquement.")
             intent = json.loads(self.task(db, episode)["intent"])
             result["command_spec_sha256"] = (
                 digest({k: v for k, v in intent.items() if k not in ("arm", "decision_sha256")})
@@ -504,24 +580,48 @@ class Ledger:
         )
 
     @staticmethod
-    def ambiguous(db: sqlite3.Connection, episode: str) -> bool:
+    def ambiguous(db: sqlite3.Connection, episode: str, *, active_token: str | None = None) -> bool:
+        # Inside the current write only, its own in-flight dispatch is expected.
+        # A legacy dispatch has no lease hash; it must never match by episode alone.
         return bool(
             db.execute(
-                "SELECT 1 FROM audit WHERE episode=? AND event='submit_dispatched' "
+                "SELECT 1 FROM audit a LEFT JOIN cu_dispatch_proofs p ON p.dispatch_seq=a.seq "
+                "WHERE a.episode=? AND a.event='submit_dispatched' AND p.no_write_seq IS NULL "
+                "AND (p.lease_hash IS NULL OR p.lease_hash IS NOT ?) "
+                "UNION ALL SELECT 1 FROM audit WHERE episode=? "
+                "AND event IN ('desk_registered','readback_requested','readback_queued') "
                 "UNION ALL SELECT 1 FROM cu_results WHERE episode=? "
-                "AND status='indeterminate' LIMIT 1",
-                (episode, episode),
+                "AND status IN ('indeterminate','unverified_write') LIMIT 1",
+                (
+                    episode,
+                    digest(active_token) if active_token is not None else None,
+                    episode,
+                    episode,
+                ),
             ).fetchone()
         )
+
+    def check_write_attempt(self, db: sqlite3.Connection, episode: str, token: str) -> None:
+        """Only for a missing receipt; never reinterpret an uncertain send as a first write."""
+        if self.task(db, episode)["phase"] == "reading":
+            raise Refused("Reçu absent : ce bail ne peut que relire.")
+        if self.ambiguous(db, episode, active_token=token):
+            raise Refused("Envoi incertain : aucune nouvelle écriture.")
 
     def submitting(self, episode: str, token: str) -> None:
         with self.tx() as db:
             intent = self.owner(db, episode, token)
-            self.guard(db, episode, intent)
+            if self.order(db, episode) is not None or self.task(db, episode)["phase"] == "reading":
+                raise Refused("Un bail de relecture ne peut pas envoyer de commande.")
+            self.guard(db, episode, intent, queue=True)
             self.check_approval(db, episode, intent)
             if self.ambiguous(db, episode) or not self.timely(intent):
                 raise Refused("Nouvel envoi refusé : vérifier le poste.")
-            self.event(db, episode, "submit_dispatched", digest(intent))
+            seq = self.event(db, episode, "submit_dispatched", digest(intent))
+            db.execute(
+                "INSERT INTO cu_dispatch_proofs(dispatch_seq,lease_hash) VALUES(?,?)",
+                (seq, digest(token)),
+            )
 
     def view(self, episode: str, *, viewer: str | None = None) -> dict[str, Any]:
         with self.reader() as db:
@@ -531,14 +631,16 @@ class Ledger:
             intent = json.loads(row["intent"])
             receipt = self.order(db, episode)
             active = bool(row["token"] and self.clock() < moment(str(row["lease_until"])))
-            expired = row["phase"] == "running" and not active
+            expired = row["phase"] in ("running", "reading") and not active
             phase = "review" if expired else row["phase"]
             reason = "Bail expiré : vérifier avant de reprendre." if expired else row["reason"]
             report = self.evidence(db, episode)
             actionable = False
             if intent and not active and phase in ("proposed", "review"):
                 try:
-                    if not receipt:
+                    if receipt is not None:
+                        self.check_readback(db, episode, intent, receipt)
+                    else:
                         if self.ambiguous(db, episode):
                             raise Refused("Envoi incertain : vérifier le poste ; ne pas recliquer.")
                         self.guard(db, episode, intent)
@@ -553,7 +655,8 @@ class Ledger:
                 "digest": digest(intent),
                 "phase": phase,
                 "reason": reason,
-                "can_approve": actionable,
+                "can_approve": actionable and receipt is None,
+                "can_resume_readback": actionable and receipt is not None,
                 "decision": report,
                 "decision_sha256": digest(report) if report else None,
                 "receipt": receipt,
@@ -576,14 +679,14 @@ class Ledger:
             }
 
     def settle_expired(self, db: sqlite3.Connection, row: sqlite3.Row) -> bool:
-        if row["phase"] != "running" or self.clock() < moment(row["lease_until"]):
+        if row["phase"] not in ("running", "reading") or self.clock() < moment(row["lease_until"]):
             return False
         ep = str(row["episode"])
         status = (
             "unverified_write"
             if self.order(db, ep)
             else "indeterminate"
-            if self.ambiguous(db, ep)
+            if row["phase"] == "reading" or self.ambiguous(db, ep)
             else "not_written"
         )
         note = "Bail expiré : rapprocher la tâche et son reçu avant toute reprise."
@@ -596,6 +699,16 @@ class Ledger:
         return True
 
     def approve(self, episode: str, approved_digest: str) -> dict[str, Any]:
+        # Older cockpits used /approve for receipt recovery. Keep that request read-only
+        # with respect to the desk, and never label it as a new human approval.
+        return self._queue_request(episode, approved_digest, readback_only=False)
+
+    def resume_readback(self, episode: str, approved_digest: str) -> dict[str, Any]:
+        return self._queue_request(episode, approved_digest, readback_only=True)
+
+    def _queue_request(
+        self, episode: str, approved_digest: str, *, readback_only: bool
+    ) -> dict[str, Any]:
         refusal: Refused | None = None
         with self.tx() as db:
             row = self.task(db, episode)
@@ -604,18 +717,28 @@ class Ledger:
                 raise Refused("La proposition approuvée ne correspond pas à cette archive.")
             expired = self.settle_expired(db, row)
             phase = "review" if expired else row["phase"]
-            if phase not in ("approved", "running", *TERMINAL):
+            receipt = self.order(db, episode)
+            if receipt is not None:
+                self.check_readback(db, episode, intent, receipt)
+                if phase == "review":
+                    db.execute(
+                        "UPDATE tasks SET phase='readback_queued',reason=NULL WHERE episode=?",
+                        (episode,),
+                    )
+                    self.event(db, episode, "readback_queued", approved_digest)
+            elif readback_only or phase in ("reading", "readback_queued"):
+                refusal = Refused("Aucun reçu : une relecture ne peut pas autoriser une écriture.")
+            elif phase not in ("approved", "running", *TERMINAL):
                 if phase not in ("proposed", "review"):
                     raise Refused("Cette proposition ne peut pas être approuvée.")
                 try:
-                    if self.order(db, episode) is None:
-                        if self.ambiguous(db, episode):
-                            raise Refused(
-                                "Envoi incertain : vérification humaine avant toute nouvelle tâche."
-                            )
-                        if not self.timely(intent):
-                            raise Refused("Le créneau ne permet plus une écriture.")
-                        self.guard(db, episode, intent)
+                    if self.ambiguous(db, episode):
+                        raise Refused(
+                            "Envoi incertain : vérification humaine avant toute nouvelle tâche."
+                        )
+                    if not self.timely(intent):
+                        raise Refused("Le créneau ne permet plus une écriture.")
+                    self.guard(db, episode, intent)
                 except Refused as exc:
                     # An operator arriving before the queue sweep must not erase the lost attempt.
                     refusal = exc
@@ -633,7 +756,7 @@ class Ledger:
     def approved(self) -> list[str]:
         with self.tx() as db:
             rows = db.execute(
-                "SELECT * FROM tasks WHERE phase='running' AND lease_until<=?",
+                "SELECT * FROM tasks WHERE phase IN ('running','reading') AND lease_until<=?",
                 (self.clock().isoformat(),),
             ).fetchall()
             for row in rows:
@@ -641,7 +764,8 @@ class Ledger:
             return [
                 str(row[0])
                 for row in db.execute(
-                    "SELECT episode FROM tasks WHERE phase='approved' ORDER BY episode"
+                    "SELECT episode FROM tasks WHERE phase IN ('approved','readback_queued') "
+                    "ORDER BY episode"
                 )
             ]
 
@@ -653,15 +777,26 @@ class Ledger:
             now = self.clock()
             if row["token"] and now < moment(str(row["lease_until"])):
                 return None
-            if row["phase"] != "approved":
+            if row["phase"] not in ("approved", "readback_queued"):
                 raise Refused("Une approbation humaine explicite est requise.")
             intent = json.loads(row["intent"])
             already_written = self.order(db, episode) is not None
+            if not already_written and (
+                row["phase"] == "readback_queued" or self.ambiguous(db, episode)
+            ):
+                detail = "Envoi incertain ou reçu absent : reprise en écriture interdite."
+                db.execute(
+                    "UPDATE tasks SET phase='review',reason=? WHERE episode=?", (detail, episode)
+                )
+                self.event(db, episode, "human_review", detail)
+                stage = "before_readback" if row["phase"] == "readback_queued" else "before_claim"
+                self.result(db, episode, "indeterminate", stage, detail)
+                return None
             if not already_written:
                 try:
                     if not self.timely(intent):
                         raise Refused("Le créneau ne permet plus une écriture.")
-                    self.guard(db, episode, intent)
+                    self.guard(db, episode, intent, queue=True)
                     self.check_approval(db, episode, intent)
                 except Refused as exc:
                     db.execute(
@@ -673,9 +808,13 @@ class Ledger:
                     return None
             token = secrets.token_hex(32)
             db.execute(
-                "UPDATE tasks SET phase='running',token=?,lease_until=?,reason=NULL "
-                "WHERE episode=?",
-                (token, (now + LEASE).isoformat(), episode),
+                "UPDATE tasks SET phase=?,token=?,lease_until=?,reason=NULL WHERE episode=?",
+                (
+                    "reading" if already_written else "running",
+                    token,
+                    (now + LEASE).isoformat(),
+                    episode,
+                ),
             )
             self.event(
                 db,
@@ -687,13 +826,7 @@ class Ledger:
 
     def owner(self, db: sqlite3.Connection, episode: str, token: str) -> dict[str, str]:
         row = self.task(db, episode)
-        valid = (
-            row["phase"] == "running"
-            and row["token"]
-            and secrets.compare_digest(str(row["token"]), token)
-            and self.clock() < moment(str(row["lease_until"]))
-        )
-        if not valid:
+        if not self.owns_live_lease(row, token):
             raise Refused("Autorisation absente ou expirée.")
         return cast(dict[str, str], json.loads(row["intent"]))
 
@@ -703,7 +836,11 @@ class Ledger:
     def assignment(self, episode: str, token: str) -> tuple[dict[str, str], bool]:
         """Only the leased command and whether to read back; never load the whole journal."""
         with self.reader() as db:
-            return self.owner(db, episode, token), self.order(db, episode) is not None
+            intent = self.owner(db, episode, token)
+            written = self.order(db, episode) is not None
+            if not written:
+                self.check_write_attempt(db, episode, token)
+            return intent, written
 
     @staticmethod
     def check_approval(db: sqlite3.Connection, episode: str, intent: dict[str, str]) -> None:
@@ -715,39 +852,84 @@ class Ledger:
         if not approved or approved["detail"] != digest(intent):
             raise Refused("Cette commande exacte n’a pas été approuvée.")
 
+    def check_readback(
+        self, db: sqlite3.Connection, episode: str, intent: dict[str, str], receipt: dict[str, str]
+    ) -> None:
+        if receipt.get("digest") != digest(intent) or receipt.get("episode") != episode:
+            raise Refused("Reçu non concordant : aucune reprise.")
+        self.check_approval(db, episode, intent)
+
     def apply(self, episode: str, token: str, target: str) -> dict[str, str]:
-        with self.tx() as db:
+        # Released after the desk commit: the H4 revision cannot move between check and write.
+        with ExitStack() as fence, self.tx() as db:
             intent = self.owner(db, episode, token)
             if target != expected_target(intent):
                 raise Refused("Le contrôle ne correspond pas à l’action approuvée.")
             existing = self.order(db, episode)
             if existing is not None:
+                self.check_readback(db, episode, intent, existing)
                 return existing
+            self.check_write_attempt(db, episode, token)
             db.execute("SAVEPOINT desk_attempt")
             try:
-                return self.write_checked(db, episode, intent)
+                return self.write_checked(db, episode, intent, fence, token)
             except Refused as exc:
                 # The desk itself confirms rejection, in the same transaction as its object.
                 db.execute("ROLLBACK TO desk_attempt")
-                detail = str(exc)
-                db.execute(
-                    "UPDATE tasks SET phase='rejected',token=NULL,lease_until=NULL,reason=? "
-                    "WHERE episode=?",
-                    (detail, episode),
-                )
-                self.event(db, episode, "desk_rejected", detail)
-                self.result(db, episode, "rejected", "desk", detail)
+                refusal = exc
+                # Only this desk rollback proves no write, and only for this dispatch.
+                dispatch = db.execute(
+                    "SELECT p.dispatch_seq FROM cu_dispatch_proofs p "
+                    "JOIN audit a ON a.seq=p.dispatch_seq WHERE a.episode=? "
+                    "AND a.event='submit_dispatched' AND p.lease_hash=? AND p.no_write_seq IS NULL",
+                    (episode, digest(token)),
+                ).fetchone()
+                if dispatch is not None:
+                    proof = self.event(db, episode, "desk_confirmed_no_write", str(dispatch[0]))
+                    db.execute(
+                        "UPDATE cu_dispatch_proofs SET no_write_seq=? WHERE dispatch_seq=?",
+                        (proof, dispatch[0]),
+                    )
+                if isinstance(exc, LeaseLost):
+                    self.settle_expired(db, self.task(db, episode))
+                else:
+                    detail = str(exc)
+                    db.execute(
+                        "UPDATE tasks SET phase='rejected',token=NULL,lease_until=NULL,reason=? "
+                        "WHERE episode=?",
+                        (detail, episode),
+                    )
+                    self.event(db, episode, "desk_rejected", detail)
+                    self.result(db, episode, "rejected", "desk", detail)
             finally:
                 db.execute("RELEASE desk_attempt")
-        raise Refused(detail)
+        raise refusal
+
+    def owns_live_lease(self, row: sqlite3.Row, token: str) -> bool:
+        return bool(
+            row["phase"] in ("running", "reading")
+            and row["token"]
+            and secrets.compare_digest(str(row["token"]), token)
+            and self.clock() < moment(str(row["lease_until"]))
+        )
 
     def write_checked(
-        self, db: sqlite3.Connection, episode: str, intent: dict[str, str]
+        self,
+        db: sqlite3.Connection,
+        episode: str,
+        intent: dict[str, str],
+        fence: ExitStack,
+        token: str,
     ) -> dict[str, str]:
         if not self.timely(intent):
             raise Refused("Créneau expiré avant le clic.")
         self.check_approval(db, episode, intent)
-        report = self.guard(db, episode, intent)
+        report = self.guard(db, episode, intent, fence=fence)
+        # The H4 lock may have been awaited: judge time and lease again, before any mutation.
+        if not self.timely(intent):
+            raise Refused("Créneau expiré pendant l’attente du bulletin de référence.")
+        if not self.owns_live_lease(self.task(db, episode), token):
+            raise LeaseLost("Bail expiré pendant l’attente du bulletin de référence.")
         if intent["action"] != CLEANING:
             action = intent["action"]
             before = report["source"]["state"]["objects"][action]
@@ -828,7 +1010,9 @@ class Ledger:
                     "unverified_write"
                     if self.order(db, episode)
                     else "indeterminate"
-                    if stage in ("submit", "readback")
+                    if row["phase"] == "reading"
+                    or self.ambiguous(db, episode)
+                    or stage in ("submit", "readback")
                     else "not_written"
                 )
                 self.result(db, episode, status, stage, safe)

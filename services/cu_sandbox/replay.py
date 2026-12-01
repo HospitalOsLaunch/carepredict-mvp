@@ -138,7 +138,7 @@ def feed(
     expires = access(db, episode, secret, now)
     state = db.execute("SELECT phase,lease_until FROM tasks WHERE episode=?", (episode,)).fetchone()
     phase = str(state["phase"])
-    if phase == "running" and datetime.fromisoformat(state["lease_until"]) <= now:
+    if phase in ("running", "reading") and datetime.fromisoformat(state["lease_until"]) <= now:
         phase = "lease_expired"
     rows = db.execute(
         "SELECT seq,at,kind,target,px,py,CASE WHEN png IS NOT NULL THEN seq ELSE image_ref END "

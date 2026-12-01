@@ -6,12 +6,13 @@ import argparse
 import json
 import logging
 import os
+import urllib.request
 from importlib import import_module
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote, urlsplit
 
-from services.cu_sandbox.controller import Snapshot, execute, planner_from_env
+from services.cu_sandbox.controller import NoRedirect, Snapshot, execute, planner_from_env
 from services.cu_sandbox.ledger import Ledger
 from services.cu_sandbox.replay import image_ok
 from services.cu_sandbox.workflows import CASES, CLEANING, TARGETS, layout
@@ -47,6 +48,7 @@ class PlaywrightDesk:
             raise ValueError("Le poste synthétique doit être une origine locale isolée.")
         self.executable_path = executable_path
         self.desk_url = ""
+        self.token = ""
         self.last: Snapshot | None = None
         self.playwright: Any = None
         self.browser: Any = None
@@ -65,6 +67,7 @@ class PlaywrightDesk:
             service_workers="block",
         )
         self.desk_url = f"{self.base_url}/hybrid/cu/desk/{quote(episode, safe='')}"
+        self.token = token
         allowed = {
             self.desk_url: "GET",
             self.desk_url + "/receipt": "GET",
@@ -127,6 +130,15 @@ class PlaywrightDesk:
         if not before or before != now or target not in now.controls:
             raise RuntimeError("L’écran a changé avant le clic.")
         self.page.locator(f'#cu-surface [data-cu-id="{target}"]:visible:enabled').click()
+
+    def reference(self) -> None:
+        """Outside the page: the lease never reaches page JS; a refusal raises HTTPError."""
+        request = urllib.request.Request(
+            self.desk_url + "/reference", headers={"X-CU-Lease": self.token}
+        )
+        with urllib.request.build_opener(NoRedirect()).open(request, timeout=5) as response:
+            if json.loads(response.read()) != {"status": "current"}:
+                raise RuntimeError("Ordre H4 non confirmé par le service de référence.")
 
     def receipt(self) -> dict[str, Any] | None:
         row = self.page.locator('pre[data-cu-receipt][data-ready="true"]')

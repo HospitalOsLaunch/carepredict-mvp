@@ -6,6 +6,7 @@ import math
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
+from services.cu_sandbox import reference
 from services.cu_sandbox.decisions import MAX_AGE, digest
 from services.cu_sandbox.workflows import CLEANING, MODEL, expected_target
 
@@ -149,14 +150,17 @@ def h4_comparison(
         "situation": "shift-plan-h4",
         "as_of": as_of,
         "reference": "no_op",
-        "source": {
-            "archive_sha256": digest(archive),
-            "input_sha256": archive.get("input_sha256"),
-            "bundle": archive.get("bundle_id"),
-            "issued_at": issued,
-            "verification_samples": samples,
-            "unit_wait_effects": units,
-        },
+        "source": reference.sealed(
+            {
+                "archive_sha256": digest(archive),
+                "input_sha256": archive.get("input_sha256"),
+                "bundle": archive.get("bundle_id"),
+                "issued_at": issued,
+                "verification_samples": samples,
+                "unit_wait_effects": units,
+            },
+            archive,
+        ),
         "facts": [
             f"Plan consigné : {plan.get('planned_unit_id') or 'non renseigné'}.",
             f"Unité alternative : {plan.get('alternative_unit_id') or 'non renseignée'}.",

@@ -8,6 +8,7 @@ from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from services.cu_sandbox import reference
 from services.cu_sandbox.decisions import MAX_AGE, digest
 from services.cu_sandbox.h4 import census_deadline, stamp
 from services.cu_sandbox.workflows import CASES
@@ -158,22 +159,25 @@ def forecast(a: dict[str, Any], site: str, now: datetime) -> dict[str, Any]:
                     donor = ps[i]
         uid = units.index("U1")
         arrivals = sum(numeric(step[uid][targets.index("arrivals")]) for step in mean)
-        return {
-            "id": a["forecast_id"],
-            "bundle": a["bundle_id"],
-            "input_sha256": a["input_sha256"],
-            "archive_sha256": digest(a),
-            "readout": a["flow_readout"],
-            "knowledge_at": cutoff.isoformat(),
-            "observed_at": stamp(a["observed_at"]).isoformat(),
-            "census_valid_until": validity.isoformat(),
-            "issued_at": issued.isoformat(),
-            "unit": "U1",
-            "peaks": peaks,
-            "donor_nursing_peak": donor,
-            "expected_arrivals_h4": arrivals,
-            "threshold": THRESHOLD,
-        }
+        return reference.sealed(
+            {
+                "id": a["forecast_id"],
+                "bundle": a["bundle_id"],
+                "input_sha256": a["input_sha256"],
+                "archive_sha256": digest(a),
+                "readout": a["flow_readout"],
+                "knowledge_at": cutoff.isoformat(),
+                "observed_at": stamp(a["observed_at"]).isoformat(),
+                "census_valid_until": validity.isoformat(),
+                "issued_at": issued.isoformat(),
+                "unit": "U1",
+                "peaks": peaks,
+                "donor_nursing_peak": donor,
+                "expected_arrivals_h4": arrivals,
+                "threshold": THRESHOLD,
+            },
+            a,
+        )
     except (KeyError, TypeError, IndexError, ValueError, OverflowError) as exc:
         raise ValueError("Archive H4 inutilisable ; aucun ordre créé.") from exc
 

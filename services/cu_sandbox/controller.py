@@ -51,6 +51,7 @@ class Screen(Protocol):
     def snapshot(self) -> Snapshot: ...
     def click(self, target: str) -> None: ...
     def receipt(self) -> dict[str, Any] | None: ...
+    def reference(self) -> None: ...  # Raises unless the H4 order is still current.
     def close(self) -> None: ...
 
 
@@ -164,6 +165,7 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> b
         screen.open(episode, token)
         # A known order needs readback only, even after an interrupted first run.
         targets = () if written else (expected_target(intent), "submit")
+        confirmed = written
         for expected in targets:
             stage = "inspect"
             snapshot = screen.snapshot()
@@ -184,6 +186,11 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> b
                 or not 0.80 <= decision.confidence <= 1
             ):
                 raise Refused("L’écran ou le contrôle proposé par Qwen requiert une revue.")
+            if not confirmed:
+                # The worker has no H4 store: it asks the service before its first click.
+                stage = "reference"
+                screen.reference()
+                confirmed = True
             if expected == "submit":
                 ledger.submitting(episode, token)
                 stage = "submit"
@@ -217,6 +224,7 @@ def execute(ledger: Ledger, episode: str, planner: Planner, screen: Screen) -> b
         details = {
             "open": "Poste inaccessible ; vérifier sa disponibilité.",
             "inspect": "Écran ou décision non validés ; vérifier le poste et le service Qwen.",
+            "reference": "Bulletin H4 remplacé ou indisponible : aucun clic.",
             "submit": "Envoi sans confirmation ; ne pas le répéter.",
             "readback": "Relecture non concordante ou indisponible ; vérifier le registre.",
         }

@@ -36,7 +36,7 @@ function caption(s: AgentStep) {
     case "rejected": return "Le poste confirme le refus de l’opération. Aucune écriture.";
   }
 }
-const ongoing = (phase: AgentFeed["phase"]) => ["proposed", "approved", "running"].includes(phase);
+const ongoing = (phase: AgentFeed["phase"]) => ["proposed", "approved", "running", "readback_queued", "reading"].includes(phase);
 const clock = (at: string) => new Date(at).toLocaleTimeString("fr-FR");
 
 function Capture({passage, step}: {passage: Passage; step?: AgentStep}) {
@@ -161,6 +161,7 @@ function ScopedPlayer({episode, viewer, refreshKey}: Passage & {refreshKey?: str
       <span className="cu-badge">{error ? "Suivi interrompu" : !phase ? "Connexion…"
         : phase === "verified" ? "Résultat vérifié" : phase === "rejected" ? "Refus confirmé"
         : phase === "review" ? "Revue requise"
+        : phase === "readback_queued" ? "Relecture en attente" : phase === "reading" ? "Relecture en cours"
         : phase === "lease_expired" ? "Bail expiré" : phase === "running" ? "Worker actif"
         : phase === "withheld" ? "Action retenue" : "En attente"}</span>
     </header>

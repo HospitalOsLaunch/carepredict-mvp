@@ -26,6 +26,7 @@ from hospitalos.latent_world.scenario_archive import (
 from hospitalos.latent_world.scenario_contract import ScenarioRequest
 from hospitalos.operational.contract import instant
 from services.api.computer_use_routes import register_computer_use_routes
+from services.cu_sandbox.reference import SqliteReference
 
 
 def register_latent_routes(
@@ -130,4 +131,5 @@ def register_latent_routes(
             clock,
             computer_use_database,
             lambda forecast_id: get_issue(world(), forecast_id),
+            SqliteReference(lambda: world().path),
         )

@@ -8,6 +8,8 @@ const labels: Record<string, string> = {
   withheld: "Aucune action à approuver",
   proposed: "En attente de votre approbation",
   approved: "Approuvée, en attente du worker Qwen",
+  readback_queued: "Relecture du reçu en attente, sans nouvelle saisie",
+  reading: "Relecture du reçu en cours, sans nouvelle saisie",
   running: "Qwen contrôle le poste fictif",
   review: "Revue humaine requise",
   rejected: "Action refusée par le poste",
@@ -23,7 +25,7 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
   const [disconnected, setDisconnected] = useState(false);
   const [watch, setWatch] = useState(false);
   const [approving, setApproving] = useState(false);
-  const active = task.phase === "approved" || task.phase === "running";
+  const active = ["approved", "running", "readback_queued", "reading"].includes(task.phase);
   const phaseLabel = task.phase === "proposed" && !task.can_approve ? "Proposition non admissible en l’état" : labels[task.phase] ?? task.phase;
   const readbackOnly = !!task.receipt && task.receipt.episode === task.episode && task.receipt.digest === task.digest;
   const bound = Boolean(task.decision && task.intent && task.decision_sha256 &&
@@ -52,11 +54,12 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
   async function approve() {
     setError(""); setApproving(true);
     try {
-      setTask(await api.approveComputerUse(task.episode, task.digest, operator));
+      const request = readbackOnly ? api.resumeComputerUseReadback : api.approveComputerUse;
+      setTask(await request(task.episode, task.digest, operator));
     } catch (reason) {
       setError(
         reason instanceof ApiError
-          ? `Approbation refusée : ${reason.detail}`
+          ? `${readbackOnly ? "Relecture refusée" : "Approbation refusée"} : ${reason.detail}`
           : "Le bac à sable Computer Use n’est pas disponible.",
       );
       if (viewer) {
@@ -81,10 +84,10 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
         {!task.decision?.forecast && <p>Créneau de l’exercice :{" "}
           {new Date(task.intent.start).toLocaleString("fr-FR", {timeZone: "Europe/Paris"})}
           {" → "}{new Date(task.intent.end).toLocaleTimeString("fr-FR", {timeZone: "Europe/Paris"})} (Paris).</p>}
-        <p className="num">Empreinte à approuver : {task.digest}</p>
+        <p className="num">{task.receipt ? "Empreinte de la demande enregistrée" : "Empreinte à approuver"} : {task.digest}</p>
       </> : <p>Les conditions archivées ne permettent pas de proposer une écriture.</p>}
-      {task.can_approve && (task.receipt ? readbackOnly : bound) && operator ? <button className="btn btn--primary" type="button" disabled={approving} onClick={() => void approve()}>
-        {readbackOnly ? "Autoriser la relecture du reçu (sans nouvelle saisie)" : "Approuver cette demande exacte"}
+      {(task.receipt ? task.can_resume_readback && readbackOnly : task.can_approve && bound) && operator ? <button className="btn btn--primary" type="button" disabled={approving} onClick={() => void approve()}>
+        {readbackOnly ? "Reprendre la relecture du reçu (sans nouvelle saisie)" : "Approuver cette demande exacte"}
       </button> : null}
       {active ? <p role="status">{!viewer || disconnected ? "Suivi interrompu : le résultat actuel n’est pas vérifié." : "Le worker séparé peut maintenant ouvrir le poste fictif. Aucun logiciel hospitalier réel n’est configuré."}</p> : null}
       {task.receipt ? <p>{task.phase === "verified" ? "Résultat relu et vérifié" : "Écriture enregistrée, vérification en attente"}

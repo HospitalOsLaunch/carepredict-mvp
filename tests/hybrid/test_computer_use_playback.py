@@ -9,6 +9,8 @@ import tempfile
 import threading
 import time
 import unittest
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -21,7 +23,9 @@ from fastapi.testclient import TestClient
 from services.api.computer_use_routes import register_computer_use_routes
 from services.cu_sandbox import pressure
 from services.cu_sandbox.controller import Decision, Snapshot, execute
+from services.cu_sandbox.decisions import digest
 from services.cu_sandbox.ledger import Ledger, Refused
+from services.cu_sandbox.reference import Head, SqliteReference, create, record
 from services.cu_sandbox.worker import PlaywrightDesk
 from services.cu_sandbox.workflows import CASES
 
@@ -76,15 +80,24 @@ class PlaybackTest(unittest.TestCase):
         path = Path(temp.name) / "synthetic.sqlite"
         self.app = FastAPI()
         self.archives: dict[str, dict[str, Any]] = {}
-        register_computer_use_routes(self.app, lambda: self.clock, path, self.archives.get)
+        self.path = path
+        self.h4_path = create(Path(temp.name) / "h4.sqlite")
+        self.h4 = SqliteReference(self.h4_path)
+        register_computer_use_routes(self.app, lambda: self.clock, path, self.archives.get, self.h4)
         self.client = TestClient(self.app)
         self.addCleanup(self.client.close)
-        self.ledger = Ledger(path, lambda: self.clock)
+        self.ledger = Ledger(path, lambda: self.clock, self.h4)
+
+    def emit(self, bulletin: dict[str, Any], units: list[str] | None = None) -> dict[str, Any]:
+        """Archive a bulletin in the live H4 store; the cockpit is not involved."""
+        if units:
+            bulletin["unit_ids"] = units
+        self.archives[bulletin["forecast_id"]] = record(self.h4_path, bulletin)
+        return bulletin
 
     def stage(self, action: str) -> tuple[dict[str, str], dict[str, Any]]:
         ex = self.client.post("/hybrid/cu/exercises").json()
-        archive = forecast_fixture(ex["site"], self.clock)
-        self.archives[archive["forecast_id"]] = archive
+        archive = self.emit(forecast_fixture(ex["site"], self.clock))
         prefix = f"/hybrid/cu/exercises/{ex['key']}"
         url = f"{prefix}/forecasts/{archive['forecast_id']}/recommend"
         headers = {"X-CU-Operator": ex["operator_token"]}
@@ -219,6 +232,7 @@ class PlaybackTest(unittest.TestCase):
         ep = task["episode"]
         token = self.ledger.claim(ep)
         assert token
+        self.ledger.submitting(ep, token)
         self.clock += timedelta(seconds=1)
         headers = {"X-CU-Operator": ex["operator_token"]}
         prefix = f"/hybrid/cu/exercises/{ex['key']}"
@@ -241,6 +255,9 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual(refused["phase"], "rejected")
         self.assertIsNone(refused["receipt"])
         self.assertEqual(refused["attempts"][-1]["status"], "rejected")
+        dispatch = next(e["seq"] for e in refused["events"] if e["event"] == "submit_dispatched")
+        proofs = [e["detail"] for e in refused["events"] if e["event"] == "desk_confirmed_no_write"]
+        self.assertEqual(proofs, [str(dispatch)])
         self.assertFalse(refused["can_approve"])
         replay = self.client.get(
             f"/hybrid/cu/tasks/{ep}/replay", headers={"X-CU-Viewer": ex["viewer_token"]}
@@ -264,7 +281,7 @@ class PlaybackTest(unittest.TestCase):
         )
         a = forecast_fixture(ex["site"], self.clock)
         a["observed_at"] = (self.clock - timedelta(minutes=29)).isoformat()
-        task = self.ledger.recommend(key, a)
+        task = self.ledger.recommend(key, self.emit(a))
         deadline = self.clock + timedelta(minutes=1)
         self.assertEqual(task["intent"]["write_before"], deadline.isoformat())
         self.ledger.approve(task["episode"], task["digest"])
@@ -297,8 +314,7 @@ class PlaybackTest(unittest.TestCase):
         self.assertIsNotNone(self.ledger.claim(fresh["episode"]))
         ex = self.client.post("/hybrid/cu/exercises").json()
         prefix = f"/hybrid/cu/exercises/{ex['key']}"
-        a = forecast_fixture(ex["site"], self.clock)
-        self.archives[a["forecast_id"]] = a
+        a = self.emit(forecast_fixture(ex["site"], self.clock))
         headers = {"X-CU-Operator": ex["operator_token"]}
         self.clock += timedelta(seconds=1)
         self.client.post(
@@ -319,6 +335,315 @@ class PlaybackTest(unittest.TestCase):
             self.client.post(f"{prefix}/forecasts/absent/recommend", headers=headers).status_code,
             404,
         )
+
+    def bulletin_b(self, a: dict[str, Any], at: datetime, *, calm: bool = False) -> dict[str, Any]:
+        """A later bulletin as the live engine issues it: every clock moves together."""
+        b = forecast_fixture(a["hospital_id"], at)
+        b["forecast_id"] = f"{a['forecast_id']}-{at:%H%M%S}"
+        if calm:
+            for step in b["plans"][0]["risks"]:
+                step[1] = [0.1, 0.1, 0.1]
+        return b
+
+    def assert_a_untouched(self, ep: str, task: dict[str, Any], reason: str) -> None:
+        after = self.ledger.view(ep)
+        self.assertIsNone(after["receipt"])
+        self.assertFalse(after["can_approve"])
+        self.assertNotIn("desk_registered", [e["event"] for e in after["events"]])
+        self.assertIn(reason, after["reason"] or after["attempts"][-1]["detail"])
+        self.assertEqual(after["decision_sha256"], task["decision_sha256"])
+        self.assertEqual(
+            self.ledger.replay_comparison(ep, self.archives.get)["decision_sha256"],
+            task["decision_sha256"],
+        )
+        with self.assertRaises(Refused):
+            self.ledger.approve(ep, task["digest"])
+
+    def test_live_h4_published_without_cockpit_blocks_leased_write(self) -> None:
+        """A under pressure; B, still under pressure, reaches only the H4 store."""
+        _, task = self.stage("open_surge_reception")
+        ep = task["episode"]
+        a = self.archives[task["intent"]["forecast_id"]]
+        worker = Ledger(self.path, lambda: self.clock)  # the claim queue has no H4 store
+        lease = worker.claim(ep)
+        assert lease
+        self.clock += timedelta(seconds=60)  # same handover and desk; lease still valid
+        self.assertEqual(self.emit(self.bulletin_b(a, self.clock))["reference_revision"], 2)
+        check = self.client.get(f"/hybrid/cu/desk/{ep}/reference", headers={"X-CU-Lease": lease})
+        self.assertEqual(check.status_code, 409)
+        target = CASES["open_surge_reception"].target
+        reply = self.client.post(
+            f"/hybrid/cu/desk/{ep}/apply", json={"target": target}, headers={"X-CU-Lease": lease}
+        )
+        self.assertEqual(reply.status_code, 409)
+        self.assertEqual(self.ledger.view(ep)["attempts"][-1]["status"], "rejected")
+        self.assert_a_untouched(ep, task, "plus récent")
+
+    def test_h4_published_during_the_write_is_ordered_after_it(self) -> None:
+        """The desk reads A's revision, B is published, the desk finishes writing A."""
+        _, task = self.stage("open_surge_reception")
+        ep, target = task["episode"], CASES["open_surge_reception"].target
+        a = self.archives[task["intent"]["forecast_id"]]
+        lease = self.ledger.claim(ep)
+        assert lease
+        read, finish = threading.Event(), threading.Event()
+        store, path, clock = self.h4, self.path, lambda: self.clock
+        seen: dict[str, Any] = {}
+
+        class Paused:
+            def head(self, key: str) -> Head | None:
+                return store.head(key)
+
+            @contextmanager
+            def pinned(self, key: str) -> Iterator[Head | None]:
+                with store.pinned(key) as head:
+                    read.set()  # A's revision is read; its order is not committed yet
+                    finish.wait(5)
+                    yield head
+                    # Deterministic: the H4 lock may only be released once A is committed.
+                    seen["receipt_at_unlock"] = Ledger(path, clock).view(ep)["receipt"]
+
+        desk = Ledger(self.path, lambda: self.clock, Paused())
+
+        def write_a() -> None:
+            try:
+                seen["receipt"] = desk.apply(ep, lease, target)
+            except Exception as exc:  # reported through the assertion below
+                seen["error"] = exc
+
+        def publish_b() -> None:
+            b = self.emit(self.bulletin_b(a, self.clock + timedelta(seconds=30)))
+            seen["revision"] = b["reference_revision"]
+            seen["receipt_when_b_landed"] = Ledger(self.path, lambda: self.clock).view(ep)[
+                "receipt"
+            ]
+
+        writer = threading.Thread(target=write_a)
+        writer.start()
+        self.assertTrue(read.wait(5))
+        publisher = threading.Thread(target=publish_b)
+        publisher.start()
+        publisher.join(0.5)
+        self.assertTrue(publisher.is_alive(), "B must wait for A's commit")
+        finish.set()
+        writer.join(5)
+        publisher.join(5)
+        self.assertNotIn("error", seen)
+        self.assertIsNotNone(seen["receipt"])
+        self.assertEqual(seen["receipt_at_unlock"], seen["receipt"])
+        self.assertEqual(seen["revision"], 2)
+        self.assertEqual(seen["receipt_when_b_landed"], seen["receipt"])
+        # A is written before B: its receipt stays verifiable, never written twice.
+        self.ledger.hold(ep, lease, "TimeoutError", "readback")
+        self.ledger.approve(ep, task["digest"])
+        retry = self.ledger.claim(ep)
+        assert retry
+        self.assertEqual(self.ledger.apply(ep, retry, target), seen["receipt"])
+        self.ledger.verify(ep, retry, seen["receipt"])
+        final = self.ledger.view(ep)
+        self.assertEqual([e["event"] for e in final["events"]].count("desk_registered"), 1)
+        self.assertEqual(final["attempts"][-1]["status"], "verified")
+
+    def test_ledger_without_h4_store_never_writes_a_first_h4_order(self) -> None:
+        _, task = self.stage("open_surge_reception")
+        ep, target = task["episode"], CASES["open_surge_reception"].target
+        worker = Ledger(self.path, lambda: self.clock)
+        lease = worker.claim(ep)
+        assert lease
+        with self.assertRaisesRegex(Refused, "première écriture"):
+            worker.apply(ep, lease, target)
+        with self.assertRaises(Refused):
+            worker.reference_check(ep, lease)
+        self.assertIsNone(self.ledger.view(ep)["receipt"])
+
+    def test_live_h4_without_pressure_dequeues_approved_order(self) -> None:
+        _, task = self.stage("open_surge_reception")
+        ep = task["episode"]
+        self.clock += timedelta(seconds=60)
+        a = self.archives[task["intent"]["forecast_id"]]
+        self.emit(self.bulletin_b(a, self.clock, calm=True))
+        self.assertIsNone(self.ledger.claim(ep))
+        self.assert_a_untouched(ep, task, "plus récent")
+
+    def test_contradictory_live_h4_at_same_instant_needs_review(self) -> None:
+        _, task = self.stage("open_surge_reception")
+        ep = task["episode"]
+        a = self.archives[task["intent"]["forecast_id"]]
+        rival = self.bulletin_b(a, self.clock, calm=True)  # same instant, different content
+        self.assertEqual(self.emit(rival)["reference_revision"], 2)
+        self.assertIsNone(self.ledger.claim(ep))
+        self.assert_a_untouched(ep, task, "contradictoires")
+
+    def test_duplicate_older_replay_h8_or_other_units_leave_order_writable(self) -> None:
+        _, task = self.stage("open_surge_reception")
+        ep = task["episode"]
+        a = self.archives[task["intent"]["forecast_id"]]
+        resent = json.loads(json.dumps(a))
+        later = (self.clock + timedelta(seconds=20)).isoformat()
+        resent.update(forecast_id="f-resent", issued_at=later, delivered_at=later)
+        self.assertEqual(self.emit(resent)["reference_revision"], 1)
+        older = self.bulletin_b(a, self.clock - timedelta(minutes=2))
+        self.assertIsNone(self.emit(older)["reference_revision"])
+        self.clock += timedelta(seconds=60)
+        replayed = self.bulletin_b(a, self.clock, calm=True)
+        replayed["mode"] = "replay"
+        self.assertIsNone(self.emit(replayed)["reference_key"])
+        h8 = self.bulletin_b(a, self.clock, calm=True)
+        h8["horizon_hours"] = 8
+        other_units = self.bulletin_b(a, self.clock + timedelta(seconds=1), calm=True)
+        for bulletin, units in ((h8, None), (other_units, ["U2"])):
+            published = self.emit(bulletin, units)
+            self.assertNotEqual(published["reference_key"], a["reference_key"])
+            self.assertEqual(published["reference_revision"], 1)
+        lease = self.ledger.claim(ep)
+        assert lease
+        receipt = self.ledger.apply(ep, lease, CASES["open_surge_reception"].target)
+        self.assertEqual(receipt["digest"], task["digest"])
+
+    def slow_store(self, wait: timedelta) -> Any:
+        """The H4 lock is granted only after `wait`, as if a publication held it."""
+        store, test = self.h4, self
+
+        class Slow:
+            def head(self, key: str) -> Head | None:
+                return store.head(key)
+
+            @contextmanager
+            def pinned(self, key: str) -> Iterator[Head | None]:
+                with store.pinned(key) as head:
+                    test.clock += wait
+                    yield head
+
+        return Slow()
+
+    def test_lease_expiring_while_waiting_for_h4_lock_writes_nothing(self) -> None:
+        _, task = self.stage("open_surge_reception")
+        ep = task["episode"]
+        lease = self.ledger.claim(ep)
+        assert lease
+        desk = Ledger(self.path, lambda: self.clock, self.slow_store(timedelta(seconds=91)))
+        with self.assertRaisesRegex(Refused, "Bail expiré pendant"):
+            desk.apply(ep, lease, CASES["open_surge_reception"].target)
+        self.assertNotIn(ep, self.ledger.approved())  # the sweep records the lost lease
+        after = self.ledger.view(ep)
+        self.assertIsNone(after["receipt"])
+        self.assertNotIn("desk_registered", [e["event"] for e in after["events"]])
+        self.assertEqual(after["attempts"][-1]["status"], "not_written")
+
+    def test_write_window_closing_while_waiting_for_h4_lock_writes_nothing(self) -> None:
+        from uuid import UUID
+
+        ex = self.client.post("/hybrid/cu/exercises").json()
+        key = UUID(ex["key"])
+        self.ledger.observe_context(
+            key, self.clock, pressure.Facts(arrival_witnessed=True, arrival_to_record=True)
+        )
+        a = forecast_fixture(ex["site"], self.clock)
+        a["observed_at"] = (self.clock - timedelta(minutes=29)).isoformat()
+        task = self.ledger.recommend(key, self.emit(a))
+        self.assertEqual(
+            task["intent"]["write_before"], (self.clock + timedelta(minutes=1)).isoformat()
+        )
+        self.ledger.approve(task["episode"], task["digest"])
+        lease = self.ledger.claim(task["episode"])
+        assert lease
+        desk = Ledger(self.path, lambda: self.clock, self.slow_store(timedelta(seconds=61)))
+        with self.assertRaisesRegex(Refused, "Créneau expiré pendant"):
+            desk.apply(task["episode"], lease, CASES[task["intent"]["action"]].target)
+        self.assertIsNone(self.ledger.view(task["episode"])["receipt"])
+
+    def test_same_instant_conflict_blocks_both_bulletins_and_their_resends(self) -> None:
+        """A says calm, B says tension, both before any proposal: neither may authorise."""
+        ex = self.client.post("/hybrid/cu/exercises").json()
+        prefix = f"/hybrid/cu/exercises/{ex['key']}"
+        headers = {"X-CU-Operator": ex["operator_token"]}
+        _, fields = pressure.RULES["open_surge_reception"]
+        facts: dict[str, Any] = dict.fromkeys(fields, True)
+        facts.update(ide_u0=3, ide_u1=2)
+        self.client.post(
+            prefix + "/context",
+            json={"effective_at": self.clock.isoformat(), "facts": facts},
+            headers=headers,
+        ).raise_for_status()
+        calm = forecast_fixture(ex["site"], self.clock)
+        calm["forecast_id"] = "f-calm"
+        for step in calm["plans"][0]["risks"]:
+            step[1] = [0.1, 0.1, 0.1]
+        self.assertEqual(self.emit(calm)["reference_revision"], 1)
+        tension = self.emit(forecast_fixture(ex["site"], self.clock))
+        self.assertEqual(tension["reference_revision"], 2)
+        task = self.client.post(
+            f"{prefix}/forecasts/{tension['forecast_id']}/recommend", headers=headers
+        ).json()
+        self.assertEqual(task["intent"]["action"], "open_surge_reception")
+        self.assertFalse(task["can_approve"])
+        self.assertIn("contradictoires", task["reason"])
+        approve = f"/hybrid/cu/tasks/{task['episode']}/approve"
+        body = {"digest": task["digest"]}
+        self.assertEqual(self.client.post(approve, json=body, headers=headers).status_code, 409)
+        resent = json.loads(json.dumps(tension))
+        later = (self.clock + timedelta(seconds=5)).isoformat()
+        resent.update(forecast_id="f-tension-again", issued_at=later, delivered_at=later)
+        self.assertEqual(self.emit(resent)["reference_revision"], 2)
+        calm_again = json.loads(json.dumps(calm))
+        calm_again.update(forecast_id="f-calm-again", issued_at=later, delivered_at=later)
+        self.assertEqual(self.emit(calm_again)["reference_revision"], 3)
+        self.assertEqual(self.client.post(approve, json=body, headers=headers).status_code, 409)
+        self.assertEqual(self.ledger.view(task["episode"])["phase"], "proposed")
+
+    def test_rebuilt_h4_store_reusing_the_revision_number_does_not_authorise_a(self) -> None:
+        _, task = self.stage("open_surge_reception")
+        ep = task["episode"]
+        a = self.archives[task["intent"]["forecast_id"]]
+        self.h4_path.unlink()
+        create(self.h4_path)
+        b = self.emit(self.bulletin_b(a, self.clock + timedelta(seconds=1), calm=True))
+        self.assertEqual((b["reference_key"], b["reference_revision"]), (a["reference_key"], 1))
+        lease = self.ledger.claim(ep)
+        self.assertIsNone(lease)
+        self.assert_a_untouched(ep, task, "autre bulletin")
+
+    def test_ledger_without_h4_store_cannot_approve(self) -> None:
+        from uuid import UUID
+
+        ex = self.client.post("/hybrid/cu/exercises").json()
+        key = UUID(ex["key"])
+        self.ledger.observe_context(
+            key, self.clock, pressure.Facts(arrival_witnessed=True, arrival_to_record=True)
+        )
+        task = self.ledger.recommend(key, self.emit(forecast_fixture(ex["site"], self.clock)))
+        self.assertTrue(task["can_approve"])
+        worker = Ledger(self.path, lambda: self.clock)
+        self.assertFalse(worker.view(task["episode"])["can_approve"])
+        with self.assertRaisesRegex(Refused, "ni approbation"):
+            worker.approve(task["episode"], task["digest"])
+        self.assertEqual(self.ledger.view(task["episode"])["phase"], "proposed")
+
+    def test_pre_revision_evidence_replays_unchanged_and_never_writes(self) -> None:
+        from uuid import UUID
+
+        site = "cu-demo-00000000-0000-0000-0000-000000000000"
+        # Digest computed by 142cae1 on the same archive: the historical format is kept.
+        self.assertEqual(
+            digest(pressure.forecast(forecast_fixture(site, self.clock), site, self.clock)),
+            "5d2e8c8716c579dc63d504c8e2ae8b8890537f2303d83d72789286675bcf1cd6",
+        )
+        ex = self.client.post("/hybrid/cu/exercises").json()
+        key = UUID(ex["key"])
+        self.ledger.observe_context(
+            key, self.clock, pressure.Facts(arrival_witnessed=True, arrival_to_record=True)
+        )
+        old = forecast_fixture(ex["site"], self.clock)  # no reference fields: pre-revision
+        self.archives[old["forecast_id"]] = old
+        task = self.ledger.recommend(key, old)
+        self.assertNotIn("reference", task["decision"]["forecast"])
+        self.assertEqual(
+            self.ledger.replay_comparison(task["episode"], self.archives.get)["decision_sha256"],
+            task["decision_sha256"],
+        )
+        self.assertFalse(task["can_approve"])
+        with self.assertRaisesRegex(Refused, "hors flux"):
+            self.ledger.approve(task["episode"], task["digest"])
 
     def test_unmeasured_effect_after_unverified_write_is_not_reported_as_success(self) -> None:
         _, task = self.stage("register_confirmed_departure")
@@ -456,13 +781,49 @@ class PlaybackTest(unittest.TestCase):
             assert token
             self.ledger.apply(ep, token, CASES["publish_relief_mission"].target)
             self.ledger.hold(ep, token, "interruption")
-            self.ledger.approve(ep, task["digest"])
+            resume = self.client.post(
+                f"/hybrid/cu/tasks/{ep}/resume-readback",
+                headers={"X-CU-Operator": ex["operator_token"]},
+                json={"digest": task["digest"]},
+            )
+            self.assertEqual(resume.status_code, 200, resume.text)
+            self.assertEqual(resume.json()["phase"], "readback_queued")
             desk = PlaywrightDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
             execute(self.ledger, ep, FixturePlanner(), desk)
             grant = {"X-CU-Viewer": ex["viewer_token"]}
             feed = self.client.get(f"/hybrid/cu/tasks/{ep}/replay", headers=grant).json()
             kinds = [s["kind"] for s in feed["steps"]]
             self.assertEqual(kinds, ["start", "review", "resume", "receipt", "verified"])
+            self.assertEqual(
+                [e["event"] for e in self.ledger.view(ep)["events"]].count("human_approved"), 1
+            )
+
+            # B reaches the engine store but never the cockpit or the worker queue.
+            # The real preflight must get a 409 before Playwright sends even the first click.
+            from urllib.error import HTTPError
+
+            _, stale = self.stage("open_surge_reception")
+            stale_ep = stale["episode"]
+            archive = self.archives[stale["intent"]["forecast_id"]]
+            self.clock += timedelta(seconds=30)
+            self.emit(self.bulletin_b(archive, self.clock))
+            clicks_sent: list[str] = []
+
+            class CountingDesk(PlaywrightDesk):
+                def click(self, target: str) -> None:
+                    clicks_sent.append(target)
+                    super().click(target)
+
+            desk = CountingDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
+            queue = Ledger(self.path, lambda: self.clock)  # real worker: no local reference
+            with self.assertRaises(HTTPError) as refused:
+                execute(queue, stale_ep, FixturePlanner(), desk)
+            self.assertEqual(refused.exception.code, 409)
+            self.assertEqual(clicks_sent, [])
+            result = self.ledger.view(stale_ep)
+            self.assertIsNone(result["receipt"])
+            self.assertEqual(result["attempts"][-1]["status"], "not_written")
+            self.assertNotIn("submit_dispatched", [event["event"] for event in result["events"]])
         finally:
             server.should_exit = True
             worker.join(5)

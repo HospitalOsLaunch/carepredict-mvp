@@ -13,6 +13,7 @@ from fastapi.testclient import TestClient
 from services.api.computer_use_routes import register_computer_use_routes
 from services.cu_sandbox.controller import Decision, Qwen27B, Snapshot, execute
 from services.cu_sandbox.ledger import Ledger, Refused
+from services.cu_sandbox.reference import SqliteReference, create, record
 
 
 class Clock:
@@ -42,6 +43,7 @@ def archive(site: str, episode: str = "forecast-1") -> dict[str, object]:
         "knowledge_at": issued.isoformat(),
         "observations_available_at": issued.isoformat(),
         "horizon_hours": 4,
+        "unit_ids": ["U0", "U1"],
         "shift_plan": {
             "recorded_at": issued.isoformat(),
             "samples": 32,
@@ -73,12 +75,18 @@ def archive(site: str, episode: str = "forecast-1") -> dict[str, object]:
     }
 
 
+def desk_ledger(path: Path, clock: Clock) -> tuple[Ledger, Path]:
+    """A desk-side ledger with its live H4 store (the worker queue has none)."""
+    store = create(path.with_suffix(".h4.sqlite"))
+    return Ledger(path, clock, SqliteReference(store)), store
+
+
 def prepared(tmp_path: Path) -> tuple[Ledger, Clock, UUID]:
     clock = Clock()
-    ledger = Ledger(tmp_path / "cu.sqlite", clock)
+    ledger, store = desk_ledger(tmp_path / "cu.sqlite", clock)
     key = uuid4()
     ledger.exercise(key)
-    ledger.publish(key, archive(f"cu-demo-{key}"))
+    ledger.publish(key, record(store, archive(f"cu-demo-{key}")))
     return ledger, clock, key
 
 
@@ -99,13 +107,54 @@ def test_approval_is_digest_bound_idempotent_and_time_bounded(tmp_path: Path) ->
     ledger.verify("forecast-1", token, receipt)
     assert ledger.view("forecast-1")["phase"] == "verified"
 
-    late = Ledger(tmp_path / "late.sqlite", clock)
+    late, store = desk_ledger(tmp_path / "late.sqlite", clock)
     key = uuid4()
     late.exercise(key)
-    late.publish(key, archive(f"cu-demo-{key}", "late"))
+    late.publish(key, record(store, archive(f"cu-demo-{key}", "late")))
     clock.now += timedelta(hours=2)
     with pytest.raises(Refused, match="créneau"):
         late.approve("late", late.view("late")["digest"])
+
+
+def test_unlinked_inflight_dispatch_stays_indeterminate_at_upgrade(tmp_path: Path) -> None:
+    ledger, clock, _ = prepared(tmp_path)
+    ep = "forecast-1"
+    ledger.approve(ep, ledger.view(ep)["digest"])
+    lease = ledger.claim(ep)
+    assert lease
+    ledger.submitting(ep, lease)
+    with ledger.tx() as db:
+        # Older ledgers persisted submit_dispatched but no per-dispatch proof table.
+        db.execute("DROP TABLE cu_dispatch_proofs")
+    upgraded = Ledger(ledger.path, clock, ledger.reference)
+    with pytest.raises(Refused, match="incertain"):
+        upgraded.desk_write(ep, lease, "U1")
+    clock.now += timedelta(minutes=2)
+    assert not upgraded.approved()
+    view = upgraded.view(ep)
+    assert view["receipt"] is None
+    assert [r["status"] for r in view["attempts"]] == ["indeterminate"]
+    assert "desk_confirmed_no_write" not in [e["event"] for e in view["events"]]
+
+
+def test_old_approved_readback_losing_its_receipt_is_never_not_written(tmp_path: Path) -> None:
+    ledger, clock, _ = prepared(tmp_path)
+    ep = "forecast-1"
+    ledger.approve(ep, ledger.view(ep)["digest"])
+    lease = ledger.claim(ep)
+    assert lease
+    ledger.desk_write(ep, lease, "U1")
+    ledger.hold(ep, lease, "relecture interrompue", "readback")
+    with ledger.tx() as db:
+        # Legacy queued readback used 'approved'. Simulate an incomplete restore:
+        # the registration and journal survive, the receipt does not.
+        db.execute("UPDATE tasks SET phase='approved' WHERE episode=?", (ep,))
+        db.execute("DELETE FROM desk_orders WHERE episode=?", (ep,))
+    clock.now += timedelta(hours=2)
+    assert ledger.claim(ep) is None
+    view = ledger.view(ep)
+    assert view["attempts"][-1]["status"] == "indeterminate"
+    assert not view["can_approve"] and not view["can_resume_readback"]
 
 
 def test_archive_policy_withholds_real_sites_and_unverified_plans(tmp_path: Path) -> None:
@@ -128,12 +177,12 @@ def test_archive_policy_withholds_real_sites_and_unverified_plans(tmp_path: Path
 
 def test_native_h4_expires_on_census_even_if_window_is_later(tmp_path: Path) -> None:
     clock = Clock()
-    ledger = Ledger(tmp_path / "census.sqlite", clock)
+    ledger, store = desk_ledger(tmp_path / "census.sqlite", clock)
     key = uuid4()
     ledger.exercise(key)
     body = archive(f"cu-demo-{key}")
     body["observed_at"] = (clock.now - timedelta(minutes=29)).isoformat()
-    task = ledger.publish(key, body)
+    task = ledger.publish(key, record(store, body))
     assert task["can_approve"]
     ledger.approve("forecast-1", task["digest"])
     lease = ledger.claim("forecast-1")
@@ -218,6 +267,9 @@ class Desk:
     def receipt(self) -> dict[str, Any] | None:
         return self.ledger.readback(self.episode, self.token)
 
+    def reference(self) -> None:
+        self.ledger.reference_check(self.episode, self.token)
+
     def close(self) -> None:
         self.closed = True
 
@@ -240,10 +292,10 @@ def test_qwen_loop_can_only_click_the_approved_sequence(tmp_path: Path) -> None:
         "independent_readback",
     ]
 
-    second = Ledger(tmp_path / "review.sqlite", Clock())
+    second, store = desk_ledger(tmp_path / "review.sqlite", Clock())
     key = uuid4()
     second.exercise(key)
-    second.publish(key, archive(f"cu-demo-{key}", "forecast-2"))
+    second.publish(key, record(store, archive(f"cu-demo-{key}", "forecast-2")))
     task = second.view("forecast-2")
     second.approve("forecast-2", task["digest"])
     with pytest.raises(Refused, match="requiert"):
@@ -272,20 +324,190 @@ def test_unacknowledged_submit_is_never_reclicked(tmp_path: Path) -> None:
         ledger.approve("forecast-1", task["digest"])
 
 
+@pytest.mark.parametrize("outcome", ["desk_proof", "no_reply", "written_no_reply"])
+def test_dispatch_audit_and_recovery_through_controller(tmp_path: Path, outcome: str) -> None:
+    from collections.abc import Iterator
+    from contextlib import contextmanager
+
+    from services.cu_sandbox.reference import Head
+
+    ledger, clock, _ = prepared(tmp_path)
+    ep = "forecast-1"
+    seal = ledger.view(ep)["digest"]
+    ledger.approve(ep, seal)
+    worker = Ledger(ledger.path, clock)
+    reference = SqliteReference(tmp_path / "cu.h4.sqlite")
+
+    class Slow(SqliteReference):
+        @contextmanager
+        def pinned(self, key: str) -> Iterator[Head | None]:
+            with super().pinned(key) as head:
+                # The dispatch has already been journaled, with 1s left on this lease.
+                clock.now += timedelta(seconds=2)
+                yield head
+
+    class Screen(Desk):
+        def click(self, target: str) -> None:
+            if target != "submit":
+                return super().click(target)
+            clock.now += timedelta(seconds=89)
+            if outcome != "no_reply":
+                super().click(target)
+            raise TimeoutError("reply unavailable")
+
+    desk = Ledger(
+        ledger.path,
+        clock,
+        Slow(tmp_path / "cu.h4.sqlite") if outcome == "desk_proof" else reference,
+    )
+    screen = Screen(desk)
+    with pytest.raises((Refused, TimeoutError)):
+        execute(worker, ep, ExactPlanner(), screen)
+    state = ledger.view(ep)
+    events = [event["event"] for event in state["events"]]
+    assert events.count("submit_dispatched") == 1
+    assert worker.approved() == []
+    assert state["phase"] == "review"
+    if outcome == "desk_proof":
+        assert state["receipt"] is None
+        assert [r["status"] for r in state["attempts"]] == ["not_written"]
+        dispatch = next(e["seq"] for e in state["events"] if e["event"] == "submit_dispatched")
+        proof = next(e for e in state["events"] if e["event"] == "desk_confirmed_no_write")
+        assert proof["detail"] == str(dispatch)
+        assert state["can_approve"] and not state["can_resume_readback"]
+        # A later dispatch has its own identity: A's proof cannot clear B's lost reply.
+        ledger.approve(ep, seal)
+        lease = worker.claim(ep)
+        assert lease
+        worker.submitting(ep, lease)
+        worker.hold(ep, lease, "response lost", "before_submit")  # journal outranks stage label
+        assert ledger.view(ep)["attempts"][-1]["status"] == "indeterminate"
+        with pytest.raises(Refused, match="incertain"):
+            ledger.approve(ep, seal)
+    elif outcome == "no_reply":
+        assert state["receipt"] is None and not state["can_approve"]
+        assert state["attempts"][-1]["status"] == "indeterminate"
+        with pytest.raises(Refused):
+            worker.resume_readback(ep, seal)
+        with pytest.raises(Refused, match="incertain"):
+            ledger.approve(ep, seal)
+    else:
+        assert state["receipt"] is not None and not state["can_approve"]
+        assert (
+            state["can_resume_readback"] and state["attempts"][-1]["status"] == "unverified_write"
+        )
+        with pytest.raises(Refused):
+            worker.resume_readback(ep, "a" * 64)
+        assert worker.resume_readback(ep, seal)["phase"] == "readback_queued"
+        assert worker.approve(ep, seal)["phase"] == "readback_queued"  # old client, no approval
+        reread = Desk(desk)
+        assert execute(worker, ep, WrongPlanner(), reread) and not reread.selected
+        end = ledger.view(ep)
+        assert end["receipt"] == state["receipt"] and end["phase"] == "verified"
+        log = [e["event"] for e in end["events"]]
+        assert all(
+            log.count(name) == 1
+            for name in (
+                "human_approved",
+                "readback_queued",
+                "readback_requested",
+                "submit_dispatched",
+                "desk_registered",
+                "independent_readback",
+            )
+        )
+
+
+def test_v3_schema_quarantines_existing_heads_and_preserves_history(tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    from services.cu_sandbox import reference
+
+    path = tmp_path / "old.sqlite"
+    at = Clock().now
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute(reference.SCHEMA.replace(", conflict INTEGER NOT NULL", ""))
+        db.execute(
+            "INSERT INTO scenario_reference_heads VALUES(?,?,?,?,?)",
+            ("key", 8, at.isoformat(), "old", "A"),
+        )
+    create(path)
+    create(path)  # repeated startup is harmless
+    store = SqliteReference(path)
+    head = store.head("key")
+    assert head and head.revision == 8 and head.forecast_id == "A" and head.conflict
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        assert reference.advance(db, "key", at, "old", "retry") == 8
+    assert store.head("key") == head
+    with closing(sqlite3.connect(path)) as db, db:
+        db.execute("BEGIN IMMEDIATE")
+        assert reference.advance(db, "key", at + timedelta(seconds=1), "fresh", "B") == 9
+    current = store.head("key")
+    assert current and current.forecast_id == "B" and not current.conflict
+
+
+def test_reference_deduplicates_only_the_normalized_packet(tmp_path: Path) -> None:
+    from services.cu_sandbox import reference
+
+    store = create(tmp_path / "h4.sqlite")
+    a = archive("cu-demo-r")
+    a["reference_input_sha256"] = "e" * 64
+    record(store, a)
+    b = {**a, "input_sha256": "b" * 64, "forecast_id": "B"}
+    record(store, b)
+    assert a["reference_revision"] == b["reference_revision"] == 1
+    changed = {**b, "reference_input_sha256": "c" * 64, "forecast_id": "C"}
+    record(store, changed)
+    head = reference.SqliteReference(store).head(str(a["reference_key"]))
+    assert head and head.revision == 2 and head.conflict
+
+
+def test_worker_asks_reference_before_first_click(tmp_path: Path) -> None:
+    clock = Clock()
+    ledger, store = desk_ledger(tmp_path / "cu.sqlite", clock)
+    key = uuid4()
+    ledger.exercise(key)
+    a = record(store, archive(f"cu-demo-{key}"))
+    task = ledger.publish(key, a)
+    ledger.approve("forecast-1", task["digest"])
+    worker = Ledger(tmp_path / "cu.sqlite", clock)  # no H4 store: it cannot decide alone
+    clock.now += timedelta(seconds=30)
+    later = clock.now.isoformat()
+    b = archive(f"cu-demo-{key}", "forecast-b")
+    b.update(
+        dict.fromkeys(("issued_at", "decision_at", "delivered_at", "knowledge_at"), later),
+        observed_at=later,
+        observations_available_at=later,
+        graph_available_at=later,
+    )
+    assert record(store, b)["reference_revision"] == 2
+    screen = Desk(ledger)
+    with pytest.raises(Refused, match="plus récent"):
+        execute(worker, "forecast-1", ExactPlanner(), screen)
+    result = ledger.view("forecast-1")
+    assert screen.selected == "" and result["receipt"] is None
+    assert result["attempts"][-1]["status"] == "not_written"
+    assert "submit_dispatched" not in [e["event"] for e in result["events"]]
+
+
 def test_routes_are_opt_in_and_desk_requires_worker_lease(tmp_path: Path) -> None:
     clock = Clock()
     bodies: dict[str, dict[str, object]] = {}
+    store = create(tmp_path / "api.h4.sqlite")
     app = FastAPI()
     register_computer_use_routes(
         app,
         clock,
         tmp_path / "api.sqlite",
         lambda forecast_id: bodies.get(forecast_id),
+        SqliteReference(store),
     )
     client = TestClient(app)
     exercise = client.post("/hybrid/cu/exercises").json()
     assert exercise["model"] == "Qwen/Qwen3.5-27B"
-    bodies["forecast-1"] = archive(exercise["site"])
+    bodies["forecast-1"] = record(store, archive(exercise["site"]))
     operator = {"X-CU-Operator": exercise["operator_token"]}
     task = client.post(
         f"/hybrid/cu/exercises/{exercise['key']}/publish/forecast-1", headers=operator
@@ -294,6 +516,10 @@ def test_routes_are_opt_in_and_desk_requires_worker_lease(tmp_path: Path) -> Non
         "/hybrid/cu/tasks/forecast-1/approve", json={"digest": task["digest"]}, headers=operator
     )
     assert approved.status_code == 200 and approved.json()["phase"] == "approved"
+    resume = "/hybrid/cu/tasks/forecast-1/resume-readback"
+    body = {"digest": task["digest"]}
+    assert client.post(resume, json=body).status_code == 403
+    assert client.post(resume, json=body, headers=operator).status_code == 409
     assert client.get("/hybrid/cu/desk/forecast-1").status_code == 404
     lease = Ledger(tmp_path / "api.sqlite", clock).claim("forecast-1")
     assert lease
@@ -345,3 +571,57 @@ def test_vision_boundary_and_strict_response_without_network() -> None:
     ):
         with pytest.raises(Refused):
             planner.parse(json.dumps(raw | change))
+
+
+def test_pre_revision_shift_plan_evidence_replays_unchanged_and_never_writes(
+    tmp_path: Path,
+) -> None:
+    from services.cu_sandbox import h4
+    from services.cu_sandbox.decisions import digest
+
+    site = "cu-demo-00000000-0000-0000-0000-000000000000"
+    historical = archive(site)
+    del historical["unit_ids"]  # the 142cae1 fixture shape
+    # Digest computed by 142cae1 on the same archive: the historical format is kept.
+    assert digest(h4.h4_comparison(historical, site)[0]) == (
+        "0dd9f597fca6d42b61a0da723a73167f7f8841df62560c3f467b6b65e460c1e8"
+    )
+    clock = Clock()
+    ledger, _ = desk_ledger(tmp_path / "old.sqlite", clock)
+    key = uuid4()
+    ledger.exercise(key)
+    old = archive(f"cu-demo-{key}")
+    task = ledger.publish(key, old)
+    assert "reference" not in task["decision"]["source"]
+    assert (
+        ledger.replay_comparison("forecast-1", lambda _: old)["decision_sha256"]
+        == (task["decision_sha256"])
+    )
+    assert not task["can_approve"]
+    with pytest.raises(Refused, match="hors flux"):
+        ledger.approve("forecast-1", task["digest"])
+
+
+def test_reference_head_conflict_is_sticky_until_a_later_cutoff(tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    from services.cu_sandbox import reference
+
+    path = create(tmp_path / "h4.sqlite")
+    at = datetime(2026, 12, 1, 8, tzinfo=UTC)
+
+    def advance(when: datetime, content: str) -> int | None:
+        with closing(sqlite3.connect(path)) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            return reference.advance(db, "k", when, content, content)
+
+    store = SqliteReference(path)
+    assert advance(at, "a") == 1 and not store.head("k").conflict  # type: ignore[union-attr]
+    assert advance(at, "a") == 1  # identical resend
+    assert advance(at, "b") == 2 and store.head("k").conflict  # type: ignore[union-attr]
+    assert advance(at, "b") == 2 and advance(at, "a") == 3
+    assert store.head("k").conflict  # type: ignore[union-attr]
+    assert advance(at - timedelta(minutes=1), "old") is None
+    assert advance(at + timedelta(minutes=1), "c") == 4
+    assert not store.head("k").conflict  # type: ignore[union-attr]

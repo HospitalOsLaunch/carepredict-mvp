@@ -17,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from services.cu_sandbox import decisions, pressure, replay
 from services.cu_sandbox.ledger import Ledger, Refused
+from services.cu_sandbox.reference import Reference, Unavailable
 from services.cu_sandbox.workflows import CASES, CLEANING, MODEL, layout
 
 PRIVATE = {
@@ -66,8 +67,9 @@ def register_computer_use_routes(
     clock: Callable[[], datetime],
     database: Path,
     archive: Callable[[str], dict[str, Any] | None],
+    reference: Reference | None = None,
 ) -> None:
-    ledger = Ledger(database, clock)
+    ledger = Ledger(database, clock, reference or Unavailable())
 
     def safe(call: Callable[[], Mapping[str, Any]]) -> dict[str, Any]:
         try:
@@ -170,6 +172,14 @@ def register_computer_use_routes(
         if not ledger.operator_ok(operator, episode=forecast_id):
             raise HTTPException(403, "Autorisation opérateur requise.")
         return safe(lambda: ledger.approve(forecast_id, body.digest))
+
+    @app.post("/hybrid/cu/tasks/{forecast_id}/resume-readback")
+    def resume_readback(
+        forecast_id: str, body: Approval, operator: str = Header(default="", alias="X-CU-Operator")
+    ) -> dict[str, Any]:
+        if not ledger.operator_ok(operator, episode=forecast_id):
+            raise HTTPException(403, "Autorisation opérateur requise.")
+        return safe(lambda: ledger.resume_readback(forecast_id, body.digest))
 
     @app.get("/hybrid/cu/tasks/{forecast_id}/replay")
     def playback(
@@ -281,6 +291,12 @@ document.querySelector("[data-cu-id=submit]").addEventListener("click", async ()
                 "X-Frame-Options": "DENY",
             },
         )
+
+    @app.get("/hybrid/cu/desk/{forecast_id}/reference")
+    def reference_check(
+        forecast_id: str, x_cu_lease: str = Header(alias="X-CU-Lease")
+    ) -> dict[str, str]:
+        return safe(lambda: ledger.reference_check(forecast_id, x_cu_lease))
 
     @app.post("/hybrid/cu/desk/{forecast_id}/apply")
     def apply_control(

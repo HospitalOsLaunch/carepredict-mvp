@@ -13,6 +13,7 @@ from typing import Any, Literal
 import numpy as np
 
 from hospitalos.operational.contract import instant
+from services.cu_sandbox import reference
 
 from .calibration import residual_history
 from .learning import OnlineWorld, decode_blob, encode_blob, load_net, scenario_channel
@@ -407,6 +408,17 @@ def issue(
             bundle_id=bundle_id(model_hash, head_hash, calibration_hash),
             **provenance,
         )
+        # Replays never become the operational reference that authorises a desk write.
+        result.update(reference_scope=None, reference_key=None, reference_revision=None)
+        if mode == "live":
+            result["reference_input_sha256"] = _sha(
+                _source_json({**source, "flow_readout": result["flow_readout"]}).encode()
+            )
+            result["reference_scope"] = reference.scope_of(result)
+            result["reference_key"] = reference.key_of(result["reference_scope"])
+            result["reference_revision"] = reference.advance(
+                db, result["reference_key"], cutoff, reference.content_sha(result), fid
+            )
         db.execute(
             "INSERT INTO scenario_issues VALUES(?,?,?,?,?,?,?)",
             (
