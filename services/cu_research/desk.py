@@ -4,13 +4,13 @@ from __future__ import annotations
 
 import hashlib
 import re
+from collections.abc import Mapping
 from contextlib import ExitStack
 from dataclasses import dataclass
 from importlib import import_module
 from types import TracebackType
-from typing import Any
+from typing import Any, Protocol
 
-from services.cu_research.fixtures import Case
 from services.cu_sandbox.decisions import digest
 from services.cu_sandbox.replay import image_ok
 
@@ -32,8 +32,13 @@ class Observation:
     png: bytes
 
 
+class Documents(Protocol):
+    @property
+    def pages(self) -> Mapping[str, str]: ...
+
+
 class Desk:
-    def __init__(self, case: Case, executable_path: str | None = None):
+    def __init__(self, case: Documents, executable_path: str | None = None):
         self._pages = dict(case.pages)
         if not self._pages or any(not re.fullmatch(r"[a-zA-Z0-9_-]+", k) for k in self._pages):
             raise ValueError("Clé d’écran fictif invalide.")

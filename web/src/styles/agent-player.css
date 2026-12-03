@@ -5,6 +5,11 @@
 .cu-header { justify-content: space-between; }
 .cu-header small { font-size: var(--t-xs); font-weight: 700; color: var(--ink-3); letter-spacing: .06em; }
 .cu-badge { border-radius: var(--r-sm); padding: 4px 8px; background: var(--well); color: var(--ink-2); }
+.cu-memory { display: grid; gap: var(--s2); overflow-wrap: anywhere; }
+.cu-memory dl { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); margin: 0; }
+.cu-memory dt { color: var(--ink-3); font-size: var(--t-xs); font-weight: 700; }
+.cu-memory dd { margin: 0; }
+.cu-memory ol { padding-left: 1.6rem; }
 .cu-viewport { background: var(--well); min-height: 7rem; display: grid; place-items: center;
   padding: clamp(4px, 2vw, 18px); border-radius: var(--r-sm); text-align: center; }
 .cu-frame { position: relative; width: min(100%, 720px); }

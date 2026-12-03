@@ -1,19 +1,31 @@
 from __future__ import annotations
 
 import json
+import os
+import socket
+import threading
+from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+import uvicorn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from services.api.computer_use_routes import register_computer_use_routes
-from services.cu_sandbox.controller import Decision, Qwen27B, Snapshot, execute
+from services.cu_research.desk import Desk as DirectoryDesk
+from services.cu_research.desk import Observation
+from services.cu_research.planner import View
+from services.cu_sandbox.controller import Decision, Qwen27B, Snapshot, WorkerMemory, execute
 from services.cu_sandbox.ledger import Ledger, Refused
+from services.cu_sandbox.portal import DIRECTORY, HOME, catalog
 from services.cu_sandbox.reference import SqliteReference, create, record
+from services.cu_sandbox.worker import PlaywrightDesk
+from services.cu_sandbox.workflows import CASES
 
 
 class Clock:
@@ -304,6 +316,98 @@ def test_qwen_loop_can_only_click_the_approved_sequence(tmp_path: Path) -> None:
     assert second.view("forecast-2")["attempts"][-1]["status"] == "not_written"
 
 
+@pytest.fixture
+def cleaning_workstation(tmp_path: Path) -> Iterator[tuple[Ledger, str]]:
+    if os.getenv("HOSPITALOS_CU_BROWSER_TEST") != "1":
+        pytest.skip("requires Chromium")
+    ledger, clock, _ = prepared(tmp_path)
+    app = FastAPI()
+    register_computer_use_routes(app, clock, ledger.path, lambda _: None, ledger.reference)
+    server = uvicorn.Server(uvicorn.Config(app, log_level="error", access_log=False))
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        sock.listen()
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        try:
+            yield ledger, f"http://127.0.0.1:{sock.getsockname()[1]}"
+        finally:
+            server.should_exit = True
+            thread.join(5)
+
+
+def test_wrong_first_link_allows_reapproval_and_one_verified_cleaning_order(
+    cleaning_workstation: tuple[Ledger, str],
+) -> None:
+    class WrongTurn(ExactPlanner):
+        def navigate(self, view: View, memory: WorkerMemory) -> str:
+            if view.title == HOME:
+                return CASES["publish_relief_mission"].title
+            return HOME
+
+    ledger, origin = cleaning_workstation
+    worker = Ledger(ledger.path, ledger.clock)
+    ep = "forecast-1"
+    approved = ledger.view(ep)["digest"]
+    binary = os.getenv("CU_TEST_CHROMIUM")
+    ledger.approve(ep, approved)
+    with pytest.raises(Refused):
+        execute(worker, ep, WrongTurn(), PlaywrightDesk(origin, executable_path=binary))
+    failed = ledger.view(ep)
+    assert failed["phase"] == "review" and failed["receipt"] is None
+    assert failed["attempts"][-1]["status"] == "not_written"
+    assert not {"navigation_step", "submit_dispatched"} & {e["event"] for e in failed["events"]}
+
+    ledger.approve(ep, approved)
+    execute(worker, ep, ExactPlanner(), PlaywrightDesk(origin, executable_path=binary))
+    done = ledger.view(ep)
+    assert done["phase"] == "verified"
+    assert done["receipt"]["unit"] == "U1" and done["receipt"]["digest"] == approved
+    events = [e["event"] for e in done["events"]]
+    assert events.count("human_approved") == 2
+    assert events.count("submit_dispatched") == events.count("desk_registered") == 1
+    assert events.count("independent_readback") == 1
+
+
+def test_resume_rechecks_the_earlier_source_even_when_the_current_page_is_stable(
+    cleaning_workstation: tuple[Ledger, str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    ledger, origin = cleaning_workstation
+    worker = Ledger(ledger.path, ledger.clock)
+    ep = "forecast-1"
+    task = ledger.view(ep)
+    book = catalog(task["intent"])
+    binary = os.getenv("CU_TEST_CHROMIUM")
+
+    class PauseAtDirectory(ExactPlanner):
+        def navigate(self, view: View, memory: WorkerMemory) -> str:
+            if view.title == DIRECTORY:
+                raise Refused("Pause après mémorisation du poste")
+            return book.action_title if view.title == HOME else DIRECTORY
+
+    ledger.approve(ep, task["digest"])
+    with pytest.raises(Refused, match="Pause"):
+        execute(worker, ep, PauseAtDirectory(), PlaywrightDesk(origin, executable_path=binary))
+    # Only the previously consulted source changes. The fixture version and cursor still match.
+    observe = DirectoryDesk.observe
+
+    def changed_source(desk: DirectoryDesk) -> Observation:
+        seen = observe(desk)
+        if seen.page == book.action_page:
+            return replace(seen, fingerprint="0" * 64)
+        return seen
+
+    monkeypatch.setattr(DirectoryDesk, "observe", changed_source)
+    ledger.approve(ep, task["digest"])
+    with pytest.raises(Refused, match="fiche à l’origine du poste mémorisé"):
+        execute(worker, ep, ExactPlanner(), PlaywrightDesk(origin, executable_path=binary))
+    result = ledger.view(ep)
+    assert result["phase"] == "review" and result["receipt"] is None
+    events = [e["event"] for e in result["events"]]
+    assert events.count("navigation_step") == 2
+    assert "navigation_ready" not in events and "submit_dispatched" not in events
+
+
 def test_unacknowledged_submit_is_never_reclicked(tmp_path: Path) -> None:
     ledger, _, _ = prepared(tmp_path)
     task = ledger.view("forecast-1")
@@ -326,7 +430,6 @@ def test_unacknowledged_submit_is_never_reclicked(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("outcome", ["desk_proof", "no_reply", "written_no_reply"])
 def test_dispatch_audit_and_recovery_through_controller(tmp_path: Path, outcome: str) -> None:
-    from collections.abc import Iterator
     from contextlib import contextmanager
 
     from services.cu_sandbox.reference import Head
@@ -625,3 +728,25 @@ def test_reference_head_conflict_is_sticky_until_a_later_cutoff(tmp_path: Path) 
     assert advance(at - timedelta(minutes=1), "old") is None
     assert advance(at + timedelta(minutes=1), "c") == 4
     assert not store.head("k").conflict  # type: ignore[union-attr]
+
+
+def test_completed_desk_cannot_offer_a_second_submission(
+    cleaning_workstation: tuple[Ledger, str],
+) -> None:
+    ledger, origin = cleaning_workstation
+    episode = "forecast-1"
+    ledger.approve(episode, ledger.view(episode)["digest"])
+    token = ledger.claim(episode)
+    assert token
+    desk = PlaywrightDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
+    try:
+        desk.open(episode, token)
+        desk.snapshot()
+        desk.click("priority-U1")
+        assert desk.snapshot().selected == "priority-U1"
+        desk.page.locator("[data-cu-status]").evaluate("el => el.textContent = el.dataset.after")
+        with pytest.raises(RuntimeError, match="verrouillé"):
+            desk.snapshot()
+        assert ledger.view(episode)["receipt"] is None
+    finally:
+        desk.close()

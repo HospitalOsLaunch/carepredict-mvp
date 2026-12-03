@@ -61,3 +61,65 @@ it("distinguishes no steps from denied access; neither opens a workstation", asy
   expect(await screen.findByRole("alert", {}, {timeout: 3000})).not.toBeNull();
   expect(view.container.querySelector("iframe, img")).toBeNull();
 });
+
+const goal = "Retrouver le poste de transport pour la demande T07.";
+const audit = (seq: number, event: string, detail: string) => ({
+  seq, at: "2026-12-01T08:01:00Z", event, detail,
+});
+const navigation = [
+  audit(70, "navigation_step", JSON.stringify({goal, link: "Répertoire", system: null, private: "interne"})),
+  audit(71, "navigation_step", "ancien format illisible"),
+  audit(72, "navigation_ready", JSON.stringify({goal, system: "Transport interne"})),
+  audit(73, "navigation_resumed", JSON.stringify({goal, system: "Transport interne"})),
+  audit(74, "other", "détail privé"),
+];
+
+it("plays directory frames without a click marker and shows only recorded, readable memory", async () => {
+  const task = vi.spyOn(api, "computerUseTask");
+  vi.spyOn(api, "computerUseReplay").mockResolvedValue(feed("verified", [
+    step(8, "navigate", {frame: 8}),
+    step(9, "inspect", {target: "move-T07"}),
+    step(10, "inspect", {target: "submit"}),
+  ]));
+  const frame = vi.spyOn(api, "computerUseFrame").mockResolvedValue(new Blob(["synthetic"]));
+  const create = URL.createObjectURL, revoke = URL.revokeObjectURL;
+  URL.createObjectURL = vi.fn(() => "blob:directory");
+  URL.revokeObjectURL = vi.fn();
+  try {
+    const view = render(<AgentPlayer {...grant} events={navigation} />);
+    await screen.findByRole("img");
+    expect(frame).toHaveBeenCalledWith(grant.episode, grant.viewer, 8, expect.any(AbortSignal));
+    expect(view.container.querySelector(".cu-pointer")).toBeNull();
+    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toMatch(/consulte le répertoire/);
+    expect(screen.getByText(goal)).not.toBeNull();
+    expect(screen.getByText("Transport interne")).not.toBeNull();
+    fireEvent.click(screen.getByText("Parcours enregistré"));
+    expect(screen.getByText("Lien suivi · Répertoire")).not.toBeNull();
+    expect(screen.getByText("Reprise du parcours · Transport interne")).not.toBeNull();
+    expect(view.container.textContent).not.toMatch(/ancien format|détail privé|"private"/);
+    fireEvent.click(screen.getByRole("button", {name: "Suivant"}));
+    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toMatch(/demande de transport T07/);
+    fireEvent.click(screen.getByRole("button", {name: "Suivant"}));
+    expect(screen.getByRole("slider").getAttribute("aria-valuetext")).toMatch(/avant de confirmer/);
+    expect(task).not.toHaveBeenCalled();
+    view.unmount();
+  } finally { URL.createObjectURL = create; URL.revokeObjectURL = revoke; }
+});
+
+it("recovers memory only for the authorized episode when reopening the player", async () => {
+  vi.spyOn(api, "computerUseReplay").mockResolvedValue(feed("verified", [step(8, "navigate")]));
+  const task = vi.spyOn(api, "computerUseTask").mockResolvedValue({
+    episode: grant.episode, intent: null, phase: "verified", digest: "test", reason: null,
+    can_approve: false, receipt: null, events: navigation,
+  });
+  const view = render(<AgentPlayer {...grant} />);
+  await screen.findByText(goal);
+  expect(task).toHaveBeenCalledWith(grant.episode, grant.viewer);
+  const other = {episode: "atelier-2", viewer: "b".repeat(64)};
+  vi.mocked(api.computerUseReplay).mockResolvedValue({
+    ...feed("verified", [step(9, "navigate")]), episode: other.episode,
+  });
+  view.rerender(<AgentPlayer {...other} />);
+  await waitFor(() => expect(task).toHaveBeenCalledWith(other.episode, other.viewer));
+  expect(screen.queryByText(goal)).toBeNull();
+});

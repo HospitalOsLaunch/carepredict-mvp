@@ -22,22 +22,34 @@ La règle métier, distincte du modèle de prévision, compare neuf opérations 
 
 Le parcours distinct **Plan de garde** ne propose de changer la priorité de bionettoyage que sur une comparaison H4 appariée, vérifiée et archivée (`change_supported`). Il n’autorise pas les autres opérations. Les exercices métier en bas de l’écran **Actions** fonctionnent sans prévision : ils enseignent des mécanismes sur fiches fictives et ne remplacent jamais une prévision H4 indisponible.
 
-Le modèle est `Qwen/Qwen3.5-27B`, appelé par une API compatible OpenAI. Il voit seulement la zone PNG autorisée du poste fictif et choisit un contrôle visible. Les paramètres métier viennent de la proposition figée par le serveur (archive H4 ou scénario d’atelier), jamais du modèle.
+Le modèle est `Qwen/Qwen3.5-27B`, appelé par une API compatible OpenAI. Il reçoit la capture autorisée, les choix visibles et la mémoire du passage. Les paramètres métier viennent de la proposition figée par le serveur (archive H4 ou scénario d’atelier), jamais du modèle.
 
 ## Boucle et responsabilités
 
 1. **Représenter** : `POST /hybrid/cu/exercises/{key}/context` journalise les faits structurés, leur date d’effet et leur réception serveur. Les deux dates doivent être connues à la coupure de prévision. Un changement de relève invalide l’ordre non écrit. Le bac à sable utilise des unités et objets fictifs, isolés par exercice.
 2. **Simuler et recommander** : `POST /hybrid/latent/scenarios` émet le bulletin. `POST /hybrid/cu/exercises/{key}/forecasts/{id}/recommend` relit l’archive serveur du même site ; il n’accepte ni risque ni gagnant dans la requête. Chaque option porte ses préconditions et son effet administratif immédiat. Le plan, les empreintes du modèle, des entrées, de l’archive et de l’ordre sont liés. `GET /hybrid/cu/tasks/{episode}/comparison-check` rejoue la comparaison sur les éléments figés ; un reçu ou un score fourni par l’agent ne suffit pas.
 3. Pour une première écriture H4, l’approbation exige la révision opérationnelle courante. Deux bulletins contradictoires au même instant suspendent cette décision jusqu’à un bulletin plus récent ; les preuves antérieures restent consultables. Le worker vérifie la référence avant son premier clic et le poste la verrouille jusqu’à la fin de sa transaction d’écriture. Une personne approuve l’empreinte exacte. Ce geste ne lance pas de clic dans la requête HTTP.
-4. Un worker séparé prend un bail de 90 secondes, ouvre Chromium et transmet uniquement les captures du poste fictif à Qwen.
-5. À chaque étape, le contrôleur exige l’empreinte de la capture, une confiance ≥ 0,80 et le contrôle attendu. Toute divergence retourne la tâche en revue humaine.
+4. Le worker prend un bail de 90 secondes pour consulter le catalogue fictif et effectuer la saisie. Il conserve ce délai pendant les appels au modèle.
+5. Le contrôleur lie chaque réponse à la capture et à la mémoire de la décision. Il exige une confiance ≥ 0,80. La consultation permet un lien visible unique. La saisie exige le contrôle exact de la commande approuvée.
 6. Dans l’atelier, l’écriture conditionnelle compare l’état réel de la fiche à l’état approuvé, puis inscrit sa modification et le reçu dans une seule transaction. Une fiche modifiée entre-temps provoque un refus. Le poste relit le résultat par une requête distincte et le registre vérifie à nouveau la fiche et le reçu. Un clic seul n’est jamais une preuve de réussite.
+
+## Mémoire du worker
+
+Le module `services.cu_sandbox.worker` utilise la navigation par défaut pour les neuf opérations et la priorité de bionettoyage du Plan de garde. Dans **Actions**, après approbation, ouvrir **Suivre l’agent en direct**. Le lecteur affiche la consigne, le poste retenu, les liens suivis et les captures de consultation.
+
+1. Dans un navigateur isolé, le worker affiche un répertoire fictif construit à partir des opérations du bac à sable. La disposition et l’ordre varient par exercice. Qwen choisit l’action dans le catalogue, lit sa fiche avec le contrôleur et rejoint l’annuaire. Le contrôleur extrait le nom du poste sur la fiche vérifiée. Qwen doit réutiliser cette information pour choisir le poste dans l’annuaire.
+2. Chaque transition validée est enregistrée dans le journal de l’épisode avec l’empreinte de la commande, la version du répertoire et les empreintes des deux écrans. Une erreur de destination laisse le dernier point de reprise utilisable. Le lecteur présente ces étapes comme des consultations.
+3. Le worker vérifie que la fiche de destination propose l’action approuvée. Il ferme le navigateur de consultation puis ouvre le poste de saisie de l’API dans un autre navigateur. Il contrôle la référence avant la consultation et après les décisions du modèle en saisie. La confirmation exige également une concordance entre le bouton sélectionné, le statut affiché et la commande.
+4. Après une interruption avant envoi, attendre l’expiration du bail si nécessaire et approuver à nouveau la commande encore valide dans le cockpit. Le worker relit la source du poste mémorisé et vérifie le dernier écran avant de continuer. La sélection éphémère de l’ancien navigateur doit être refaite. Une divergence du catalogue ou du contexte bloque la saisie.
+5. Si un reçu existe, **Reprendre la relecture** va directement au contrôle du reçu, même sans configuration Qwen. Un envoi incertain reste bloqué.
+
+Le parcours nominal comporte trois décisions de consultation et deux décisions de saisie. Les cinq inférences et le navigateur doivent tenir dans le bail pour terminer en un passage. Les tests de bout en bout emploient le vrai client HTTP avec un répondant déterministe local. La latence et le taux de réussite de Qwen restent à mesurer. Le [protocole de recherche](NAVIGATION_MEMOIRE.md) garde sa base SQLite dédiée et ses résultats de consultation séparés.
 
 ## Suivi et relecture
 
 **Suivre l’agent en direct** affiche les captures du worker, sa cible et la transcription horodatée. Cliquer sur **Pause**, déplacer le curseur ou choisir une étape pour revoir le passage à 1×, 2× ou 4×. Le marqueur de clic est positionné sur l’image qui a servi à la décision ; la vérification finale se réfère à la capture de relecture. Le lecteur ne prend jamais le contrôle. Si le worker ne tourne pas, il ne montre aucune scène inventée.
 
-Le dernier passage reste consultable après un rechargement dans le même onglet. Seule la capacité de lecture est conservée en session ; elle n’autorise ni approbation ni écriture. Le registre ne conserve que des empreintes des capacités. Un bail worker distinct est exigé pour la saisie. Les captures n’incluent ni la barre d’adresse, ni le reçu brut, ni les secrets ; aucune image n’est prise si le contrat d’écran n’est pas reconnu. Seules les origines de boucle locale sont acceptées pour le poste. Les données de lecture expirent après sept jours ; les enregistrements expirés sont purgés au démarrage ou à la création d’un nouvel exercice. Le journal de décision est distinct. Pas de gestion d’identités hospitalières ou multi-sites dans cette version.
+Le dernier passage reste consultable après un rechargement dans le même onglet. Seule la capacité de lecture est conservée en session ; elle n’autorise ni approbation ni écriture. Le registre ne conserve que des empreintes des capacités. Un bail worker distinct est exigé pour la saisie. Les captures n’incluent ni la barre d’adresse, ni le reçu brut, ni les secrets ; les captures de consultation sont limitées aux documents intégrés au répertoire. Le poste de saisie exige toujours une surface reconnue avant capture. Seules les origines de boucle locale sont acceptées pour le poste. Les données de lecture expirent après sept jours ; les enregistrements expirés sont purgés au démarrage ou à la création d’un nouvel exercice. Le journal de décision est distinct. Pas de gestion d’identités hospitalières ou multi-sites dans cette version.
 
 Les phases, empreintes et transitions sont conservées dans SQLite. Le cockpit et `GET /hybrid/cu/tasks/{episode}` restituent les tentatives dans l’ordre : **échec avant écriture**, **refus confirmé par le poste (aucune écriture)**, **envoi incertain**, **écriture enregistrée mais non vérifiée**, ou **réussite vérifiée par relecture**. Pour un reçu déjà inscrit, l’opérateur choisit **Reprendre la relecture** : le poste vérifie le reçu et l’approbation d’origine, sans nouveau clic de saisie ni nouvel événement d’approbation. Après une expiration de bail, seul un refus de première écriture prouvé par le poste et rattaché à cet envoi permet de conclure « non écrit ». Un envoi sans reçu ni preuve reste incertain et ne peut pas être répété. Un échec passé reste dans l’export JSON après une reprise réussie. L’effet sur la tension reste **non mesuré**, même en cas de réussite. Le token de bail et `QWEN_API_KEY` ne sont jamais envoyés au navigateur du cockpit ni au modèle.
 
@@ -66,6 +78,8 @@ playwright install chromium
 export HOSPITALOS_CU_BASE_URL=http://127.0.0.1:8000
 export QWEN_BASE_URL=https://qwen.example.internal
 export QWEN_API_KEY='...'
+# Facultatif si Chromium est déjà installé sur le système
+# export HOSPITALOS_CU_CHROMIUM=/chemin/vers/chromium
 python -m services.cu_sandbox.worker --once
 ```
 

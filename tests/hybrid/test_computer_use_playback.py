@@ -5,24 +5,30 @@ from __future__ import annotations
 import json
 import os
 import socket
+import subprocess
+import sys
 import tempfile
 import threading
 import time
 import unittest
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
+from urllib.error import HTTPError
 from uuid import uuid4
 
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, Response
+from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 
 from services.api.computer_use_routes import register_computer_use_routes
+from services.cu_research.planner import View
 from services.cu_sandbox import pressure
-from services.cu_sandbox.controller import Decision, Snapshot, execute
+from services.cu_sandbox.controller import Decision, Qwen27B, Snapshot, WorkerMemory, execute
 from services.cu_sandbox.decisions import digest
 from services.cu_sandbox.ledger import Ledger, Refused
 from services.cu_sandbox.reference import Head, SqliteReference, create, record
@@ -30,12 +36,17 @@ from services.cu_sandbox.worker import PlaywrightDesk
 from services.cu_sandbox.workflows import CASES
 
 
-class FixturePlanner:
-    """Deliberately deterministic, not a claim about Qwen's visual performance."""
-
-    def choose(self, snapshot: Snapshot, intent: dict[str, str], expected: str) -> Decision:
-        assert snapshot.synthetic_surface and snapshot.action == intent["action"]
-        return Decision(expected, snapshot.sha256, 1.0)
+def fixture_choice(context: dict[str, Any]) -> str:
+    """Stateless model double. Only the supplied memory resolves the directory."""
+    if context["mode"] == "write":
+        return str(context["expected"])
+    links = context["links"]
+    if "Annuaire des postes" in links:
+        return "Annuaire des postes"
+    if context["title"] == "Annuaire des postes":
+        return str(context["system"]) if context["system"] in links else ""
+    candidates = [label for label in links if label in context["goal"]]
+    return str(candidates[0]) if len(candidates) == 1 else ""
 
 
 def forecast_fixture(site: str, now: datetime) -> dict[str, Any]:
@@ -738,8 +749,23 @@ class PlaybackTest(unittest.TestCase):
         self.assertEqual(events.count("desk_registered"), 1)
         self.assertIn("readback_requested", events)
 
-    @unittest.skipUnless(os.getenv("HOSPITALOS_CU_BROWSER_TEST"), "requires Chromium")
-    def test_real_browser_nine_operations_and_readback_only_retry(self) -> None:
+    @contextmanager
+    def serve(self) -> Iterator[tuple[str, list[dict[str, Any]]]]:
+        prompts: list[dict[str, Any]] = []
+
+        @self.app.post("/v1/chat/completions")
+        def completions(body: dict[str, Any]) -> dict[str, Any]:
+            content = body["messages"][0]["content"]
+            self.assertTrue(content[1]["image_url"]["url"].startswith("data:image/png;base64,"))
+            context = json.loads(content[0]["text"].splitlines()[-1])
+            prompts.append(context)
+            decision = {
+                "target": fixture_choice(context),
+                "screen_sha256": context["screen_sha256"],
+                "confidence": 0.95,
+            }
+            return {"choices": [{"message": {"content": json.dumps(decision)}}]}
+
         sock = socket.socket()
         sock.bind(("127.0.0.1", 0))
         sock.listen(16)
@@ -753,24 +779,58 @@ class PlaybackTest(unittest.TestCase):
                     break
                 time.sleep(0.01)
             self.assertTrue(server.started)
+            yield origin, prompts
+        finally:
+            server.should_exit = True
+            worker.join(5)
+            sock.close()
+
+    @unittest.skipUnless(os.getenv("HOSPITALOS_CU_BROWSER_TEST"), "requires Chromium")
+    def test_real_browser_nine_operations_and_readback_only_retry(self) -> None:
+        with self.serve() as (origin, prompts):
+            planner = Qwen27B(origin, "local-fixture")
             for action, case in CASES.items():
                 with self.subTest(action=action):
+                    prompts.clear()
                     ex, task = self.stage(action)
                     ep = task["episode"]
                     desk = PlaywrightDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
-                    execute(self.ledger, ep, FixturePlanner(), desk)
+                    execute(self.ledger, ep, planner, desk)
                     grant = {"X-CU-Viewer": ex["viewer_token"]}
                     url = f"/hybrid/cu/tasks/{ep}/replay"
                     feed = self.client.get(url, headers=grant).json()
                     self.assertEqual(feed["phase"], "verified")
                     steps = feed["steps"]
                     kinds = [s["kind"] for s in steps]
-                    expected = ["start", "inspect", "click", "inspect", "click", "receipt"]
+                    expected = [
+                        "start",
+                        *(["navigate"] * 4),
+                        "inspect",
+                        "click",
+                        "inspect",
+                        "click",
+                        "receipt",
+                    ]
                     self.assertEqual(kinds, [*expected, "verified"])
+                    self.assertEqual([p["mode"] for p in prompts], ["navigate"] * 3 + ["write"] * 2)
+                    self.assertEqual(len({p["goal"] for p in prompts}), 1)
+                    self.assertIn(case.title, prompts[0]["goal"])
+                    self.assertIn(case.choice, prompts[0]["goal"])
+                    self.assertIsNone(prompts[0]["system"])
+                    self.assertEqual([p["system"] for p in prompts[2:]], [case.system] * 3)
+                    self.assertNotIn("Poste responsable :", prompts[2]["text"])
+                    self.assertEqual(fixture_choice(dict(prompts[2], system=None, history=[])), "")
+                    self.assertTrue(all("expected" not in p for p in prompts[:3]))
+                    self.assertEqual(prompts[4]["history"][:-1], prompts[3]["history"])
+                    self.assertIn(case.choice, prompts[4]["history"][-1])
+                    navigation = [s for s in steps if s["kind"] == "navigate"]
+                    self.assertEqual(len({s["frame"] for s in navigation}), 4)
+                    self.assertTrue(all(s["target"] is None for s in navigation))
                     clicks = [s for s in steps if s["kind"] == "click"]
                     self.assertEqual([s["target"] for s in clicks], [case.target, "submit"])
                     for step in clicks:
                         self.assertTrue(0 < step["px"] < 1 and 0 < step["py"] < 1)
+                    for step in [*navigation, *clicks]:
                         image = self.client.get(f"{url}/frames/{step['frame']}", headers=grant)
                         self.assertEqual(image.headers["content-type"], "image/png")
                         self.assertGreater(len(image.content), 1024)
@@ -789,7 +849,9 @@ class PlaybackTest(unittest.TestCase):
             self.assertEqual(resume.status_code, 200, resume.text)
             self.assertEqual(resume.json()["phase"], "readback_queued")
             desk = PlaywrightDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
-            execute(self.ledger, ep, FixturePlanner(), desk)
+            prompts.clear()
+            execute(self.ledger, ep, planner, desk)
+            self.assertEqual(prompts, [])
             grant = {"X-CU-Viewer": ex["viewer_token"]}
             feed = self.client.get(f"/hybrid/cu/tasks/{ep}/replay", headers=grant).json()
             kinds = [s["kind"] for s in feed["steps"]]
@@ -800,8 +862,6 @@ class PlaybackTest(unittest.TestCase):
 
             # B reaches the engine store but never the cockpit or the worker queue.
             # The real preflight must get a 409 before Playwright sends even the first click.
-            from urllib.error import HTTPError
-
             _, stale = self.stage("open_surge_reception")
             stale_ep = stale["episode"]
             archive = self.archives[stale["intent"]["forecast_id"]]
@@ -817,14 +877,156 @@ class PlaybackTest(unittest.TestCase):
             desk = CountingDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
             queue = Ledger(self.path, lambda: self.clock)  # real worker: no local reference
             with self.assertRaises(HTTPError) as refused:
-                execute(queue, stale_ep, FixturePlanner(), desk)
+                execute(queue, stale_ep, planner, desk)
             self.assertEqual(refused.exception.code, 409)
             self.assertEqual(clicks_sent, [])
             result = self.ledger.view(stale_ep)
             self.assertIsNone(result["receipt"])
             self.assertEqual(result["attempts"][-1]["status"], "not_written")
             self.assertNotIn("submit_dispatched", [event["event"] for event in result["events"]])
-        finally:
-            server.should_exit = True
-            worker.join(5)
-            sock.close()
+            self.assertEqual(prompts, [])
+
+    @unittest.skipUnless(os.getenv("HOSPITALOS_CU_BROWSER_TEST"), "requires Chromium")
+    def test_new_h4_after_selection_blocks_the_confirmation_click(self) -> None:
+        action = "reserve_bed_for_transfer"
+        ex, task = self.stage(action)
+        ep = task["episode"]
+        archive = self.archives[task["intent"]["forecast_id"]]
+        with self.serve() as (origin, prompts):
+            planner = Qwen27B(origin, "local-fixture")
+            decide = planner.choose
+
+            def supersede(snapshot: Snapshot, intent: dict[str, str], expected: str) -> Decision:
+                decision = decide(snapshot, intent, expected)
+                if expected == "submit":
+                    self.clock += timedelta(seconds=30)
+                    self.emit(self.bulletin_b(archive, self.clock))
+                return decision
+
+            desk = PlaywrightDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
+            queue = Ledger(self.path, lambda: self.clock)
+            with (
+                patch.object(planner, "choose", side_effect=supersede),
+                patch.object(desk, "click", wraps=desk.click) as click,
+                self.assertRaises(HTTPError) as refused,
+            ):
+                execute(queue, ep, planner, desk)
+            self.assertEqual(refused.exception.code, 409)
+            click.assert_called_once_with(CASES[action].target)
+            self.assertEqual(prompts[-1]["expected"], "submit")
+            state = self.ledger.view(ep)
+            events = [event["event"] for event in state["events"]]
+            self.assertIn("navigation_selected", events)
+            self.assertNotIn("submit_dispatched", events)
+            self.assertNotIn("desk_registered", events)
+            self.assertIsNone(state["receipt"])
+            self.assertEqual(state["attempts"][-1]["status"], "not_written")
+            feed = self.client.get(
+                f"/hybrid/cu/tasks/{ep}/replay", headers={"X-CU-Viewer": ex["viewer_token"]}
+            ).json()
+            clicks = [step["target"] for step in feed["steps"] if step["kind"] == "click"]
+            self.assertEqual(clicks, [CASES[action].target])
+
+    @unittest.skipUnless(os.getenv("HOSPITALOS_CU_BROWSER_TEST"), "requires Chromium")
+    def test_worker_cli_resumes_directory_then_only_rereads_a_registered_order(self) -> None:
+        # The first process uses an earlier clock so its abandoned lease has expired when
+        # the actual CLI starts. The H4 bulletin remains valid for the approved operation.
+        self.clock = datetime.now(UTC) - timedelta(minutes=3)
+        sends: list[str] = []
+        interrupt_readback = True
+
+        @self.app.middleware("http")
+        async def observe_desk(
+            request: Request, call_next: Callable[[Request], Awaitable[Response]]
+        ) -> Response:
+            path = request.url.path
+            if request.method == "POST" and path.endswith("/apply"):
+                sends.append(path)
+            response = await call_next(request)
+            if interrupt_readback and sends and path.endswith("/receipt"):
+                return JSONResponse({"unverified": True})
+            return response
+
+        with self.serve() as (origin, prompts):
+            action = "send_orientation_request"
+            ex, task = self.stage(action)
+            ep = task["episode"]
+            planner = Qwen27B(origin, "local-fixture")
+            navigate = planner.navigate
+
+            def interrupt(view: View, memory: WorkerMemory) -> str:
+                if len(prompts) == 2:
+                    raise KeyboardInterrupt
+                return navigate(view, memory)
+
+            queue = Ledger(self.path, lambda: self.clock)
+            desk = PlaywrightDesk(origin, executable_path=os.getenv("CU_TEST_CHROMIUM"))
+            with (
+                patch.object(planner, "navigate", side_effect=interrupt),
+                self.assertRaises(KeyboardInterrupt),
+            ):
+                execute(queue, ep, planner, desk)
+            interrupted = self.ledger.view(ep)
+            events = [e["event"] for e in interrupted["events"]]
+            self.assertEqual(events.count("navigation_step"), 2)
+            self.assertNotIn("navigation_ready", events)
+            self.assertNotIn("submit_dispatched", events)
+            self.assertEqual(sends, [])
+            self.assertIsNone(interrupted["receipt"])
+
+            self.clock = datetime.now(UTC)
+            self.assertEqual(self.ledger.approved(), [])
+            self.assertEqual(self.ledger.view(ep)["phase"], "review")
+            operator = {"X-CU-Operator": ex["operator_token"]}
+            digest_body = {"digest": task["digest"]}
+            url = f"/hybrid/cu/tasks/{ep}"
+            approved = self.client.post(url + "/approve", headers=operator, json=digest_body)
+            self.assertEqual(approved.status_code, 200, approved.text)
+            env = {
+                **os.environ,
+                "HOSPITALOS_CU_DB": str(self.path),
+                "HOSPITALOS_CU_BASE_URL": origin,
+                "QWEN_BASE_URL": origin,
+                "QWEN_API_KEY": "local-fixture",
+            }
+            if binary := os.getenv("CU_TEST_CHROMIUM"):
+                env["HOSPITALOS_CU_CHROMIUM"] = binary
+            cmd = [sys.executable, "-m", "services.cu_sandbox.worker", "--once"]
+            subprocess.run(cmd, env=env, check=True, timeout=90)
+
+            held = self.ledger.view(ep)
+            self.assertEqual(held["phase"], "review")
+            self.assertIsNotNone(held["receipt"])
+            self.assertEqual(held["attempts"][-1]["status"], "unverified_write")
+            self.assertEqual([p["mode"] for p in prompts], ["navigate"] * 3 + ["write"] * 2)
+            directory = prompts[2]
+            self.assertEqual(directory["goal"], prompts[0]["goal"])
+            self.assertEqual(directory["system"], CASES[action].system)
+            self.assertNotIn("Poste responsable :", directory["text"])
+            self.assertEqual(fixture_choice(dict(directory, system=None, history=[])), "")
+            self.assertEqual(len(directory["history"]), 2)
+
+            interrupt_readback = False
+            resume = self.client.post(url + "/resume-readback", headers=operator, json=digest_body)
+            self.assertEqual(resume.status_code, 200, resume.text)
+            # Receipt recovery remains available even when the model service is deconfigured.
+            del env["QWEN_BASE_URL"], env["QWEN_API_KEY"]
+            subprocess.run(cmd, env=env, check=True, timeout=90)
+            final = self.ledger.view(ep)
+            self.assertEqual(final["phase"], "verified")
+            self.assertEqual(final["receipt"], held["receipt"])
+            self.assertEqual(sends, [f"/hybrid/cu/desk/{ep}/apply"])
+            self.assertEqual(len(prompts), 5)
+            events = [e["event"] for e in final["events"]]
+            self.assertEqual(events.count("human_approved"), 2)
+            self.assertEqual(events.count("navigation_step"), 3)
+            for name in (
+                "navigation_resumed",
+                "navigation_ready",
+                "navigation_selected",
+                "submit_dispatched",
+                "desk_registered",
+                "readback_requested",
+                "independent_readback",
+            ):
+                self.assertEqual(events.count(name), 1, name)
