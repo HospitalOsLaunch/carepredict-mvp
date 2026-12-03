@@ -33,8 +33,9 @@ class Choice:
 def _words(text: str) -> str:
     """Fold accents, dashes and whitespace for matching only. Return original labels."""
     chars = unicodedata.normalize("NFKD", text.casefold())
-    ascii_words = "".join(c for c in chars if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+", " ", ascii_words).strip()
+    unaccented = "".join(c for c in chars if not unicodedata.combining(c))
+    # Keep words from other scripts; removing them could silently accept an extra instruction.
+    return re.sub(r"[\W_]+", " ", unaccented).strip()
 
 
 def supports_goal(goal: str, subject: str) -> bool:
@@ -80,6 +81,15 @@ def read_circuit(subject: str, view: View) -> str | None:
     return None
 
 
+def read_meeting_point(circuit: str, view: View) -> str | None:
+    """Bind the visible field to an unambiguous heading and a single circuit record."""
+    if not _record(view.title, circuit, "C") or not re.search(r"\bcircuit\b", _words(view.title)):
+        return None
+    if set(re.findall(r"\bC[0-9]+\b", view.text.upper())) - {circuit}:
+        return None
+    return _field(view.text, r"(?:Point|Lieu) de rendez[- ]vous")
+
+
 def _select(view: View, *patterns: str) -> Choice:
     # More specific information wins, but two links at the same rank require review.
     for pattern in patterns:
@@ -113,9 +123,8 @@ def choose(goal: str, subject: str, view: View, memory: Memory) -> Choice:
     if not re.fullmatch(r"C[0-9]+", circuit):
         return Choice("stop", "Circuit mémorisé invalide.")
     if _record(view.title, circuit, "C") and re.search(r"\bcircuit\b", _words(view.title)):
-        answer = _field(view.text, r"(?:Point|Lieu) de rendez[- ]vous")
-        # A terminal observation mixing different circuit records cannot prove the answer.
-        if answer and not set(re.findall(r"\bC[0-9]+\b", view.text.upper())) - {circuit}:
+        answer = read_meeting_point(circuit, view)
+        if answer:
             return Choice("answer", answer)
         return Choice("stop", "Point de rendez-vous absent ou ambigu.")
     return _select(

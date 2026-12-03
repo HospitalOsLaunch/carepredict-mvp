@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 from collections.abc import Callable
 from typing import Any
 
@@ -10,7 +9,15 @@ from services.cu_research import ReaderUnavailable
 from services.cu_research.desk import Desk, Observation
 from services.cu_research.fixtures import Case, build_case
 from services.cu_research.journal import Episode, Journal, Mission
-from services.cu_research.planner import Choice, Memory, View, choose, read_circuit, supports_goal
+from services.cu_research.planner import (
+    Choice,
+    Memory,
+    View,
+    choose,
+    read_circuit,
+    read_meeting_point,
+    supports_goal,
+)
 from services.cu_sandbox.ledger import Refused
 
 MAX_DECISIONS = 12
@@ -52,11 +59,6 @@ def verify(
 ) -> bool:
     # The answer key is available to the verifier alone. Require a *previous* witnessed ticket,
     # its actual circuit, the matching destination sheet, and a fresh independent rendering.
-    fields = re.findall(
-        r"^[^\S\n]*(?:Point|Lieu) de rendez[- ]vous[^\S\n]*:[^\S\n]*([^\n]*)$",
-        reread.text,
-        flags=re.MULTILINE | re.IGNORECASE,
-    )
     source = episode.circuit_fact
     return (
         source is not None
@@ -65,7 +67,7 @@ def verify(
         and seen.page == reread.page == case.proof_page
         and seen.fingerprint == reread.fingerprint
         and answer == case.answer
-        and [value.strip() for value in fields] == [answer]
+        and read_meeting_point(case.circuit, public_view(reread, "dom")) == answer
     )
 
 
@@ -79,7 +81,10 @@ def follow(
     circuit: str | None,
 ) -> Episode:
     found = read_circuit(episode.mission.subject, view)
-    if found and circuit and found != circuit:
+    if found and (
+        (circuit is not None and found != circuit)
+        or read_circuit(episode.mission.subject, public_view(observed, "dom")) != found
+    ):
         return journal.append(episode, "nav_review", reason="conflicting_fact")
     try:
         desk.follow(link, observed.fingerprint)

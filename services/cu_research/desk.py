@@ -122,6 +122,8 @@ class Desk:
             target = self._urls.get(ORIGIN + href)
             if (
                 target is None
+                or not a.is_enabled()
+                or a.evaluate("link => Boolean(link.closest('[inert]'))")
                 or a.get_attribute("target") not in (None, "", "_self")
                 or a.get_attribute("download") is not None
             ):
@@ -145,6 +147,12 @@ class Desk:
         if observed.fingerprint != fingerprint or label not in links:
             raise ValueError("Le lien proposé ne correspond pas à l’écran observé.")
         index, dest = links[label]
-        self._page.locator("main:visible a[href]:visible").nth(index).click()
+        # Playwright's actionability wait can also expire for a visible but covered link.
+        # A disconnected/crashed browser raises a separate Playwright error and stays resumable.
+        timeout_error = import_module("playwright.sync_api").TimeoutError
+        try:
+            self._page.locator("main:visible a[href]:visible").nth(index).click()
+        except timeout_error:
+            raise ValueError("Le lien de consultation ne peut pas être activé.") from None
         if self._urls.get(self._page.url) != dest:
             raise ValueError("La navigation n’a pas atteint le document attendu.")

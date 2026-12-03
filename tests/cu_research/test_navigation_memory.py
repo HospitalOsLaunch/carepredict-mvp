@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import json
 import os
+import sqlite3
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from dataclasses import replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from threading import Barrier
 from typing import Any
 from unittest.mock import patch
+from uuid import uuid4
 
 import pytest
 
@@ -38,6 +41,63 @@ def test_research_rejects_an_existing_operational_database_without_modifying_it(
     before = path.read_bytes()
     with pytest.raises(Refused, match="dédié"):
         Journal(path)
+    assert path.read_bytes() == before
+
+
+def test_show_reads_a_readonly_file_while_another_writer_holds_the_lock(tmp_path: Path) -> None:
+    path = tmp_path / "archived #1.db"
+    episode = start(Journal(path), "cards", 0, "dom")
+    original = path.read_bytes()
+    with closing(sqlite3.connect(path)) as writer:
+        writer.execute("BEGIN IMMEDIATE")
+        path.chmod(0o444)
+        try:
+            output = subprocess.check_output(
+                [
+                    sys.executable,
+                    "-m",
+                    "services.cu_research",
+                    "--db",
+                    str(path),
+                    "show",
+                    str(episode.id),
+                ],
+                text=True,
+                timeout=15,
+            )
+        finally:
+            path.chmod(0o600)
+    assert json.loads(output)["goal"] == episode.mission.goal
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize("foreign_history", [False, True])
+def test_legacy_research_db_resumes_but_refuses_any_operational_data(
+    tmp_path: Path, foreign_history: bool
+) -> None:
+    path = tmp_path / "v1.db"
+    original = start(Journal(path), "cards", 0, "dom")
+    # Recreate the first prototype's valid on-disk layout: nav_format plus a full empty desk schema.
+    old = Ledger(path, lambda: datetime.now(UTC) - timedelta(days=10))
+    reopened = Journal(path, existing=True)
+    assert reopened.load(original.id) == original
+    paused = reopened.append(original, "nav_paused", reason="local_reader_unavailable")
+    assert reopened.load(original.id) == paused
+    if foreign_history:
+        with old.tx() as db:
+            old.event(db, "desk-example", "order_proposed")
+    else:
+        # A desk opened on the same legacy file. Merely inspecting it must never purge its readers.
+        old.exercise(uuid4(), viewer="v" * 64, operator="s" * 64)
+    before = path.read_bytes()
+    with pytest.raises(Refused, match="opérationnel"):
+        Journal(path, existing=True)
+    with pytest.raises(Refused, match="opérationnel"):
+        Journal(path)
+    with pytest.raises(Refused, match="opérationnel"):
+        reopened.load(original.id)
+    with pytest.raises(Refused, match="opérationnel"):
+        reopened.append(paused, "nav_review", reason="test")
     assert path.read_bytes() == before
 
 
@@ -83,7 +143,7 @@ def test_readback_requires_provenance_match_and_single_visible_field(tmp_path: P
     case = build_case("cards", 17)
     seen = Observation(
         case.proof_page,
-        "Circuit",
+        f"Circuit {case.circuit}",
         "Lieu de rendez-vous : " + case.answer,
         (),
         digest("screen"),
@@ -96,6 +156,11 @@ def test_readback_requires_provenance_match_and_single_visible_field(tmp_path: P
     assert verify(case, episode, seen, seen, case.answer)
     assert not verify(case, episode, seen, seen, case.answer + " !")
     assert not verify(case, episode, seen, replace(seen, fingerprint=digest("stale")), case.answer)
+    for title in ("Circuit", "Circuit C999", f"Circuit {case.circuit} et C999"):
+        contradictory = replace(seen, title=title)
+        assert not verify(case, episode, contradictory, contradictory, case.answer)
+    mixed = replace(seen, text=seen.text + "\nAutre circuit C999")
+    assert not verify(case, episode, mixed, mixed, case.answer)
     for extra in ("", "Autre destination", case.answer):
         duplicate = replace(seen, text=seen.text + "\nPoint de rendez-vous : " + extra)
         assert not verify(case, episode, duplicate, duplicate, case.answer)
@@ -121,9 +186,10 @@ def test_cli_resumes_in_a_new_process_after_the_fact_leaves_the_screen(tmp_path:
     assert trace[-1]["detail"]["fact_seq"] == trace[3]["seq"]
     assert cli("resume", done["id"], "--chromium", "/nonexistent") == done
     assert cli("show", done["id"])["journal"] == trace
-    with Journal(db, existing=True).ledger.reader() as conn:
-        for table in ("tasks", "desk_orders", "cu_dispatch_proofs"):
-            assert conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0] == 0
+    with closing(sqlite3.connect(db)) as conn:
+        assert {
+            r[0] for r in conn.execute("SELECT name FROM sqlite_schema WHERE type='table'")
+        } == {"audit", "nav_format"}
 
 
 @requires_browser

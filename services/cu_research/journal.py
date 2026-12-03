@@ -4,17 +4,42 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from contextlib import closing
+from collections.abc import Iterator
+from contextlib import closing, contextmanager
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from services.cu_sandbox.ledger import Ledger, Refused, canonical
+from services.cu_sandbox.ledger import (
+    AUDIT_TABLE,
+    Refused,
+    append_audit,
+    audit_transaction,
+    canonical,
+)
 
 PREFIX = "navigation-"
 FORMAT = "cu-navigation/v1"
+FOREIGN_AUDIT = "episode NOT GLOB 'navigation-*' OR event NOT GLOB 'nav_*'"
+# The first v1 release initialized the whole desk schema before recording nav_* events.
+# An empty legacy table can stay in place. Its contents always belong to the desk.
+LEGACY_TABLES = frozenset(
+    {
+        "exercises",
+        "tasks",
+        "desk_orders",
+        "cu_objects",
+        "cu_operators",
+        "cu_dispatch_proofs",
+        "cu_evidence",
+        "cu_snapshots",
+        "cu_results",
+        "cu_viewers",
+        "cu_steps",
+    }
+)
 
 
 class StaleRevision(Refused):
@@ -68,32 +93,77 @@ class Episode:
 
 class Journal:
     def __init__(self, path: Path, *, existing: bool = False):
-        # Ledger initialization prunes operational playback. Never open it on a desk DB.
-        if existing and not path.is_file():
-            raise Refused("Journal de recherche introuvable.")
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with closing(sqlite3.connect(path, timeout=5)) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            tables = {r[0] for r in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            if not tables and not existing:
-                db.execute("CREATE TABLE nav_format(version TEXT PRIMARY KEY)")
-                db.execute("INSERT INTO nav_format VALUES(?)", (FORMAT,))
-            elif "nav_format" not in tables or db.execute(
-                "SELECT version FROM nav_format"
-            ).fetchall() != [(FORMAT,)]:
-                raise Refused("Utiliser un fichier SQLite dédié à la recherche de navigation.")
-        self.ledger = Ledger(path, lambda: datetime.now(UTC))
+        self.path = path
+        if existing:
+            if not path.is_file():
+                raise Refused("Journal de recherche introuvable.")
+            with self._reader():
+                pass
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with audit_transaction(path) as db:
+                self._validate(db, initialize=True)
+
+    @staticmethod
+    def _validate(db: sqlite3.Connection, *, initialize: bool = False) -> None:
+        objects = db.execute(
+            "SELECT name,type FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*' AND type!='index'"
+        ).fetchall()
+        if not objects and initialize:
+            db.execute("CREATE TABLE nav_format(version TEXT PRIMARY KEY)")
+            db.execute("INSERT INTO nav_format VALUES(?)", (FORMAT,))
+            db.execute(AUDIT_TABLE)
+            db.execute("CREATE INDEX cu_audit_episode ON audit(episode,seq)")
+            # Keep isolation checks independent of the number of completed research episodes.
+            db.execute(f"CREATE INDEX nav_foreign_history ON audit(seq) WHERE {FOREIGN_AUDIT}")
+            return
+        tables = {r[0] for r in objects if r[1] == "table"}
+        if (
+            len(tables) != len(objects)
+            or not {"nav_format", "audit"} <= tables
+            or tables - LEGACY_TABLES - {"nav_format", "audit"}
+            or [r[0] for r in db.execute("SELECT version FROM nav_format")] != [FORMAT]
+        ):
+            raise Refused("Utiliser un fichier SQLite dédié à la recherche de navigation.")
+        # Only names from a fixed set become identifiers. Never purge or migrate a mixed DB.
+        if (
+            any(
+                db.execute(f"SELECT 1 FROM {table} LIMIT 1").fetchone()
+                for table in sorted(tables & LEGACY_TABLES)
+            )
+            or db.execute(f"SELECT 1 FROM audit WHERE {FOREIGN_AUDIT} LIMIT 1").fetchone()
+        ):
+            raise Refused("Le journal contient des données du poste opérationnel.")
+
+    @contextmanager
+    def _reader(self) -> Iterator[sqlite3.Connection]:
+        uri = self.path.resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True, timeout=5)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("BEGIN")
+            self._validate(db)
+            yield db
+
+    @contextmanager
+    def _writer(self) -> Iterator[sqlite3.Connection]:
+        with audit_transaction(self.path) as db:
+            self._validate(db)
+            yield db
 
     def start(self, mission: Mission) -> Episode:
         identifier = uuid4()
-        with self.ledger.tx() as db:
-            self.ledger.event(
-                db, PREFIX + str(identifier), "nav_started", canonical(asdict(mission))
+        with self._writer() as db:
+            append_audit(
+                db,
+                PREFIX + str(identifier),
+                datetime.now(UTC),
+                "nav_started",
+                canonical(asdict(mission)),
             )
         return self.load(identifier)
 
     def load(self, identifier: UUID) -> Episode:
-        with self.ledger.reader() as db:
+        with self._reader() as db:
             rows = db.execute(
                 "SELECT seq,at,event,detail FROM audit WHERE episode=? ORDER BY seq",
                 (PREFIX + str(identifier),),
@@ -113,11 +183,11 @@ class Journal:
             "nav_paused",
         }:
             raise Refused("Transition de navigation interdite.")
-        with self.ledger.tx() as db:
+        with self._writer() as db:
             current = db.execute("SELECT MAX(seq) FROM audit WHERE episode=?", (key,)).fetchone()
             if current[0] != episode.entries[-1].seq:
                 raise StaleRevision("Cet épisode a progressé dans une autre session.")
-            seq = self.ledger.event(db, key, event, canonical(detail))
-            at = db.execute("SELECT at FROM audit WHERE seq=?", (seq,)).fetchone()[0]
-            entry = Entry(seq, at, event, detail)
+            at = datetime.now(UTC)
+            seq = append_audit(db, key, at, event, canonical(detail))
+            entry = Entry(seq, at.isoformat(), event, detail)
         return Episode(episode.id, episode.mission, (*episode.entries, entry))

@@ -7,7 +7,7 @@ Ce prototype retrouve le point de rendez-vous d’un bon de transport fictif sur
 Depuis la racine du dépôt, utiliser Python 3.11 ou 3.12, Playwright et Chromium. Le mode `ocr` utilise Tesseract avec la langue `eng`. Pillow permet une seconde lecture agrandie. Pour la lecture du texte rendu, choisir `--perception dom`. Les documents du poste sont servis en mémoire, sans serveur web.
 
 ```bash
-python -m pip install -r services/cu_sandbox/requirements.txt Pillow
+python -m pip install -r services/cu_sandbox/requirements.txt Pillow "pydantic>=2.7,<3"
 python -m playwright install chromium
 
 demo_dir=$(mktemp -d)
@@ -31,8 +31,8 @@ On peut ajouter `--chromium /chemin/vers/chromium` aux commandes `start` et `res
 | Poste | Chromium affiche des documents HTML fictifs embarqués. Le contexte est hors ligne, JavaScript désactivé. Seuls les GET de documents connus dans la fenêtre principale sont servis. Le catalogue peut accueillir une nouvelle maquette via `case_factory` sans ajouter de parcours au décideur. |
 | Perception | Une capture PNG bornée, le titre, le texte et les libellés de liens visibles. En mode OCR, le titre et les faits viennent des pixels. Pour suivre un lien, son libellé doit aussi être ancré dans l’image et autorisé par le navigateur. |
 | Décision | La politique reçoit la consigne initiale, le sujet, l’observation, les liens suivis et le circuit retenu. Elle peut suivre un lien, fournir une réponse ou s’arrêter. Les clés des pages, le corrigé et le prochain clic attendu restent privés au contrôleur. |
-| Mémoire | `Ledger.event`, `Ledger.tx` et `Ledger.reader` de la PR #57 conservent l’objectif, la version du poste, les transitions, les empreintes des observations et la provenance du fait mémorisé. La reprise reconstruit l’état depuis ces événements dans un fichier SQLite dédié. |
-| Vérification | Le navigateur recontrôle l’empreinte avant le clic et l’écran obtenu après. À la fin, le contrôleur rouvre la fiche et exige un champ de rendez-vous unique. Il rapproche sa valeur du corrigé indépendant, de la page attendue et du circuit observé sur la fiche du bon. |
+| Mémoire | Le journal SQLite partage le schéma d’audit, l’insertion d’événements et les transactions de la PR #57. Il conserve l’objectif, la version du poste, les transitions, les empreintes des observations et la provenance du fait mémorisé. La reprise reconstruit l’état depuis ces événements. La commande `show` ouvre le fichier en lecture seule. La présence de données du cockpit dans le fichier bloque l’accès de recherche. |
+| Vérification | Le navigateur recontrôle l’empreinte avant le clic et l’écran obtenu après. Avant de mémoriser le circuit proposé, le contrôleur confirme sa présence unique sur le bon rendu. À la fin, il rouvre la fiche, contrôle l’identifiant du circuit affiché et exige un champ de rendez-vous unique. Il rapproche sa valeur du corrigé indépendant, de la page attendue et du circuit observé sur la fiche du bon. |
 
 Deux processus qui reprennent le même épisode peuvent chacun lire un écran fictif. L’ajout au journal compare la séquence attendue en transaction : un seul avance le point de reprise. Après une coupure avant enregistrement, la seule opération à rejouer est l’ouverture d’un document statique. Les refus permanents et les cycles aboutissent à `review`. Une panne du lecteur OCR ou du service d’inférence local conserve un point de reprise.
 

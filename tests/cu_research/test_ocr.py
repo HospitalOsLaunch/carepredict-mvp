@@ -8,13 +8,16 @@ import os
 import shutil
 import subprocess
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 from services.cu_research import ReaderUnavailable
-from services.cu_research.desk import Desk
+from services.cu_research.desk import Desk, Observation
 from services.cu_research.fixtures import LAYOUTS, build_case
+from services.cu_research.journal import Journal
 from services.cu_research.ocr import from_pixels, retry_view
 from services.cu_research.planner import Memory, View, choose, read_circuit
+from services.cu_research.runner import follow, start
 from services.cu_sandbox.ledger import Refused
 
 PNG = base64.b64decode(
@@ -119,3 +122,20 @@ class PixelReaderTest(unittest.TestCase):
                         memory = Memory(circuit, (*memory.history, decision.value))
                     else:
                         self.fail("Le parcours visuel a dépassé son budget.")
+
+
+def test_ocr_omitting_a_conflicting_source_field_cannot_commit_a_fact(tmp_path: Path) -> None:
+    journal = Journal(tmp_path / "source.sqlite")
+    episode = start(journal, "cards", 17, "ocr")
+    case = build_case("cards", 17)
+    title = f"Transport {case.subject}"
+    perceived = View(title, f"{title}\nCircuit : {case.circuit}", ("Accueil",), PNG)
+    original = Observation(
+        case.subject_page, title, perceived.text + "\nCircuit : C999", perceived.links, "stamp", PNG
+    )
+    desk = Mock(spec=Desk)
+    result = follow(journal, episode, desk, original, perceived, "Accueil", None)
+    assert result.status == "review"
+    assert result.entries[-1].detail["reason"] == "conflicting_fact"
+    assert result.circuit_fact is None
+    desk.follow.assert_not_called()

@@ -4,15 +4,19 @@ on:
   pull_request:
     paths:
       - 'services/cu_sandbox/**'
+      - 'services/cu_research/**'
       - 'services/api/computer_use_routes.py'
       - 'tests/hybrid/test_computer_use*.py'
+      - 'tests/cu_research/**'
       - '.github/workflows/computer-use-browser.yml'
   push:
     branches: [main]
     paths:
       - 'services/cu_sandbox/**'
+      - 'services/cu_research/**'
       - 'services/api/computer_use_routes.py'
       - 'tests/hybrid/test_computer_use*.py'
+      - 'tests/cu_research/**'
       - '.github/workflows/computer-use-browser.yml'
 
 permissions:
@@ -21,7 +25,7 @@ permissions:
 jobs:
   synthetic-workstations:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -43,3 +47,17 @@ jobs:
         run: |
           test -x "$CU_TEST_CHROMIUM"
           python -m pytest -q tests/hybrid/test_computer_use.py tests/hybrid/test_computer_use_playback.py
+      - name: Install local OCR and verify English language data
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng
+          tesseract --list-langs | grep -Fx eng
+          python -c "from PIL import Image"
+      - name: Type-check the research prototype and its tests
+        run: python -m mypy --strict services/cu_research tests/cu_research
+      - name: Verify read-only navigation, memory and recovery on unfamiliar fixtures
+        env:
+          HOSPITALOS_CU_BROWSER_TEST: '1'
+          CU_TEST_CHROMIUM: /usr/bin/google-chrome
+          PYTHONPATH: src:.
+        run: python -m pytest -q -rs tests/cu_research

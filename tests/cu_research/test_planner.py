@@ -64,7 +64,12 @@ def test_refuses_conflicting_memory_and_ambiguous_link_or_terminal_result() -> N
 
 @pytest.mark.parametrize(
     "unsupported",
-    [GOAL.replace("T81", "T810"), GOAL + " Puis modifier la fiche.", "Annuler le transport T81."],
+    [
+        GOAL.replace("T81", "T810"),
+        GOAL + " Puis modifier la fiche.",
+        GOAL + " 修改记录。",
+        "Annuler le transport T81.",
+    ],
 )
 def test_abstains_for_unrelated_or_extended_objective(unsupported: str) -> None:
     assert choose(unsupported, SUBJECT, screen("Accueil", "Transports"), EMPTY).kind == "stop"
