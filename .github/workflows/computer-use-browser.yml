@@ -46,7 +46,8 @@ jobs:
           PYTHONPATH: .
         run: |
           test -x "$CU_TEST_CHROMIUM"
-          python -m pytest -q tests/hybrid/test_computer_use.py tests/hybrid/test_computer_use_playback.py
+          python -m pytest -q tests/hybrid/test_computer_use.py tests/hybrid/test_computer_use_playback.py \
+            tests/hybrid/test_computer_use_model_memory.py tests/hybrid/test_computer_use_portal.py
       - name: Install local OCR and verify English language data
         run: |
           sudo apt-get update -qq

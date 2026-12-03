@@ -12,8 +12,16 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote, urlsplit
 
-from services.cu_sandbox.controller import NoRedirect, Snapshot, execute, planner_from_env
+from services.cu_sandbox.controller import (
+    NoRedirect,
+    Planner,
+    Snapshot,
+    WorkerMemory,
+    execute,
+    planner_from_env,
+)
 from services.cu_sandbox.ledger import Ledger
+from services.cu_sandbox.navigation import prepare as prepare_navigation
 from services.cu_sandbox.replay import image_ok
 from services.cu_sandbox.workflows import CASES, CLEANING, TARGETS, layout
 
@@ -54,7 +62,19 @@ class PlaywrightDesk:
         self.browser: Any = None
         self.page: Any = None
 
+    def _bind(self, episode: str, token: str) -> None:
+        self.desk_url = f"{self.base_url}/hybrid/cu/desk/{quote(episode, safe='')}"
+        self.token = token
+
+    def prepare(
+        self, ledger: Ledger, episode: str, token: str, intent: dict[str, str], planner: Planner
+    ) -> WorkerMemory:
+        self._bind(episode, token)
+        self.reference()
+        return prepare_navigation(ledger, episode, token, intent, planner, self.executable_path)
+
     def open(self, episode: str, token: str) -> None:
+        self._bind(episode, token)
         sync_playwright = import_module("playwright.sync_api").sync_playwright
         self.playwright = sync_playwright().start()
         self.browser = self.playwright.chromium.launch(
@@ -66,8 +86,6 @@ class PlaywrightDesk:
             device_scale_factor=1,
             service_workers="block",
         )
-        self.desk_url = f"{self.base_url}/hybrid/cu/desk/{quote(episode, safe='')}"
-        self.token = token
         allowed = {
             self.desk_url: "GET",
             self.desk_url + "/receipt": "GET",
@@ -118,10 +136,30 @@ class PlaywrightDesk:
             if not (0 <= x <= 1 and 0 <= y <= 1):
                 raise RuntimeError("Contrôle hors du poste.")
             points.append((str(name), x, y))
+        spec = layout(action)
+        status = surface.locator("[data-cu-status]").inner_text()
+        pressed = surface.locator('button[aria-pressed="true"]:visible')
+        selected = None
+        enabled = {point[0] for point in points}
+        if status == spec["after"]:
+            if enabled:
+                raise RuntimeError("Le poste déjà enregistré doit être verrouillé.")
+        elif status == spec["before"]:
+            if pressed.count() or "submit" in enabled:
+                raise RuntimeError("État initial du poste incohérent.")
+        else:
+            if pressed.count() != 1 or "submit" not in enabled:
+                raise RuntimeError("Sélection ambiguë sur le poste.")
+            selected = pressed.get_attribute("data-cu-id")
+            label = dict(spec["choices"]).get(selected or "")
+            if not label or selected not in enabled or status != f"Sélection : {label}":
+                raise RuntimeError("La sélection et le statut du poste divergent.")
         png: bytes = surface.screenshot(type="png", animations="disabled", scale="css")
         if not image_ok(png):
             raise RuntimeError("Capture hors limites.")
-        self.last = Snapshot(png, tuple(p[0] for p in points), tuple(points), True, action)
+        self.last = Snapshot(
+            png, tuple(p[0] for p in points), tuple(points), True, action, selected=selected
+        )
         return self.last
 
     def click(self, target: str) -> None:
@@ -136,7 +174,9 @@ class PlaywrightDesk:
         request = urllib.request.Request(
             self.desk_url + "/reference", headers={"X-CU-Lease": self.token}
         )
-        with urllib.request.build_opener(NoRedirect()).open(request, timeout=5) as response:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect()).open(
+            request, timeout=5
+        ) as response:
             if json.loads(response.read()) != {"status": "current"}:
                 raise RuntimeError("Ordre H4 non confirmé par le service de référence.")
 
@@ -163,19 +203,36 @@ def main() -> None:
     from datetime import UTC, datetime
 
     ledger = Ledger(Path(database), lambda: datetime.now(UTC))
-    planner = planner_from_env()
+    planner: Planner | None = None
+    model_error: str | None = None
     episodes = ledger.approved()
     if not episodes:
         return
     for episode in episodes:
+        # Receipt recovery must work even during a model outage. The atomic claim in execute
+        # independently checks the current phase and disallows writing on a readback lease.
+        if planner is None:
+            with ledger.reader() as db:
+                needs_model = ledger.order(db, episode) is None
+            if needs_model:
+                try:
+                    planner = planner_from_env()
+                except (RuntimeError, ValueError) as exc:
+                    model_error = str(exc)
+                    continue
         try:
-            processed = execute(ledger, episode, planner, PlaywrightDesk(base_url))
+            desk = PlaywrightDesk(
+                base_url, executable_path=os.environ.get("HOSPITALOS_CU_CHROMIUM")
+            )
+            processed = execute(ledger, episode, planner, desk)
         except Exception as exc:
             # One failed desk must not starve other approved episodes. Individual outcomes persist.
             logging.getLogger(__name__).warning("Revue du poste : %s", type(exc).__name__)
             processed = True
         if args.once and processed:
-            break
+            return
+    if model_error:
+        raise SystemExit(model_error)
 
 
 if __name__ == "__main__":

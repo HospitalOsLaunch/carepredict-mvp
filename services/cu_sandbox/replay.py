@@ -86,6 +86,7 @@ def append(
     if kind not in {
         "start",
         "resume",
+        "navigate",
         "inspect",
         "click",
         "receipt",

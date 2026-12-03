@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
-import type { AgentFeed, AgentStep } from "../api/types";
+import type { AgentFeed, AgentStep, ComputerUseTask } from "../api/types";
 import "../styles/agent-player.css";
 
 export interface Passage { episode: string; viewer: string }
@@ -28,7 +28,9 @@ function caption(s: AgentStep) {
   switch (s.kind) {
     case "start": return "Le worker prend en charge l’action approuvée.";
     case "resume": return "Reprise : relire le résultat sans répéter la saisie.";
-    case "inspect": return `Lecture de l’écran avant la sélection : ${target}.`;
+    case "navigate": return "L’agent consulte le répertoire des postes fictifs.";
+    case "inspect": return s.target === "submit" ? "L’agent vérifie l’écran avant de confirmer la demande."
+      : `Lecture de l’écran avant la sélection : ${target}.`;
     case "click": return `Clic effectué : ${target}.`;
     case "receipt": return "Le worker relit le résultat sur le poste fictif.";
     case "verified": return "Le registre confirme que le résultat correspond à la demande.";
@@ -69,12 +71,53 @@ function Capture({passage, step}: {passage: Passage; step?: AgentStep}) {
   </div>;
 }
 
-export function AgentPlayer(props: Passage & {refreshKey?: string}) {
+type PlayerProps = Passage & {refreshKey?: string; events?: ComputerUseTask["events"]};
+
+// The audit journal and visual recording have independent sequences. This summary
+// describes the whole passage, including when the viewer seeks to an earlier frame.
+function NavigationMemory({events}: {events: ComputerUseTask["events"]}) {
+  let goal = "";
+  let system = "";
+  const history: Array<{seq: number; text: string}> = [];
+  for (const {seq, event, detail} of events) {
+    if (!["navigation_step", "navigation_ready", "navigation_resumed"].includes(event)) continue;
+    let data: {goal?: unknown; system?: unknown; link?: unknown} | null;
+    try { data = JSON.parse(detail); } catch { continue; }
+    if (!data || typeof data.goal !== "string" || !data.goal.trim()) continue;
+    const desk = typeof data.system === "string" ? data.system.trim() : "";
+    let text: string;
+    if (event === "navigation_step") {
+      if (typeof data.link !== "string" || !data.link.trim()) continue;
+      text = `Lien suivi · ${data.link.trim()}`;
+    } else if (event === "navigation_ready") {
+      if (!desk) continue;
+      text = `Poste atteint · ${desk}`;
+    } else {
+      text = desk ? `Reprise du parcours · ${desk}` : "Reprise du parcours";
+    }
+    goal ||= data.goal.trim();
+    if (desk) system = desk;
+    history.push({seq, text});
+  }
+  if (!goal) return null;
+  return <div className="cu-memory">
+    <dl>
+      <div><dt>Consigne du passage</dt><dd>{goal}</dd></div>
+      {system && <div><dt>Poste mémorisé</dt><dd>{system}</dd></div>}
+    </dl>
+    <details><summary>Parcours enregistré</summary>
+      <ol>{history.map(item => <li key={item.seq}>{item.text}</li>)}</ol>
+    </details>
+  </div>;
+}
+
+export function AgentPlayer(props: PlayerProps) {
   return <ScopedPlayer key={props.episode + ":" + props.viewer} {...props} />;
 }
 
-function ScopedPlayer({episode, viewer, refreshKey}: Passage & {refreshKey?: string}) {
+function ScopedPlayer({episode, viewer, refreshKey, events}: PlayerProps) {
   const [steps, setSteps] = useState<AgentStep[]>([]);
+  const [savedEvents, setSavedEvents] = useState<ComputerUseTask["events"]>([]);
   const [phase, setPhase] = useState<AgentFeed["phase"] | null>(null);
   const [limit, setLimit] = useState(false);
   const [error, setError] = useState("");
@@ -125,6 +168,20 @@ function ScopedPlayer({episode, viewer, refreshKey}: Passage & {refreshKey?: str
     return () => { stopped = true; clearTimeout(timer); };
   }, [episode, viewer, retry, refreshKey]);
 
+  // The workshop already polls its task. A reopened recording only has a viewer grant.
+  const hasNavigation = steps.some(s => s.kind === "navigate");
+  useEffect(() => {
+    if (events || error || !hasNavigation) {
+      setSavedEvents([]);
+      return;
+    }
+    let disposed = false;
+    void api.computerUseTask(episode, viewer).then(task => {
+      if (!disposed) setSavedEvents(task.episode === episode ? task.events ?? [] : []);
+    }).catch(() => { if (!disposed) setSavedEvents([]); });
+    return () => { disposed = true; };
+  }, [episode, viewer, events, error, hasNavigation, steps.length, phase]);
+
   useEffect(() => {
     if (follow && followRef.current && steps.length) setIndex(steps.length - 1);
   }, [follow, steps.length]);
@@ -170,6 +227,7 @@ function ScopedPlayer({episode, viewer, refreshKey}: Passage & {refreshKey?: str
     {steps.length === 0 ? <p>{!phase ? "Recherche des étapes enregistrées…"
       : isLive ? "Aucun geste enregistré. Le lecteur ne lance pas l’agent."
       : "Aucune étape disponible pour ce passage."}</p> : <>
+      {!error && <NavigationMemory events={events ?? savedEvents} />}
       <Capture passage={{episode, viewer}} step={step} />
       <p className="cu-caption"><strong>{index + 1} / {steps.length}</strong> · {step && caption(step)}</p>
       <input type="range" min={0} max={steps.length - 1} value={index} aria-label="Position dans le passage"

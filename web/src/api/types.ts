@@ -556,7 +556,7 @@ export interface ComputerUseTask {
 export interface AgentStep {
   seq: number;
   at: string;
-  kind: "start" | "resume" | "inspect" | "click" | "receipt" | "verified" | "review" | "rejected";
+  kind: "start" | "resume" | "navigate" | "inspect" | "click" | "receipt" | "verified" | "review" | "rejected";
   target: string | null;
   px: number | null;
   py: number | null;

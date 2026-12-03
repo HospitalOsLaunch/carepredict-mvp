@@ -102,7 +102,8 @@ export function ComputerUse({ initial, viewer, operator }: { initial: ComputerUs
       {viewer && task.intent && <button className="btn btn--quiet" type="button" aria-expanded={watch}
         onClick={() => setWatch(v => !v)}>{watch ? "Fermer le lecteur" : active
           ? "Suivre l’agent en direct" : "Ouvrir le lecteur de l’agent"}</button>}
-      {viewer && watch && <AgentPlayer key={task.episode} episode={task.episode} viewer={viewer} refreshKey={task.phase} />}
+      {viewer && watch && <AgentPlayer key={task.episode} episode={task.episode} viewer={viewer}
+        refreshKey={task.phase} events={task.events} />}
     </div>
   </section>;
 }
