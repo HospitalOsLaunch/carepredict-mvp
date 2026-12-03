@@ -40,6 +40,29 @@ def moment(value: str) -> datetime:
     return parsed.astimezone(UTC)
 
 
+AUDIT_TABLE = """CREATE TABLE IF NOT EXISTS audit(
+    seq INTEGER PRIMARY KEY, episode TEXT NOT NULL, at TEXT NOT NULL,
+    event TEXT NOT NULL, detail TEXT NOT NULL)"""
+
+
+@contextmanager
+def audit_transaction(path: Path) -> Iterator[sqlite3.Connection]:
+    with closing(sqlite3.connect(path, timeout=5)) as db, db:
+        db.row_factory = sqlite3.Row
+        db.execute("PRAGMA foreign_keys=ON")
+        db.execute("BEGIN IMMEDIATE")
+        yield db
+
+
+def append_audit(db: sqlite3.Connection, episode: str, at: datetime, name: str, detail: str) -> int:
+    seq = db.execute(
+        "INSERT INTO audit(episode,at,event,detail) VALUES(?,?,?,?)",
+        (episode, at.isoformat(), name, detail),
+    ).lastrowid
+    assert seq is not None
+    return seq
+
+
 class Ledger:
     def __init__(
         self, path: Path, clock: Callable[[], datetime], reference: Reference | None = None
@@ -50,7 +73,7 @@ class Ledger:
         self.reference = reference
         path.parent.mkdir(parents=True, exist_ok=True)
         with self.tx() as db:
-            db.executescript("""
+            db.executescript(f"""
                 CREATE TABLE IF NOT EXISTS exercises(
                     key TEXT PRIMARY KEY, anchor TEXT NOT NULL, episode TEXT UNIQUE);
                 CREATE TABLE IF NOT EXISTS tasks(
@@ -62,9 +85,7 @@ class Ledger:
                     episode TEXT PRIMARY KEY REFERENCES tasks(episode), payload TEXT NOT NULL);
                 CREATE TABLE IF NOT EXISTS cu_operators(
                     exercise TEXT PRIMARY KEY REFERENCES exercises(key), verifier TEXT NOT NULL);
-                CREATE TABLE IF NOT EXISTS audit(
-                    seq INTEGER PRIMARY KEY, episode TEXT NOT NULL, at TEXT NOT NULL,
-                    event TEXT NOT NULL, detail TEXT NOT NULL);
+                {AUDIT_TABLE};
                 CREATE TABLE IF NOT EXISTS cu_dispatch_proofs(
                     dispatch_seq INTEGER PRIMARY KEY REFERENCES audit(seq),
                     lease_hash TEXT NOT NULL UNIQUE,
@@ -89,18 +110,11 @@ class Ledger:
 
     @contextmanager
     def tx(self) -> Iterator[sqlite3.Connection]:
-        with closing(sqlite3.connect(self.path, timeout=5)) as db, db:
-            db.row_factory = sqlite3.Row
-            db.execute("PRAGMA foreign_keys=ON")
-            db.execute("BEGIN IMMEDIATE")
+        with audit_transaction(self.path) as db:
             yield db
 
     def event(self, db: sqlite3.Connection, episode: str, name: str, detail: str = "") -> int:
-        seq = db.execute(
-            "INSERT INTO audit(episode,at,event,detail) VALUES(?,?,?,?)",
-            (episode, self.clock().isoformat(), name, detail),
-        ).lastrowid
-        assert seq is not None
+        seq = append_audit(db, episode, self.clock(), name, detail)
         marker = {
             "worker_claimed": "start",
             "readback_requested": "resume",

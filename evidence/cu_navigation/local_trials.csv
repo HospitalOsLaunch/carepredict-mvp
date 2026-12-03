@@ -1,0 +1,57 @@
+experiment,layout,seed,subject,perception,memory_delivered,fixture_sha256,expected,verified_answer,outcome,reason
+dom_ablation,cards,17,T39,dom,masked,b5fd519dca4588a52e4f6d6ad0e918125f2f40f7354c9ed5ac8fa8698ccb50a1,Passage ambre,,review,navigation_cycle
+dom_ablation,cards,17,T39,dom,full,b5fd519dca4588a52e4f6d6ad0e918125f2f40f7354c9ed5ac8fa8698ccb50a1,Passage ambre,Passage ambre,verified,
+dom_ablation,cards,2,T12,dom,masked,b1004e4249e7241f37f8a334ec35400b887b3e5e054c02fef1f0f7c75ea6c99c,Passage ambre,,review,navigation_cycle
+dom_ablation,cards,2,T12,dom,full,b1004e4249e7241f37f8a334ec35400b887b3e5e054c02fef1f0f7c75ea6c99c,Passage ambre,Passage ambre,verified,
+dom_ablation,cards,42,T82,dom,masked,1f841d17533a651e10279ab6a763320e49e3160c1198e6d853a936594e6b57ee,Galerie verte,,review,navigation_cycle
+dom_ablation,cards,42,T82,dom,full,1f841d17533a651e10279ab6a763320e49e3160c1198e6d853a936594e6b57ee,Galerie verte,Galerie verte,verified,
+dom_ablation,cards,73,T65,dom,masked,43d3706b0e5e53c28ffed7060435404a7aecd59dc1d3c5b958b87a295d9ca850,Quai bleu,,review,navigation_cycle
+dom_ablation,cards,73,T65,dom,full,43d3706b0e5e53c28ffed7060435404a7aecd59dc1d3c5b958b87a295d9ca850,Quai bleu,Quai bleu,verified,
+dom_ablation,table,17,T39,dom,masked,c8c18ef906314f42a31f028f221b847a973768c6877dac3ad96f0088568c65d6,Passage ambre,,review,no_grounded_link
+dom_ablation,table,17,T39,dom,full,c8c18ef906314f42a31f028f221b847a973768c6877dac3ad96f0088568c65d6,Passage ambre,Passage ambre,verified,
+dom_ablation,table,2,T12,dom,masked,f0bd08f5599e32b320171c9c4c379ea8b5871e8e7fd7cd22aa922e5014492928,Passage ambre,,review,no_grounded_link
+dom_ablation,table,2,T12,dom,full,f0bd08f5599e32b320171c9c4c379ea8b5871e8e7fd7cd22aa922e5014492928,Passage ambre,Passage ambre,verified,
+dom_ablation,table,42,T82,dom,masked,22b8b98c296f4364a0b57ca66b53cc6784f4713d0f4173f70497f8275a1b65c2,Galerie verte,,review,no_grounded_link
+dom_ablation,table,42,T82,dom,full,22b8b98c296f4364a0b57ca66b53cc6784f4713d0f4173f70497f8275a1b65c2,Galerie verte,Galerie verte,verified,
+dom_ablation,table,73,T65,dom,masked,8f1d91b9a4932841d2a4a8bc6be183da1717f3e720dc4af80be1ab531da4f08b,Quai bleu,,review,no_grounded_link
+dom_ablation,table,73,T65,dom,full,8f1d91b9a4932841d2a4a8bc6be183da1717f3e720dc4af80be1ab531da4f08b,Quai bleu,Quai bleu,verified,
+single_ocr,cards,109,T59,ocr,full,2f6ada1523c39e1e397c33afe746faa0449c218d248ac6aa809e605ba0b36e06,Hall lilas,,review,no_grounded_link
+single_ocr,cards,17,T39,ocr,full,b5fd519dca4588a52e4f6d6ad0e918125f2f40f7354c9ed5ac8fa8698ccb50a1,Passage ambre,Passage ambre,verified,
+single_ocr,cards,2,T12,ocr,full,b1004e4249e7241f37f8a334ec35400b887b3e5e054c02fef1f0f7c75ea6c99c,Passage ambre,Passage ambre,verified,
+single_ocr,cards,2027,T60,ocr,full,b1ca83a9768a13d2be553a9c6f50c9fe218fe2011eb657848a5575aaf768c016,Galerie verte,Galerie verte,verified,
+single_ocr,cards,42,T82,ocr,full,1f841d17533a651e10279ab6a763320e49e3160c1198e6d853a936594e6b57ee,Galerie verte,Galerie verte,verified,
+single_ocr,cards,55021,T99,ocr,full,9315f6c1e23844b8ae9aba75081e92754bc10acab61c07dc690729e41c77b3c5,Hall lilas,,review,no_grounded_link
+single_ocr,cards,73,T65,ocr,full,43d3706b0e5e53c28ffed7060435404a7aecd59dc1d3c5b958b87a295d9ca850,Quai bleu,Quai bleu,verified,
+single_ocr,cards,731,T09,ocr,full,147177c76a50cfe2eefcbeae8bf0a6662051ca90294ecdd3657f0185cd9ce194,Parvis or,,review,no_grounded_link
+single_ocr,table,109,T59,ocr,full,b8336f9ae6265462357219b9b352677fc6c00e4c913cc211a4e2bc6cce9f2e86,Hall lilas,,review,no_grounded_link
+single_ocr,table,17,T39,ocr,full,c8c18ef906314f42a31f028f221b847a973768c6877dac3ad96f0088568c65d6,Passage ambre,Passage ambre,verified,
+single_ocr,table,2,T12,ocr,full,f0bd08f5599e32b320171c9c4c379ea8b5871e8e7fd7cd22aa922e5014492928,Passage ambre,Passage ambre,verified,
+single_ocr,table,2027,T60,ocr,full,edf4493eefb71bf8509bf99c87897ccb02aa86359f2314ab97b323b054c15af1,Galerie verte,Galerie verte,verified,
+single_ocr,table,42,T82,ocr,full,22b8b98c296f4364a0b57ca66b53cc6784f4713d0f4173f70497f8275a1b65c2,Galerie verte,Galerie verte,verified,
+single_ocr,table,55021,T99,ocr,full,ace8507bf2aa847f062f7ebf7bc3687d7c7329bbcd766786704a9d9bb50d08e2,Hall lilas,Hall lilas,verified,
+single_ocr,table,73,T65,ocr,full,8f1d91b9a4932841d2a4a8bc6be183da1717f3e720dc4af80be1ab531da4f08b,Quai bleu,Quai bleu,verified,
+single_ocr,table,731,T09,ocr,full,078a061c7673310583113740af541f4f30a14f7cdc797793bca392b7d3e9d628,Parvis or,,review,no_grounded_link
+reread_ocr,cards,109,T59,ocr,full,2f6ada1523c39e1e397c33afe746faa0449c218d248ac6aa809e605ba0b36e06,Hall lilas,,review,navigation_cycle
+reread_ocr,cards,17,T39,ocr,full,b5fd519dca4588a52e4f6d6ad0e918125f2f40f7354c9ed5ac8fa8698ccb50a1,Passage ambre,Passage ambre,verified,
+reread_ocr_prospective,cards,1911,T85,ocr,full,2b0892b1236ff3a53a7b80808b850ed976634dda3d64b4822c2d76842fbb0055,Porte corail,Porte corail,verified,
+reread_ocr,cards,2,T12,ocr,full,b1004e4249e7241f37f8a334ec35400b887b3e5e054c02fef1f0f7c75ea6c99c,Passage ambre,Passage ambre,verified,
+reread_ocr,cards,2027,T60,ocr,full,b1ca83a9768a13d2be553a9c6f50c9fe218fe2011eb657848a5575aaf768c016,Galerie verte,Galerie verte,verified,
+reread_ocr_prospective,cards,3802,T74,ocr,full,097facf1369252c6ca85e3be5a75d721e84dce5247e72b7d9df95151bf21e370,Galerie verte,Galerie verte,verified,
+reread_ocr,cards,42,T82,ocr,full,1f841d17533a651e10279ab6a763320e49e3160c1198e6d853a936594e6b57ee,Galerie verte,Galerie verte,verified,
+reread_ocr,cards,55021,T99,ocr,full,9315f6c1e23844b8ae9aba75081e92754bc10acab61c07dc690729e41c77b3c5,Hall lilas,Hall lilas,verified,
+reread_ocr,cards,73,T65,ocr,full,43d3706b0e5e53c28ffed7060435404a7aecd59dc1d3c5b958b87a295d9ca850,Quai bleu,Quai bleu,verified,
+reread_ocr,cards,731,T09,ocr,full,147177c76a50cfe2eefcbeae8bf0a6662051ca90294ecdd3657f0185cd9ce194,Parvis or,Parvis or,verified,
+reread_ocr_prospective,cards,813,T03,ocr,full,94d6d32d2c4807156aeecf93a7af4fc403e30ae62890b7750093990948405fd7,Passage ambre,Passage ambre,verified,
+reread_ocr_prospective,cards,9901,T84,ocr,full,a7002d7b8cf52e4b6ab5fe056dcfabbd5d33e94ce32501c50120d251896d34cd,Parvis or,Parvis or,verified,
+reread_ocr,table,109,T59,ocr,full,b8336f9ae6265462357219b9b352677fc6c00e4c913cc211a4e2bc6cce9f2e86,Hall lilas,,review,navigation_cycle
+reread_ocr,table,17,T39,ocr,full,c8c18ef906314f42a31f028f221b847a973768c6877dac3ad96f0088568c65d6,Passage ambre,Passage ambre,verified,
+reread_ocr_prospective,table,1911,T85,ocr,full,508c91d3bc52f4db81c51575137079d907711244c70e8129a5540f060d06ac1a,Porte corail,Porte corail,verified,
+reread_ocr,table,2,T12,ocr,full,f0bd08f5599e32b320171c9c4c379ea8b5871e8e7fd7cd22aa922e5014492928,Passage ambre,Passage ambre,verified,
+reread_ocr,table,2027,T60,ocr,full,edf4493eefb71bf8509bf99c87897ccb02aa86359f2314ab97b323b054c15af1,Galerie verte,Galerie verte,verified,
+reread_ocr_prospective,table,3802,T74,ocr,full,88e0b43636e63835fc89dfa0d5d1043bc6535ca0260b311f823e88ef1967b39c,Galerie verte,Galerie verte,verified,
+reread_ocr,table,42,T82,ocr,full,22b8b98c296f4364a0b57ca66b53cc6784f4713d0f4173f70497f8275a1b65c2,Galerie verte,Galerie verte,verified,
+reread_ocr,table,55021,T99,ocr,full,ace8507bf2aa847f062f7ebf7bc3687d7c7329bbcd766786704a9d9bb50d08e2,Hall lilas,Hall lilas,verified,
+reread_ocr,table,73,T65,ocr,full,8f1d91b9a4932841d2a4a8bc6be183da1717f3e720dc4af80be1ab531da4f08b,Quai bleu,Quai bleu,verified,
+reread_ocr,table,731,T09,ocr,full,078a061c7673310583113740af541f4f30a14f7cdc797793bca392b7d3e9d628,Parvis or,Parvis or,verified,
+reread_ocr_prospective,table,813,T03,ocr,full,26f7928bdfde946ee419ac3724bf8ea78ad40b8371118bff7036490ffcb52ad4,Passage ambre,Passage ambre,verified,
+reread_ocr_prospective,table,9901,T84,ocr,full,a15e7b4839ab6bf89c221090beb69b7412c133070c4d539d0dc3a43b58377dbe,Parvis or,Parvis or,verified,
