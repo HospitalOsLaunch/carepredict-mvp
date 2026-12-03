@@ -18,7 +18,8 @@ COPY web/decision /app/web/decision
 COPY tests/decision_support/fixtures /app/tests/decision_support/fixtures
 COPY configs /app/configs
 
-RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin hospitalos
+RUN useradd --system --uid 10001 --home-dir /nonexistent --shell /usr/sbin/nologin hospitalos \
+    && install -d -o 10001 -m 0750 /var/lib/hospitalos/staffing
 USER 10001
 
 EXPOSE 8000 8765

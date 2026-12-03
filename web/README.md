@@ -112,3 +112,19 @@ Route `#/plan` (« Plan 24 h », touche `P`) : proposition calculée automatique
 même moteur. Vite relaie `/api/decision/*` vers `web/decision/serve.py` (127.0.0.1:8765) ; sans ce
 serveur, l'écran affiche les sorties embarquées (`src/fixtures/decision.json`, générées par
 `web/dev/build_decision_fixtures.py`). Voir `docs/decision_support/README_REPRISE.md`.
+
+### Tension infirmière en observation
+
+Dans « Plan 24 h », le serveur calcule quatre prévisions IDE pour la pratique habituelle de l’unité, sur les heures commençant à H+2, H+3, H+4 et H+5. Chaque ligne affiche la probabilité de dépasser strictement 30 minutes de soins IDE non couverts et leur volume attendu. Les modèles isotones de `configs/decision_support/STAFFING_TENSION_H4.json` ont été ajustés sur les unités synthétiques des sites 6000–6127, avec la marge signée « demande IDE arrondie en minutes moins 60 minutes par IDE planifié ». Les créneaux autres que 14 h–18 h, la charge dérivée des séjours individuels et la performance en établissement demandent une qualification spécifique. Le calcul se fait après le classement des plans.
+
+Tant que l’onglet est ouvert et relié à l’API, il actualise la prévision toutes les 30 minutes ou sur demande. L’origine reste celle des observations du moteur. Le serveur de démonstration utilise des situations synthétiques datées. En mode hors ligne, les résultats embarqués portent leur date d’origine.
+
+En mode API, le journal SQLite conserve un document agrégé par prévision distincte. Le recalcul d’une même situation est idempotent. L’identifiant du document permet sa relecture via `GET /api/decision/doc/<observation_id>`. Le chemin par défaut est `~/.local/state/hospitalos/staffing.sqlite3` ou celui indiqué par `HOSPITALOS_STAFFING_JOURNAL`. En conteneur, il est monté sur le volume nommé `staffing-observations`.
+
+Pour évaluer le pilote, fournir un JSONL de mesures horaires au programme suivant depuis la racine du dépôt.
+
+```sh
+python scripts/score_staffing_observations.py forecasts.sqlite3 mesures.jsonl --as-of 2026-12-01T12:00:00+01:00
+```
+
+Chaque ligne contient `observation_id`, `start` (début de l’heure cible avec fuseau), `available_at` (disponibilité de la mesure après l’heure terminée), `observed_uncovered_minutes` (IDE) et `baseline_maintained` (booléen). Associer une mesure à l’identifiant suppose de vérifier que l’unité et l’heure correspondent. Indiquer `true` lorsque les décisions prises depuis l’origine jusqu’à la fin de l’heure sont conformes à la trajectoire de référence. Garder les mesures inconnues absentes. Le programme retient la dernière révision connue à la date d’évaluation et rapporte par version le nombre d’heures mesurées, absentes ou sous plan modifié, le score de Brier, l’erreur absolue moyenne, le rappel et le nombre de fausses alertes au seuil expérimental de 50 %. Les raccordements aux mesures de terrain restent à réaliser par site.

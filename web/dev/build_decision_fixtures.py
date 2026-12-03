@@ -18,6 +18,7 @@ from hospitalos.decision_support import ENGINE_VERSION
 from hospitalos.decision_support.contracts import Recommendation, ScenarioLocks
 from hospitalos.decision_support.planner import Settings, recommend, simulate
 from hospitalos.decision_support.snapshot import load_json, snapshot_from_fixture
+from hospitalos.decision_support.staffing_observation import staffing_observation
 
 ROOT = Path(__file__).resolve().parents[2]
 FX = ROOT / "tests" / "decision_support" / "fixtures"
@@ -54,11 +55,14 @@ def compact(r: Recommendation) -> dict[str, Any]:
 def main() -> None:
     settings = Settings.default()
     units = []
+    staffing = {}
     for unit, name in UNITS:
         snapshot = snapshot_from_fixture(FX / f"{unit}.json")
+        reco = recommend(snapshot, settings)
+        staffing[unit] = staffing_observation(unit, snapshot, reco)
         units.append({
             "id": unit, "name": name, "snapshot": snapshot.model_dump(mode="json"),
-            **compact(recommend(snapshot, settings)),
+            **compact(reco),
         })
     nominal = snapshot_from_fixture(FX / "nominal_auto.json")
     manual = []
@@ -75,6 +79,9 @@ def main() -> None:
         "manual": manual,
         "events": load_json(ROOT / "web" / "decision" / "demo_events.json"),
     }
+    OUT.with_name("staffing-observations.json").write_text(
+        json.dumps(staffing, ensure_ascii=False, indent=2) + "\n"
+    )
     OUT.write_text(json.dumps(body, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"{OUT.relative_to(ROOT)} {OUT.stat().st_size} bytes")
 

@@ -2,12 +2,15 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { App } from "../App";
 import { type DsFixture, pointer } from "../api/decision";
 import { journal } from "../data/journal";
+import staffingData from "../fixtures/staffing-observations.json";
 import fixtureData from "../fixtures/decision.json";
 
 const FX = fixtureData as unknown as DsFixture;
 const docs = new Map<string, unknown>(
   [...FX.units, ...FX.manual].map((u) => [u.recommendation.recommendation_id, u.recommendation]),
 );
+
+for (const obs of Object.values(staffingData)) docs.set(obs.observation_id, obs);
 
 /** T32: every figure resolves, through its pointer, to the engine document it cites. */
 function auditFigures(container: HTMLElement): number {
@@ -49,6 +52,16 @@ describe("plan à 24 h (moteur d'aide à la décision)", () => {
     expect(screen.getByTestId("ds-source").textContent).toMatch(/sans API locale/);
     expect(auditFigures(container)).toBeGreaterThan(10);
     expect(screen.getByTestId("ds-provenance").textContent).toMatch(/PROTOTYPE_UNVALIDATED.*G2 NO-GO/);
+  });
+
+  it("shows the baseline hourly observation and clears it for an incomplete unit", async () => {
+    render(<App />);
+    const panel = await screen.findByTestId("ds-staffing");
+    expect(within(panel).getAllByRole("row")).toHaveLength(5);
+    expect(panel.textContent).toMatch(/horaires diffèrent/);
+    fireEvent.change(screen.getByTestId("ds-unit"), { target: { value: "insufficient_data" } });
+    await waitFor(() => expect(screen.getByTestId("ds-staffing").textContent).toMatch(/indisponible/));
+    expect(within(screen.getByTestId("ds-staffing")).queryByRole("table")).toBeNull();
   });
 
   it("approves in demonstration only and sends nothing", async () => {

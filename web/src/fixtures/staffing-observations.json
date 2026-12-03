@@ -1,0 +1,94 @@
+{
+  "nominal_auto": {
+    "observation_id": "ide-h4-efcfbcf2cbabcd1d6f13654e",
+    "model_version": "ide-h4-iso-v1",
+    "unit": "nominal_auto",
+    "unit_id": "U-MED-SYN",
+    "snapshot_id": "snap-aa7de9d195c5",
+    "as_of": "2026-11-16T19:00:00+00:00",
+    "recommendation_id": "reco-1ebf89dd23166c9f",
+    "baseline_plan_id": "plan-85a8a22276407ba7",
+    "threshold_minutes": 30,
+    "synthetic": true,
+    "studied_shift": false,
+    "hours": [
+      {
+        "start": "2026-11-16T21:00:00+00:00",
+        "signed_deficit_minutes": -53.0,
+        "probability": 0.43942857142857145,
+        "expected_uncovered_minutes": 34.43958288611977
+      },
+      {
+        "start": "2026-11-16T22:00:00+00:00",
+        "signed_deficit_minutes": -53.0,
+        "probability": 0.43942857142857145,
+        "expected_uncovered_minutes": 34.43958288611977
+      },
+      {
+        "start": "2026-11-16T23:00:00+00:00",
+        "signed_deficit_minutes": -53.0,
+        "probability": 0.43942857142857145,
+        "expected_uncovered_minutes": 34.43958288611977
+      },
+      {
+        "start": "2026-11-17T00:00:00+00:00",
+        "signed_deficit_minutes": -53.0,
+        "probability": 0.43942857142857145,
+        "expected_uncovered_minutes": 34.43958288611977
+      }
+    ]
+  },
+  "no_action": {
+    "observation_id": "ide-h4-0f20751db133dde21e7f9f20",
+    "model_version": "ide-h4-iso-v1",
+    "unit": "no_action",
+    "unit_id": "U-MED-SYN",
+    "snapshot_id": "snap-0bfa5f8fc86c",
+    "as_of": "2026-11-16T19:00:00+00:00",
+    "recommendation_id": "reco-d941a71866209ed5",
+    "baseline_plan_id": "plan-017bc1d7add4bcce",
+    "threshold_minutes": 30,
+    "synthetic": true,
+    "studied_shift": false,
+    "hours": [
+      {
+        "start": "2026-11-16T21:00:00+00:00",
+        "signed_deficit_minutes": -106.0,
+        "probability": 0.166943661971831,
+        "expected_uncovered_minutes": 13.825329449574294
+      },
+      {
+        "start": "2026-11-16T22:00:00+00:00",
+        "signed_deficit_minutes": -106.0,
+        "probability": 0.166943661971831,
+        "expected_uncovered_minutes": 13.825329449574294
+      },
+      {
+        "start": "2026-11-16T23:00:00+00:00",
+        "signed_deficit_minutes": -106.0,
+        "probability": 0.166943661971831,
+        "expected_uncovered_minutes": 13.825329449574294
+      },
+      {
+        "start": "2026-11-17T00:00:00+00:00",
+        "signed_deficit_minutes": -106.0,
+        "probability": 0.166943661971831,
+        "expected_uncovered_minutes": 13.825329449574294
+      }
+    ]
+  },
+  "insufficient_data": {
+    "observation_id": "ide-h4-1e7efb5ef882c903d6c25804",
+    "model_version": "ide-h4-iso-v1",
+    "unit": "insufficient_data",
+    "unit_id": "U-MED-SYN",
+    "snapshot_id": "snap-f9dfbd46990e",
+    "as_of": "2026-11-16T19:00:00+00:00",
+    "recommendation_id": "reco-0667ce9d472582df",
+    "baseline_plan_id": null,
+    "threshold_minutes": 30,
+    "synthetic": true,
+    "studied_shift": false,
+    "hours": []
+  }
+}

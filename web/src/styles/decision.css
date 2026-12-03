@@ -63,3 +63,8 @@
 .ds-page .table td:first-child { min-width: 9ch; }
 .ds-caption { caption-side: bottom; text-align: left; font-size: var(--t-xs); color: var(--ink-3); padding-top: var(--s2); }
 .ds-page .table { font-size: var(--t-sm); }
+
+.ds-staffing { padding: var(--s4); display: grid; gap: var(--s2); }
+.ds-staffing h2, .ds-staffing p { margin: 0; }
+.ds-staffing .table th { white-space: normal; }
+.ds-staffing .table td { font-variant-numeric: tabular-nums; }
