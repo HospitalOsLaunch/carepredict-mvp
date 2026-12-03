@@ -652,6 +652,7 @@ export function DecisionPlan() {
       {store.error ? (
         <div className="notice notice--error" role="alert">
           {store.error}
+          <button className="btn" onClick={() => window.location.reload()}>Réessayer</button>
         </div>
       ) : null}
       <div className="ds-grid">

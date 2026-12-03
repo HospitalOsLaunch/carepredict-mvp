@@ -235,7 +235,7 @@ export function App() {
       </header>
 
       <main className="main" id="contenu" tabIndex={-1}>
-        {store.error ? (
+        {store.error && route !== "plan" && route !== "garde" && route !== "latent" && route !== "atelier" ? (
           <div className="notice notice--error" role="alert">
             <Alert />
             <span>{store.error}</span>
@@ -275,7 +275,11 @@ export function App() {
             <ObservationMonitor />
           </>
         ) : !a && store.error ? (
-          <p>Évaluation indisponible. Aucune proposition affichée.</p>
+          <section>
+            <h1>Évaluation indisponible</h1>
+            <p>Aucune proposition affichée.</p>
+            {!__DEMO_ONLY__ && <a className="link" href="?mode=demo#/">Ouvrir la démonstration sur données fictives</a>}
+          </section>
         ) : !a || !now ? (
           <div className="skeleton" aria-busy="true" aria-label="Chargement de l'unité" />
         ) : route === "proposition" ? (
