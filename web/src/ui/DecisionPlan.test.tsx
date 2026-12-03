@@ -1,3 +1,5 @@
+const mode = vi.hoisted(() => ({ sourceMode: "fixture" }));
+vi.mock("../data/mode", () => mode);
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { App } from "../App";
 import { type DsFixture, pointer } from "../api/decision";
@@ -29,6 +31,7 @@ const status = async (scope: HTMLElement, expected: string) =>
   waitFor(() => expect(within(scope).getAllByTestId("ds-status")[0]!.dataset.status).toBe(expected));
 
 beforeEach(() => {
+  mode.sourceMode = "fixture";
   window.localStorage.clear();
   journal.reset();
   vi.stubGlobal("scrollTo", vi.fn());
@@ -93,6 +96,7 @@ describe("plan à 24 h (moteur d'aide à la décision)", () => {
     const unit = FX.units[0]!;
     const x1x2 = FX.manual.find((m) => m.id === "x1x2")!;
     const calls: Array<{ url: string; body: unknown }> = [];
+    mode.sourceMode = "api-live";
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string, init?: RequestInit) => {
@@ -122,6 +126,7 @@ describe("plan à 24 h (moteur d'aide à la décision)", () => {
 
   it("shows an idempotency conflict from the engine instead of a borrowed success", async () => {
     const unit = FX.units[0]!;
+    mode.sourceMode = "api-live";
     vi.stubGlobal(
       "fetch",
       vi.fn(async (url: string) => {

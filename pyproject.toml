@@ -133,7 +133,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 minversion = "8.0"
 addopts = "--strict-markers --strict-config -m 'not integration'"
-testpaths = ["tests", "data/synthetic/tests"]
+testpaths = ["tests", "data/synthetic/tests", "services"]
 pythonpath = ["."]
 markers = [
   "performance: latency and throughput checks that run on CPU by default",

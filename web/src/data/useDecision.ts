@@ -1,3 +1,4 @@
+import { sourceMode } from "./mode";
 import { useCallback, useEffect, useState } from "react";
 import {
   type DsEvent,
@@ -60,7 +61,7 @@ function fixtureReview(doc: DsDoc, decision: "approve" | "reject"): DsReview {
 
 export function useDecision(): DecisionStore {
   const [source, setSource] = useState<DsSource>("probing");
-  const [units, setUnits] = useState(fixtureUnits);
+  const [units, setUnits] = useState(sourceMode === "fixture" ? fixtureUnits : []);
   const [unit, setUnit] = useState(fixtureUnits[0]?.id ?? "nominal_auto");
   const [snapshot, setSnapshot] = useState<DsSnapshot | null>(null);
   const [auto, setAuto] = useState<DsDoc | null>(null);
@@ -69,21 +70,27 @@ export function useDecision(): DecisionStore {
   const [error, setError] = useState<string | null>(null);
   const [nonce, setNonce] = useState(0);
 
-  // Detect the source once: local engine API, else bundled engine outputs.
+  // Only an explicit offline demonstration may display bundled plans.
   useEffect(() => {
     let alive = true;
+    if (sourceMode === "fixture") {
+      setEvents(FIXTURE.events);
+      setSource("fixture");
+      return;
+    }
     decisionApi
       .units()
       .then((r) => {
         if (!alive) return;
+        if (!r.units.length) throw new Error("Aucune unité");
+        setUnit(r.units[0]!.id);
         setUnits(r.units);
         setEvents(r.events);
         setSource("api");
       })
       .catch(() => {
         if (!alive) return;
-        setEvents(FIXTURE.events);
-        setSource("fixture");
+        setError("Moteur à 24 h indisponible. Rechargez la page pour réessayer.");
       });
     return () => {
       alive = false;
@@ -104,6 +111,7 @@ export function useDecision(): DecisionStore {
       }
       return;
     }
+    setSnapshot(null);
     setAuto(null);
     decisionApi
       .auto(unit)
@@ -130,13 +138,15 @@ export function useDecision(): DecisionStore {
   );
 
   const showExample = useCallback((id: string) => {
+    if (sourceMode !== "fixture") return;
     const ex = FIXTURE.manual.find((m) => m.id === id);
     if (ex) setManual({ id: ex.recommendation.recommendation_id, reco: ex.recommendation, sourceSha: ex.source_sha256 });
   }, []);
 
   const review = useCallback(
     async (doc: DsDoc, decision: "approve" | "reject") => {
-      if (source !== "api") return fixtureReview(doc, decision);
+      if (source === "fixture") return fixtureReview(doc, decision);
+      if (source !== "api") throw new Error("Moteur indisponible.");
       const r = await decisionApi.review(unit, doc.reco.recommendation_id, decision, `${doc.id}:${decision}`);
       return r.review;
     },
@@ -158,7 +168,7 @@ export function useDecision(): DecisionStore {
     snapshot,
     auto,
     manual,
-    manualExamples: FIXTURE.manual,
+    manualExamples: source === "fixture" ? FIXTURE.manual : [],
     events: events.filter((e) => e.unit === unit),
     error,
     reload,

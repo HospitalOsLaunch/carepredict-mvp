@@ -63,6 +63,7 @@ if (!__DEMO_ONLY__) ROUTES.push({
 });
 
 const ORIGIN: Record<Connection, string> = {
+  unavailable: "Indisponible",
   probing: "Connexion…",
   "api-live": "API locale, unité en direct",
   "api-plan": "API locale, patients fictifs",
@@ -238,13 +239,14 @@ export function App() {
           <div className="notice notice--error" role="alert">
             <Alert />
             <span>{store.error}</span>
+            <button className="btn" onClick={() => window.location.reload()}>Réessayer</button>
           </div>
         ) : null}
-        {route !== "atelier" && route !== "latent" && route !== "garde" && route !== "plan" && store.connection !== "api-live" && store.connection !== "probing" && a ? (
+        {store.connection === "fixture" || store.connection === "api-plan" ? (
           <div className="demobar">
             <span className="demobar__tag">Démonstration</span>
             <span className="demobar__text">{ORIGIN[store.connection]}</span>
-            {store.situations.length > 1 ? (
+            {route === "unite" && store.situations.length > 1 ? (
               <label className="demobar__select">
                 <span className="visually-hidden">Situation</span>
                 <select
@@ -272,6 +274,8 @@ export function App() {
               : <header className="page-head"><h1>Qualité des données</h1></header>}
             <ObservationMonitor />
           </>
+        ) : !a && store.error ? (
+          <p>Évaluation indisponible. Aucune proposition affichée.</p>
         ) : !a || !now ? (
           <div className="skeleton" aria-busy="true" aria-label="Chargement de l'unité" />
         ) : route === "proposition" ? (
