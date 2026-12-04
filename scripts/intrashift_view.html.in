@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GraphWorld · Décider pendant la garde</title>
+<style>
+*{box-sizing:border-box}
+:root{--ink:#132e3a;--teal:#006959;--dim:#4e6570;--edge:#d5dfdf;--warm:#934415;--pale:#e4f5ed}
+body{margin:0;background:#f3f6f5;color:var(--ink);font:16px/1.52 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1160px;margin:auto;padding:22px 24px 48px}
+header,.row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
+header{font-size:13px;border-bottom:1px solid #c2d2d2;padding:4px 0 16px}
+strong,b{font-weight:660}h1,h2,h3{line-height:1.15;margin:0 0 13px}
+h1{font-size:clamp(32px,4.8vw,55px);letter-spacing:-.047em;margin-top:34px;max-width:22ch}
+h2{font-size:clamp(21px,3vw,29px);letter-spacing:-.034em}h3{font-size:18px;margin-top:22px;letter-spacing:-.015em}
+p{margin:9px 0 14px;max-width:88ch}p:last-child{margin-bottom:0}
+small,.help,summary,footer{font-size:14px;color:var(--dim)}
+.eyebrow{font-size:12px;font-weight:730;letter-spacing:.11em;text-transform:uppercase;color:var(--teal);margin-bottom:6px}
+.badge{color:#853b0b;background:#fce5d2;font-weight:730;border-radius:18px;padding:4px 12px}
+section{background:white;border-radius:17px;border:1px solid var(--edge);margin:20px 0;padding:25px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:18px}
+label{font-size:14px;font-weight:650;display:block}
+select,button,input{font:inherit;cursor:pointer;accent-color:var(--teal)}
+select{display:block;width:100%;margin-top:6px;padding:10px 7px;border:1px solid #9fb3b7;background:white;color:var(--ink);font-size:16px;font-weight:500;border-radius:8px}
+button{background:#fff;color:var(--ink);border:1px solid var(--edge);border-radius:8px;padding:7px 11px}
+button:hover{border-color:var(--teal)}:focus-visible{outline:3px solid #7c4cc7;outline-offset:3px}
+button[aria-pressed=true]{background:var(--ink);color:white}
+#settings{padding:16px 0 0}
+#kpis,.metrics{margin:20px 0 12px}.stat{border-top:2px solid var(--teal);padding-top:9px}
+.stat span{font-size:14px}.stat b{display:block;font-size:clamp(22px,3vw,31px);letter-spacing:-.035em}
+.note{border-left:3px solid #8d729f;padding-left:13px}
+.scroll{overflow:auto;overscroll-behavior-x:contain}table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;text-align:right}
+th,td{white-space:nowrap;padding:11px 9px;border-bottom:1px solid var(--edge)}
+th{font-size:13px;font-weight:660;color:var(--dim);vertical-align:bottom}
+th:first-child,td:first-child{position:sticky;left:0;text-align:left;background:white;white-space:normal;min-width:155px}
+td small{display:block;font-size:13px}tr.current td{background:var(--pale)}
+td button{padding:3px 0;border:none;background:transparent;color:var(--teal);font-weight:620;text-decoration:underline;text-underline-offset:3px;text-align:left}
+td button:hover{color:var(--ink)}.loss{color:var(--warm)}.gain{color:var(--teal)}
+#timeline{display:grid;grid-template-columns:repeat(17,minmax(0,1fr));gap:4px;padding:5px 3px}
+#timeline button{padding:4px 2px;border:1px solid transparent;background:#edf2f3;color:var(--dim);font-size:12px}
+#timeline button[aria-pressed=true]{border-color:var(--ink);outline:2px solid var(--ink)}
+.regime{display:block;height:6px;background:#acbdc1;margin-bottom:5px;border-radius:3px}
+.regime.on{background:#8649b6}
+.stack{display:flex;flex-direction:column-reverse;height:115px;overflow:hidden;border-radius:3px}
+.stack i{display:block}.time{display:block;margin-top:5px}
+.swatch{display:inline-block;height:11px;width:11px;border-radius:2px;margin:0 6px 0 11px}.swatch:first-child{margin-left:0}
+#tick{width:100%;margin:8px 0}
+#jump{display:flex;gap:6px;flex-wrap:wrap;margin:9px 0}
+#weights{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;margin-top:10px}
+#weights div{border-top:6px solid;padding-top:6px}
+#weights span,#weights small{display:block;font-size:13px}
+#weights b{font-size:18px}#weights .used{color:var(--teal)}
+details{margin:16px 0 0}summary{cursor:pointer;font-weight:650}
+.mobile{display:none}[hidden]{display:none!important}
+@media(max-width:700px){main{padding:14px 12px 30px}section{padding:18px 13px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.grid label{grid-column:1/-1}.mobile{display:block}
+th,td{padding:9px 6px}th:first-child,td:first-child{min-width:105px;max-width:145px}#timeline{gap:2px}#timeline button{padding:2px 0}.stack{height:80px}.time{font-size:0}.time::after{content:attr(data-hour);font-size:10px}
+#weights{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}#weights b{font-size:15px}#weights span,#weights small{font-size:12px}#jump button{font-size:14px}}
+</style>
+</head>
+<body><main>
+<header><strong>HospitalOS &nbsp; / &nbsp; World Models Research Lab</strong><span>MAIN-H4-12 &nbsp; · &nbsp; 4 décembre 2026</span><span class="badge">Synthétique &nbsp; · &nbsp; G2 NO-GO</span></header>
+<h1>Que change une demi-heure d’observation&nbsp;?</h1>
+<p>GraphWorld peut réviser pendant la garde la force de la correction des admissions. Quand plusieurs intensités restent plausibles, il peut aussi comparer les plans en tenant compte de chacune. Cette expérience mesure séparément les effets de ces deux choix.</p>
+<noscript>Activer JavaScript pour explorer les données intégrées à ce fichier.</noscript>
+<div id="settings" class="grid">
+<label>Transmission des observations<select id="clock"><option value="delayed">Retards et interruption</option><option value="prompt">À chaque demi-heure</option></select></label>
+<label>Horizon des prévisions<select id="h"><option>H8</option><option>H4</option></select></label>
+</div>
+<section>
+<div class="eyebrow">01 &nbsp; / &nbsp; Résultats sur les ruptures</div>
+<h2>Isoler l’effet de chaque évolution</h2>
+<p id="scope" class="help"></p>
+<div id="kpis" class="grid"></div>
+<p id="difference"></p><p class="note" id="checks"></p>
+<p class="help mobile">Faites défiler les tableaux horizontalement pour voir toutes les colonnes.</p>
+<div class="scroll" tabindex="0" aria-label="Comparer les quatre méthodes"><table><thead><tr><th>Observations utilisées</th><th>Une intensité</th><th>Sept intensités</th><th>Effet du mélange</th></tr></thead><tbody id="factor"></tbody></table></div>
+<p class="help">Chaque valeur mesure le regret moyen en patients·minutes par comparaison. Le regret est l’attente supplémentaire du premier plan prévu face au meilleur plan moyen de contrôle. Une différence négative indique une amélioration. Les quatre variantes utilisent le même filtre à pas de 30 minutes.</p>
+<details><summary>Voir les écarts appariés et leur incertitude</summary>
+<div class="scroll" tabindex="0" aria-label="Écarts appariés"><table><thead><tr><th>Comparaison</th><th>Écart de regret</th><th>Intervalle à 95 %</th><th>Sites en progrès</th></tr></thead><tbody id="effects"></tbody></table></div>
+<p class="help">Pour les trois premières lignes, la référence attend la garde complète et choisit une seule intensité. La dernière compare les deux évolutions au filtre historique. Les intervalles sont descriptifs.</p></details>
+<h3>Les dix méthodes évaluées</h3>
+<p class="help">Sélectionnez une méthode pour l’examiner pendant la garde. La colonne « Perte locale » donne la variation moyenne de l’unité la plus pénalisée par rapport au maintien. Le score de Brier mesure l’erreur sur le risque de hausse par unité. Plus il est faible, mieux c’est. La couverture vise 80 %.</p>
+<div class="scroll" tabindex="0" aria-label="Résultats des dix méthodes"><table><thead><tr><th>Méthode</th><th>Regret</th><th>Perte locale</th><th>Erreur d’effet</th><th>Brier</th><th>Couverture</th><th>Alerte en contrôle</th></tr></thead><tbody id="summary"></tbody></table></div>
+<details><summary>Comment lire les témoins et les incertitudes</summary>
+<p>Le réglage figé est calibré sur les six gardes initiales. La méthode historique de MAIN-H4-11 agrège la vraisemblance de chaque garde entière. Le filtre par demi-heure peut soit attendre toutes les observations de la garde, soit utiliser directement les tranches consécutives disponibles. Le témoin linéaire emploie aussi cette mise à jour progressive.</p>
+<p>Avec une intensité unique, le filtre revient au simulateur si le poids des corrections positives tombe sous 60 %. Avec le mélange, il pondère les trajectoires complètes des sept intensités. Tous les plans partagent les mêmes aléas pour chaque hypothèse.</p>
+<p>Les intervalles sur la différence de regret proviennent de 10 000 rééchantillonnages appariés des établissements. Chaque site a le même poids. Les contrôles sont 32 futurs synthétiques indépendants des prévisions. Leur meilleur plan moyen reste une estimation incertaine.</p></details>
+</section>
+<section>
+<div class="eyebrow">02 &nbsp; / &nbsp; Adaptation locale</div>
+<h2>Suivre une garde de huit heures</h2>
+<div class="grid">
+<label>Site fictif<select id="site"></select></label>
+<label>Propagation entre unités<select id="panel"><option value="off_on">Apparition après 2 h</option><option value="on_off">Disparition après 2 h</option><option value="always_off">Toujours absente</option><option value="always_on">Toujours présente</option></select></label>
+<label>Méthode du rejeu<select id="arm"></select></label>
+</div>
+<p id="detection" class="note"></p>
+<p class="help">La bande supérieure indique le régime imposé, inconnu du filtre. Les colonnes montrent comment les poids des sept intensités évoluent avec les retours. Le gris représente l’absence de correction. Les nuances de vert indiquent une correction croissante.</p>
+<div class="help"><i class="swatch" style="background:#acbdc1"></i>Propagation absente <i class="swatch" style="background:#8649b6"></i>Propagation présente</div>
+<div id="timeline" role="group" aria-label="Choisir une demi-heure"></div>
+<label id="when" for="tick"></label><input type="range" id="tick" min="0" max="16" value="8" step="1">
+<div id="receipts" class="grid metrics"></div><p class="help" id="history"></p>
+<h3>Poids des hypothèses à cet instant</h3>
+<div id="weights"></div><p class="help" id="explanation"></p>
+</section>
+<section>
+<div class="eyebrow">03 &nbsp; / &nbsp; Comparaison des plans</div>
+<h2>Où l’attente se déplace-t-elle&nbsp;?</h2>
+<p class="help">Six instants disposent d’une comparaison complète. Choisir une heure met aussi à jour le graphique de la garde. Toutes les heures sont en UTC.</p>
+<div id="jump"></div>
+<p id="missing" hidden>À cette demi-heure, seuls les poids du filtre sont disponibles. Sélectionnez un instant ci-dessus pour afficher les plans.</p>
+<div id="detail">
+<p id="choice"></p><p class="note" id="review"></p>
+<p class="help">Chaque ligne présente une prévision, puis le contrôle en dessous. L’écart au maintien est exprimé en patients·minutes. Le signe + indique davantage d’attente. ◆ repère un compromis de Pareto entre l’attente totale et la perte locale maximale. Cliquez sur un plan pour voir ses effets par unité.</p>
+<div class="scroll" tabindex="0" aria-label="Classement des plans"><table><thead><tr><th>Plan</th><th>Écart total</th><th>Perte locale</th><th>Chance d’être premier</th><th>Alerte</th></tr></thead><tbody id="plans"></tbody></table></div>
+<h3 id="focus"></h3><p id="interval"></p>
+<div class="scroll" tabindex="0" aria-label="Risque et attente par unité"><table><thead><tr><th>Unité</th><th>Écart prévu</th><th>Écart de contrôle</th><th>Risque de hausse prévu</th><th>Fréquence de contrôle</th></tr></thead><tbody id="units"></tbody></table></div>
+<p class="help">Le classement minimise l’attente moyenne. La chance de finir premier compte les futurs où le plan minimise l’attente, en partageant les égalités. Une alerte locale reste visible même pour le premier plan. Le maintien demeure disponible. Aucune action n’est exécutée.</p>
+</div>
+</section>
+<footer><strong>Portée de l’expérience</strong>
+<p>Les stocks agrégés sont connus à chaque comparaison. Le filtre attend que toutes les observations détaillées des tranches précédentes soient disponibles. Les retards mesurent donc l’effet de cette règle. Dans ce système synthétique, certains flux pourraient aussi être déduits des variations de stocks.</p>
+<p>Les dossiers individuels et une partie des ressources sont générés à nouveau en respectant les stocks observés. Le régime persiste pendant chaque prévision de contrôle. Les horizons se chevauchent et les plans comparés ne modifient pas la suite de la garde. Les gains prévus ne peuvent pas être additionnés. Aucun usage hospitalier validé.</p></footer>
+</main>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), D=JSON.parse($('data').textContent);
+const names={interval_mix:'Demi-heures · mélange',interval_point:'Demi-heures · unique',batch_mix:'Garde reçue · mélange',batch_point:'Garde reçue · unique',shift_point:'Historique · unique',shift_mix:'Historique · mélange',frozen:'Réglage figé',physical:'Simulateur seul',linear_mix:'Linéaire · mélange',linear_point:'Linéaire · unique'};
+const palette=['#d3dce1','#c4eddc','#8edbc4','#51bfa5','#22917f','#076259','#073836'];
+const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const n=(x,d=2)=>x.toLocaleString('fr-FR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sign=x=>(x>0?'+':'')+n(x), pct=x=>x>0&&x<.0005?'&lt; 0,1 %':x<1&&x>.9995?'&gt; 99,9 %':n(100*x,1)+' %';
+const change=x=>'<span class="'+(x>0?'loss':x<0?'gain':'')+'">'+sign(x)+'</span>';
+const stat=(title,value,unit)=>'<div class="stat"><span>'+title+'</span><b>'+value+'</b><small>'+unit+'</small></div>';
+const sum=a=>a.reduce((s,v)=>s+v,0), delta=(r,j)=>r.by_unit[j].map((v,k)=>v-r.by_unit[0][k]);
+const plan=k=>esc(({no_op:'Maintien',nurse:'Renfort infirmier'})[k]||k.replace('auto-dispatch-','Transport U').replace('clean-','Nettoyage '));
+const hour=i=>String(8+Math.floor(i/2)).padStart(2,'0')+' h '+(i%2?'30':'00');
+const active=(p,i)=>p==='always_on'||(p==='on_off'&&i<D.switch)||(p==='off_on'&&i>=D.switch);
+for(const id of Object.keys(D.sites)) $('site').add(new Option('Site '+id,id));
+for(const [id,name] of Object.entries(names)) $('arm').add(new Option(name,id));
+let selected=null;
+function overview(clock,h,arm){
+ const data=D.overview[clock][h],m=data.means,d=data.contrast,ci=d.site_bootstrap95;
+ const r=id=>m[id].regret, both=r('interval_mix');
+ $('scope').textContent=Object.keys(D.sites).length+' établissements fictifs de trois unités, deux sens de rupture et six comparaisons par garde. Les chiffres ci-dessous suivent les réglages de transmission et d’horizon.';
+ $('kpis').innerHTML=stat('Deux évolutions ensemble',n(both),'regret moyen en patients·minutes')+stat('Réglage figé',n(r('frozen')),'patients·minutes')+stat('Filtre historique',n(r('shift_point')),'patients·minutes')+stat('Écart au réglage figé',r('frozen')?sign(100*d.difference/r('frozen'))+' %':'Indéfini','une baisse est favorable');
+ $('difference').textContent='Les deux évolutions ensemble donnent un écart moyen de '+sign(d.difference)+' patients·minutes face au réglage figé. L’intervalle à 95 % va de '+sign(ci[0])+' à '+sign(ci[1])+'.';
+ $('checks').textContent='Sur le critère principal à H8 avec retards et les contrôles associés, '+D.checks.filter(Boolean).length+' repères sur '+D.checks.length+' sont atteints. Ces repères de développement restent fixes quand vous changez les réglages.';
+ const rows=[['Garde complète','batch_point','batch_mix'],['Demi-heures disponibles','interval_point','interval_mix']];
+ $('factor').innerHTML=rows.map(([label,a,b])=>'<tr><td>'+label+'</td><td>'+n(r(a))+'</td><td>'+n(r(b))+'</td><td>'+change(r(b)-r(a))+'</td></tr>').join('')+'<tr><td>Effet de l’actualisation</td><td>'+change(r('interval_point')-r('batch_point'))+'</td><td>'+change(r('interval_mix')-r('batch_mix'))+'</td><td>—</td></tr>';
+ const comparisons={timing_at_point:'Actualisation seule',mix_at_batch:'Mélange seul',both:'Les deux évolutions',combined_vs_shift:'Les deux face à l’historique'};
+ $('effects').innerHTML=Object.entries(comparisons).map(([k,name])=>{
+  const v=data.effects[k],bounds=v.site_bootstrap95;
+  return '<tr><td>'+name+'</td><td>'+change(v.difference)+'</td><td>'+sign(bounds[0])+' à '+sign(bounds[1])+'</td><td>'+v.lower_sites+' / '+Object.keys(D.sites).length+'</td></tr>';
+ }).join('');
+ const a=data.response;
+ $('detection').innerHTML='<strong>Filtre par demi-heure à intensité unique, tous sites réunis.</strong> En quatre heures, il confirme '+a.off_on.within_four_hours+' activations sur '+a.off_on.sites+' et '+a.on_off.within_four_hours+' arrêts sur '+a.on_off.sites+'. La confirmation exige deux états corrects consécutifs. Quand le régime reste stable, il choisit le bon état dans '+pct(a.always_off.rate)+' des cas sans propagation et '+pct(a.always_on.rate)+' avec propagation.';
+ $('summary').innerHTML=Object.entries(names).map(([id,name])=>{
+  const v=m[id];
+  return '<tr class="'+(arm===id?'current':'')+'"><td><button data-arm="'+id+'">'+name+'</button></td><td>'+n(v.regret)+'</td><td>'+change(v.worst_unit_change)+'</td><td>'+n(v.effect_mae)+'</td><td>'+n(v.brier_worse,3)+'</td><td>'+pct(v.coverage80)+'</td><td>'+pct(v.control_requires_review)+'</td></tr>';
+ }).join('');
+}
+function historyView(rows,panel,arm,i){
+ const r=rows[i], filter=arm.split('_')[0], mass=row=>row.posterior[filter]||row.weights[arm];
+ $('timeline').innerHTML=rows.map((v,t)=>{
+  const on=active(panel,t), label=hour(t)+', propagation '+(on?'présente':'absente')+', poids sans correction '+n(100*mass(v)[0],1)+' %';
+  return '<button data-t="'+t+'" aria-pressed="'+(i===t)+'" aria-label="'+label+'" title="'+label+'"><span class="regime '+(on?'on':'')+'"></span><span class="stack">'+mass(v).map((w,j)=>'<i style="height:'+100*w+'%;background:'+palette[j]+'"></i>').join('')+'</span><span class="time" data-hour="'+(t%4?'':8+t/2)+'">'+(t%2?'·':(8+t/2)+' h')+'</span></button>';
+ }).join('');
+ $('when').textContent='30 novembre 2026 · '+hour(i)+' UTC · propagation '+(active(panel,i)?'présente':'absente');
+ const count=filter==='interval'||filter==='linear'?r.used:filter==='batch'||filter==='shift'?(r.used===16?16:0):0;
+ $('receipts').innerHTML=stat('Tranches terminées',i,'depuis le début de garde')+stat('Reçues',r.used+r.pending,r.new.length+' à cet instant')+stat('Bloquées par un manque',r.pending,'en attente de tranches antérieures')+stat('Utilisées par cette méthode',count,'sur la garde en cours');
+ $('history').textContent=(r.new.length?'Derniers retours reçus à cet instant pour les tranches terminées à '+r.new.map(j=>hour(j+1)).join(', ')+'. ':'Aucun nouveau retour à cet instant. ')+(r.pending?'Le filtre reprend les tranches dans l’ordre dès que le relevé manquant arrive. ':'')+(i===D.switch&&panel.includes('always')===false?'La rupture vient de se produire. Aucun retour postérieur au changement n’est encore possible.':'');
+ $('weights').innerHTML=mass(r).map((v,j)=>'<div style="border-color:'+palette[j]+'"><span>Intensité '+n(j/2,j%2)+'</span><b>'+pct(v)+'</b><small class="used">'+pct(r.weights[arm][j])+'</small></div>').join('');
+ $('explanation').textContent=(r.posterior[filter]?'Le chiffre en gras indique le poids de chaque hypothèse après prise en compte des observations disponibles pour cette méthode. ':'Cette référence utilise une seule intensité fixe. ' )+'Le chiffre vert indique le poids effectivement utilisé dans la prévision. L’intensité zéro correspond au simulateur physique. Ces poids ne mesurent pas la probabilité clinique d’une rupture.';
+}
+const cell=(a,b)=>'<td>'+a+'<small>'+b+'</small></td>';
+function plansView(panel,clock,h,arm,i){
+ const p=panel.probes[i];
+ $('jump').innerHTML=Object.keys(panel.probes).map(t=>'<button data-t="'+t+'" aria-pressed="'+(+t===i)+'">'+hour(+t)+'</button>').join('');
+ $('missing').hidden=!!p;
+ $('detail').hidden=!p;
+ if(!p)return;
+ const f=p.forecasts[p.refs[clock][arm]][h],truth=p.truth[h],name=j=>plan(p.names[j]),yes=v=>v?'Oui':'Non';
+ if(selected===null||!p.names.includes(selected))selected=p.names[f.first];
+ const j=p.names.indexOf(selected);
+ $('choice').innerHTML='<strong>'+hour(i)+' · '+h+' · '+names[arm]+'</strong><br>'+name(f.first)+' arrive en tête pour l’attente prévue. Son regret de contrôle est de '+n(f.regret)+' patients·minutes.';
+ $('review').innerHTML=(f.flagged[f.first]?'Le premier plan déclenche une alerte locale. ':'Le premier plan ne déclenche aucune alerte prévue. ')+'Après exclusion des plans signalés, le premier plan est <strong>'+name(f.restricted)+'</strong>.';
+ $('plans').innerHTML=f.order.map(k=>{
+  const a=delta(f,k),b=delta(truth,k);
+  return '<tr class="'+(j===k?'current':'')+'"><td><button data-plan="'+k+'">'+name(k)+'</button>'+(f.front.includes(k)?' ◆':'')+'</td>'+cell(change(sum(a)),change(sum(b)))+cell(change(Math.max(...a)),change(Math.max(...b)))+cell(pct(f.probability_best[k]),pct(truth.probability_best[k]))+cell(yes(f.flagged[k]),yes(truth.flagged[k]))+'</tr>';
+ }).join('');
+ $('plans').onclick=e=>{
+  const button=e.target.closest('button[data-plan]');
+  if(!button)return;
+  selected=p.names[+button.dataset.plan];plansView(panel,clock,h,arm,i);
+  $('plans').querySelector('[data-plan="'+button.dataset.plan+'"]').focus({preventScroll:true});
+ };
+ $('focus').innerHTML=name(j)+' · Effet par unité';
+ $('interval').textContent='Attente totale prévue de '+n(sum(f.by_unit[j]))+' patients·minutes. Les centiles 10 et 90 vont de '+n(f.lo[j])+' à '+n(f.hi[j])+'. La moyenne de contrôle est de '+n(sum(truth.by_unit[j]))+'. Cet intervalle concerne le total, avant soustraction du maintien.';
+ $('units').innerHTML=p.units.map((id,k)=>'<tr><td>'+esc(id)+'</td><td>'+change(delta(f,j)[k])+'</td><td>'+change(delta(truth,j)[k])+'</td><td>'+pct(f.probability_worse[j][k])+'</td><td>'+pct(truth.probability_worse[j][k])+'</td></tr>').join('');
+}
+function show(){
+ const clock=$('clock').value,h=$('h').value,arm=$('arm').value,panel=$('panel').value,i=+$('tick').value;
+ const p=D.sites[$('site').value][panel];
+ selected=null;
+ overview(clock,h,arm);historyView(p.streams[clock],panel,arm,i);plansView(p,clock,h,arm,i);
+}
+$('summary').onclick=e=>{
+ const b=e.target.closest('button[data-arm]');if(!b)return;
+ $('arm').value=b.dataset.arm;show();$('arm').scrollIntoView({block:'center'});$('arm').focus({preventScroll:true});
+};
+for(const id of ['timeline','jump'])$(id).onclick=e=>{
+ const b=e.target.closest('button[data-t]');if(!b)return;
+ $('tick').value=b.dataset.t;show();
+ $(id).querySelector('[data-t="'+b.dataset.t+'"]').focus({preventScroll:true});
+};
+for(const input of document.querySelectorAll('select,input'))input.oninput=show;
+show();
+</script>
+</body></html>
