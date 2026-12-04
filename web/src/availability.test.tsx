@@ -57,7 +57,7 @@ it("does not import demo or unclassified history into the live journal", async (
   localStorage.setItem("hospitalos.journal.v2.api-live", '[{"id":"live"}]');
   journal.reset();
   const { result } = renderHook(useJournal);
-  expect(result.current.records.map(r => r.id)).toEqual(["live"]);
+  expect(result.current.records).toEqual([]);
   expect(localStorage.getItem("hospitalos.journal.v1")).toContain("legacy");
   localStorage.clear();
   journal.reset();

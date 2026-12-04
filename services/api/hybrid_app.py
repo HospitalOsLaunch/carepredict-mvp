@@ -21,6 +21,7 @@ from hospitalos.hybrid.live_store import LiveStore
 from hospitalos.hybrid.planning import Plan, PlanRequest, plan
 from hospitalos.operational.dynamics_service import DynamicsRequest, DynamicsResult, assess_dynamics
 from hospitalos.operational.observation_journal import ClockRegression, ObservationJournal
+from services.api.decision_journal import register_journal
 from services.api.dynamics_observation import register_observation_routes
 from services.api.latent_routes import register_latent_routes
 from services.api.observation_feed import ObservationFeed
@@ -34,6 +35,7 @@ def create_app(
     observation_journal: ObservationJournal | None = None,
     observation_inbox: Path | None = None,
     close_observation_journal: bool = False,
+    decision_database: Path | None = None,
     latent_database: Path | None = None,
     computer_use_database: Path | None = None,
 ) -> FastAPI:
@@ -65,6 +67,12 @@ def create_app(
     app = FastAPI(
         title="HospitalOS Hybrid MVP - local prototype", version="0.2.0", lifespan=lifespan
     )
+    if live is not None:
+        configured = os.environ.get("HOSPITALOS_DECISION_DB")
+        if decision_database is not None or configured:
+            register_journal(
+                app, decision_database or Path(str(configured)), live.policy.hospital_id, clock
+            )
     register_latent_routes(app, clock, latent_database, computer_use_database)
     if observation_journal is not None:
         register_observation_routes(app, observation_journal, clock)

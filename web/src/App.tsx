@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { demoHistory, journal, statusOf, useJournal } from "./data/journal";
+import { afterSave, shared, useSharedJournal, demoHistory, journal, statusOf, useJournal } from "./data/journal";
 import { type Connection, type Store, useAssessment } from "./data/useAssessment";
 import { type Assessment, clock, longClock } from "./domain/view";
 import { DataQuality } from "./ui/DataQuality";
@@ -108,7 +108,7 @@ function useShortcuts(
 ) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      if (journal.saving || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (t?.closest('[role="listbox"], dialog[open], [data-cu-player]')) return;
@@ -154,8 +154,9 @@ export function App() {
   const openSwitcher = useCallback(() => setSwitcherSignal((n) => n + 1), []);
   const openHelp = useCallback(() => help.current?.showModal(), []);
   const a = store.assessment;
+  const sync = useSharedJournal(a?.state.hospital_id);
   const now = useNow(a, store.loadedAt);
-  const notify = useCallback((message: string, undo?: () => void) => setToast({ message, undo }), []);
+  const notify = useCallback((message: string, undo?: () => void) => afterSave(() => setToast({ message, undo })), []);
   const { records, me } = useJournal();
   const todo = now ? records.filter((r) => !r.sample && statusOf(r, now) === "validated").length : 0;
 
@@ -265,6 +266,10 @@ export function App() {
             ) : null}
           </div>
         ) : null}
+        {shared && a && ["journal", "unite", "proposition"].includes(route) && (sync === "ready" || sync === "saving") && (
+          <p role="status">{sync === "saving" ? "Enregistrement en cours…" : "Journal partagé · " + a.state.hospital_id + " · identité déclarée"}</p>
+        )}
+        <div style={{ display: "contents" }} ref={node => { if (node) node.inert = shared && sync === "saving"; }}>
         {route === "atelier" && !__DEMO_ONLY__ ? <ActionWorkshop /> : route === "garde" ? <ShiftPlan /> : route === "latent" ? <LatentForecast archiveId={param} /> : route === "plan" ? (
           // Independent synthetic unit and engine: computed on arrival, no scenario typed.
           <DecisionPlan />
@@ -282,6 +287,14 @@ export function App() {
           </section>
         ) : !a || !now ? (
           <div className="skeleton" aria-busy="true" aria-label="Chargement de l'unité" />
+        ) : shared && sync === "failed" ? (
+          <section role="alert">
+            <h1>Journal partagé indisponible ou modifié sur un autre poste</h1>
+            <p>La dernière écriture peut être non confirmée. Rechargez le journal et vérifiez la décision avant de la renouveler.</p>
+            <button className="btn" onClick={() => window.location.reload()}>Recharger le journal</button>
+          </section>
+        ) : shared && sync === "loading" ? (
+          <p role="status">Chargement du journal partagé…</p>
         ) : route === "proposition" ? (
           <ProposalDetail a={a} />
         ) : route === "journal" ? (
@@ -306,11 +319,12 @@ export function App() {
             onToast={notify}
           />
         )}
+        </div>
       </main>
 
       <footer className="foot">
         <span>{route === "atelier" ? "Exercices sur données fictives. Aucun envoi vers un logiciel tiers."
-          : "HospitalOS propose, vous décidez. Rien n'est envoyé. Identifiants pseudonymes."}</span>
+          : "HospitalOS propose, vous décidez. Aucune commande envoyée aux logiciels hospitaliers."}</span>
       </footer>
 
       <nav className="tabbar" aria-label="Sections">
@@ -345,7 +359,7 @@ export function App() {
           </button>
         </form>
       </dialog>
-      <Toast toast={toast} onDone={clearToast} />
+      <Toast toast={shared && sync !== "ready" ? null : toast} onDone={clearToast} />
     </div>
   );
 }

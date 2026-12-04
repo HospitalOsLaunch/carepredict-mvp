@@ -1,5 +1,5 @@
 import { sourceMode } from "./mode";
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import type { Action, Plan } from "../api/types";
 import { actionShort, actionTitle, explain } from "../domain/labels";
 import { type Assessment, clockPlus, comparison, minutesBetween } from "../domain/view";
@@ -17,7 +17,7 @@ import { type Assessment, clockPlus, comparison, minutesBetween } from "../domai
   An evaluation that abstains is kept too, so a colleague can see why nothing was proposed.
 
   Validating never sends anything: HospitalOS only keeps the trace, people act.
-  Storage: this browser (localStorage) until the API exposes a shared journal
+  Storage: shared API in live mode, localStorage for demonstrations
   (web/README.md, « Suite côté API »). Demonstration history is generated, read-only
   and flagged `sample`.
 */
@@ -159,8 +159,118 @@ let snapshot: DecisionRecord[] = [];
 let me: Person | null = null;
 let storageOk = true;
 
+// In live mode the confirmed snapshot is the only source rendered by React.
+// Group synchronous operations (choose/undo) into one atomic server revision.
+export const shared = sourceMode === "api-live";
+type Sync = "loading" | "ready" | "saving" | "failed";
+let sync: Sync = "loading";
+let revision = -1;
+let hospital = "";
+let generation = 0;
+let staged: DecisionRecord[] | null = null;
+let acknowledged: (() => void) | null = null;
+const endpoint = (import.meta.env.VITE_HOSPITALOS_API ?? "/api") + "/hybrid/decisions";
+const emit = () => listeners.forEach((l) => l());
+const watch = (l: Listener) => { listeners.add(l); return () => { listeners.delete(l); }; };
+
+export function afterSave(fn: () => void) {
+  if (!shared || sync === "ready") fn();
+  // Only the synchronous action that staged this batch can claim its acknowledgement.
+  else if (sync === "saving" && staged) acknowledged = fn;
+}
+
+async function exchange(site: string, body?: string) {
+  const ticket = ++generation;
+  try {
+    const response = await fetch(endpoint + (body ? "" : "?since=" + revision), {
+      method: body ? "POST" : "GET", cache: "no-store", signal: AbortSignal.timeout(10000),
+      ...(body ? { body, headers: { "Content-Type": "application/json" } } : {}),
+    });
+    if (!response.ok) throw Error("journal");
+    const data = await response.json();
+    if (ticket !== generation) return;
+    if (data.hospital !== site || !Number.isInteger(data.revision) ||
+        data.revision < revision || (data.revision !== revision && !Array.isArray(data.records)) ||
+        (body && data.revision <= revision)) throw Error("revision");
+    if (data.records) {
+      cache = data.records;
+      revision = data.revision;
+      rebuild();
+    }
+    sync = "ready";
+    const done = acknowledged;
+    acknowledged = null;
+    emit();
+    done?.();
+  } catch {
+    if (ticket !== generation) return;
+    acknowledged = null;
+    sync = "failed";
+    emit();
+  }
+}
+
+function stage(next: DecisionRecord[]) {
+  if (staged) { staged = next; return; }
+  if (sync !== "ready") return;
+  const before = load();
+  const actor = getMe();
+  const site = hospital;
+  staged = next;
+  sync = "saving";
+  ++generation;
+  emit();
+  queueMicrotask(() => {
+    const changes = staged;
+    staged = null;
+    if (!changes || site !== hospital) return;
+    const old = new Map(before.map(r => [r.id, r]));
+    const ids = new Set(changes.map(r => r.id));
+    if (!globalThis.crypto?.randomUUID) {
+      acknowledged = null;
+      sync = "failed";
+      emit();
+      return;
+    }
+    void exchange(site, JSON.stringify({
+      hospital: site, revision, actor, requestId: crypto.randomUUID(),
+      put: changes.filter(r => old.get(r.id) !== r),
+      remove: before.filter(r => !ids.has(r.id)).map(r => r.id),
+    }));
+  });
+}
+
+export function useSharedJournal(site?: string) {
+  const state = useSyncExternalStore(watch, () => sync);
+  useEffect(() => {
+    if (!shared || !site) return;
+    if (hospital !== site) {
+      ++generation;
+      hospital = site;
+      revision = -1;
+      cache = [];
+      acknowledged = null;
+      sync = "loading";
+      rebuild();
+      emit();
+    }
+    let reading = false;
+    const poll = () => {
+      if (reading || (sync !== "ready" && sync !== "loading")) return;
+      reading = true;
+      void exchange(site).finally(() => { reading = false; });
+    };
+    poll();
+    const timer = window.setInterval(poll, 5000);
+    return () => window.clearInterval(timer);
+  }, [site]);
+  return site === hospital ? state : "loading";
+}
+
 function load(): DecisionRecord[] {
+  if (staged) return staged;
   if (cache) return cache;
+  if (shared) return (cache = []);
   try {
     const raw = window.localStorage.getItem(KEY);
     cache = raw ? (JSON.parse(raw) as DecisionRecord[]) : [];
@@ -175,6 +285,7 @@ function rebuild() {
 }
 
 function commit(next: DecisionRecord[]) {
+  if (shared) return stage(next);
   cache = next.slice(-CAP);
   try {
     window.localStorage.setItem(KEY, JSON.stringify(cache));
@@ -190,7 +301,7 @@ function subscribe(l: Listener) {
   listeners.add(l);
   const onStorage = (e: StorageEvent) => {
     if (e.key !== KEY && e.key !== ME) return;
-    cache = null;
+    if (!shared) cache = null;
     me = null;
     rebuild();
     l();
@@ -238,6 +349,10 @@ function update(id: string, change: (r: DecisionRecord) => DecisionRecord | null
 }
 
 export const journal = {
+  get saving() {
+    return shared && sync === "saving";
+  },
+
   get storageOk() {
     return storageOk;
   },
@@ -263,7 +378,7 @@ export const journal = {
     const last = existing?.events[existing.events.length - 1];
     // Already current: nothing to do. Shown again after being replaced (a demonstration
     // situation picked again): it becomes current again.
-    if (existing && last?.type !== "superseded") return;
+    if (existing && (shared || last?.type !== "superseded")) return;
     const next = all.map((r) =>
       r.id === record.id
         ? { ...r, events: r.events.slice(0, -1) }
@@ -311,6 +426,7 @@ export const journal = {
   },
 
   expire(id: string) {
+    if (shared) return; // Live expiry is derived from the clock, checked again on write.
     update(id, (r) =>
       statusOf(r) === "pending"
         ? { ...r, events: [...r.events, { at: r.expiresAt, type: "expired", by: null }] }

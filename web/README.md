@@ -11,8 +11,7 @@ tout au clavier (`?` affiche les raccourcis).
 Prototype local en **mode observation** : l'interface n'émet aucune commande, ne
 réserve rien et n'expose aucun bouton d'exécution. Valider une proposition signifie « je
 m'en occupe » : la personne agit dans ses outils habituels, HospitalOS garde la trace (validée,
-faite, refusée avec motif, sans réponse, remplacée) dans le journal des décisions, conservé sur
-le poste dans ce prototype.
+faite, refusée avec motif, sans réponse, remplacée) dans le journal des décisions, partagé en mode observation.
 
 ## Lancer
 
@@ -27,9 +26,31 @@ Réessayez après rétablissement du service. Pour une démonstration explicite,
 `/?mode=demo` (sorties embarquées) ou `/?mode=plan-demo` (scénarios fictifs calculés par l’API).
 Le build autonome reste en démonstration. Les vues de simulation indépendantes conservent leur propre provenance.
 
-Le journal reste local au navigateur, limité à 1 000 entrées par mode. L’ancien journal
-`hospitalos.journal.v1` est conservé séparément et ne sera plus affiché ni exporté
-automatiquement car il peut mélanger plusieurs origines. Le bouton du Journal permet de récupérer cette archive JSON sur le poste d’origine.
+### Journal partagé en observation
+
+Le serveur de démonstration ci-dessous utilise une unité fictive et conserve le journal dans
+`~/.hospitalos-demo.sqlite`. L’option `--journal /chemin/journal.sqlite` permet de choisir un fichier
+distinct. Utiliser un fichier dédié aux essais. Les modes `demo` et `plan-demo` conservent leur
+journal local limité à 1 000 entrées. Les anciens historiques locaux restent récupérables en JSON
+dans le Journal. Ils ne sont jamais importés automatiquement.
+
+Pour une instance avec LiveStore, fournir un fichier SQLite persistant via
+`HOSPITALOS_DECISION_DB` ou le paramètre `decision_database` de `create_app`. Le répertoire parent
+doit exister et être inscriptible. Le serveur prend l’établissement dans la politique du LiveStore.
+L’application sans état et la release Nantes actuelle ne fournissent pas ce service.
+
+Le cockpit interroge `GET /hybrid/decisions?since=<révision>` toutes les cinq secondes.
+Une révision inchangée ne retransmet pas les fiches. Chaque écriture POST porte la révision lue
+et un identifiant de requête. Une transaction met à jour les fiches et ajoute la modification
+horodatée dans `decision_changes`, y compris les annulations. Une écriture concurrente obsolète
+est refusée. Après un conflit ou une interruption, recharger et vérifier le journal avant de réessayer.
+Aucune file hors ligne. La confirmation visuelle attend la réponse du serveur.
+
+Limites du prototype local sur données synthétiques : identité déclarative, historique partagé
+chargé entièrement à chaque changement, absence de politique de rétention et de qualification
+multi-utilisateur en production. Les horodatages métier suivent l’horloge de l’unité, la réception
+serveur est en UTC. Le journal concerne les propositions de la vue Unité. Le plan 24 h et les
+traces Computer Use conservent leurs mécanismes distincts.
 
 Avec l'API locale (depuis la racine du dépôt) :
 
@@ -102,11 +123,7 @@ Système visuel : `DESIGN.md`.
 ## Suite côté API (non livré ici)
 
 1. `GET /hybrid/shadow/latest` : retrouver la dernière évaluation après un rechargement.
-2. Journal des décisions partagé, qui remplace le stockage local de `src/data/journal.ts` :
-   `POST /hybrid/decisions/{plan_id}/events` (validée, faite, refusée, finalement non, note ;
-   motif codé, acteur authentifié, horodatage serveur) et `GET /hybrid/decisions?unit=&since=`
-   pour l'historique. C'est aussi la donnée qui mesure la pertinence en pilote silencieux, et ce
-   qui permet à un collègue d'ouvrir le lien `#/journal/<id>` depuis un autre poste.
+2. Pagination du journal et consultation des révisions historiques dans le cockpit.
 3. Exposer le TTL de fraîcheur de la politique live dans `LiveSnapshot` (le cockpit
    suppose 5 min pour l'indice visuel « vieillissant »).
 4. Authentification opérateur et périmètre par unité avant tout usage hors poste local.
@@ -118,3 +135,11 @@ Route `#/plan` (« Plan 24 h », touche `P`) : proposition calculée automatique
 même moteur. Vite relaie `/api/decision/*` vers `web/decision/serve.py` (127.0.0.1:8765) ; seule la démonstration
 embarquée affiche les sorties embarquées (`src/fixtures/decision.json`, générées par
 `web/dev/build_decision_fixtures.py`). Voir `docs/decision_support/README_REPRISE.md`.
+
+### Vérifier le partage entre deux postes simulés
+
+Depuis la racine, lancer `PYTHONPATH=src:. python web/dev/serve_demo_api.py --journal "$(mktemp -d)/test.sqlite"`
+puis Vite dans un autre terminal avec `cd web && npm run dev`. Avec Playwright Python et
+Chromium installés, exécuter `python web/dev/check_shared_journal.py` depuis la racine.
+Le test valide une proposition fictive puis vérifie sa présence dans une deuxième session,
+avant et après rechargement. La variable facultative `CHROMIUM_PATH` désigne le navigateur.
