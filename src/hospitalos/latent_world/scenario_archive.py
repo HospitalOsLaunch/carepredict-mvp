@@ -15,6 +15,7 @@ import numpy as np
 from hospitalos.operational.contract import instant
 from services.cu_sandbox import reference
 
+from . import scenarios
 from .calibration import residual_history
 from .learning import OnlineWorld, decode_blob, encode_blob, load_net, scenario_channel
 from .scenario_contract import OperationalControls, ScenarioRequest
@@ -228,6 +229,10 @@ def issue(
         raise ValueError("Decision time cannot follow the server clock")
     packet_hash = _sha(_source_json(source).encode())
     logical_key = ["retry", retry_key] if retry_key else ["issue", cutoff.isoformat(), packet_hash]
+    # A new replay must not silently return a pre-upgrade table for the same fixture.
+    # Preserve existing GET links and live retry identities across engine upgrades.
+    if mode == "replay":
+        logical_key.append(scenarios.ENGINE_REVISION)
     fid = _sha(_json([mode, req.origin.hospital_id, logical_key]).encode())
 
     # Read the checkpoint consistently, then release the database during inference.

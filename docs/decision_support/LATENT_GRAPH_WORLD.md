@@ -70,3 +70,45 @@ PYTHONPATH=src:. python -m pytest -q tests/hybrid/test_latent_world.py
 ```
 
 L’essai a tourné sur CPU avec PyTorch 2.5.1+cpu. Les poids initiaux et le JSON ont été reproduits à l’octet près dans cet environnement. Le fichier de verrouillage du dépôt spécifie une autre version de PyTorch ; la reproductibilité binaire entre versions reste à vérifier.
+
+## Sorties par plan dans les scénarios H4 et H8
+
+Dans « Dynamique apprise », choisir 8 heures puis « Le transport retarde la sortie ».
+Comparer le maintien et l’offre de transport pour U0-S0. Dans U0, ouvrir « Durées de séjour ».
+Avec les paramètres de démonstration, le transport passe de +435 à +300 minutes.
+La place SMR reste disponible à +330 minutes. Le délai final médian vaut 15 minutes.
+La sortie médiane passe donc de 7 h 30 à 5 h 45 après la décision. Avancer uniquement
+le SMR laisse la médiane à 7 h 30. Ce calcul vérifie la cohérence du scénario synthétique.
+Il ne mesure aucun bénéfice hospitalier.
+
+### Lire une réponse de scénarios
+
+Le contrat `plan-departures-v3` s’applique aux prévisions en direct et aux rejeux.
+
+- `stays` reste le recensement de référence sous maintien des engagements. Pour le plan
+  affiché, remplacer les lignes correspondantes par celles de `plans[].stay_overrides`
+  en les rapprochant par `id`. Une liste vide conserve toute la référence. L’absence du
+  champ identifie les anciennes réponses, dont seule la référence individuelle est connue.
+- `probability_still_present` estime la présence à la décision à partir du dernier relevé.
+  Les quantiles, intervalles, `exit_within_horizon` et `exit_within_24h` supposent cette
+  présence. Ce sont des estimations analytiques. La loi prolonge les durées au-delà de
+  H4 ou H8. La probabilité à 24 h ne constitue pas une trajectoire collective à 24 h.
+- `present_draws` compte les futurs où le séjour est encore en cours à la décision.
+  Pour chaque demi-heure, sommer `exit_draws_by_step` des séjours de l’unité et diviser
+  par `stay_draws`, le nombre total de tirages. Ce calcul donne exactement la contribution
+  du dernier recensement aux sorties moyennes. La différence avec la colonne `exited`
+  provient des admissions ultérieures, y compris celles entre le relevé et la décision.
+- `example_exit_steps` suit les mêmes futurs que `examples`. Chaque valeur donne le
+  créneau de sortie à partir de zéro. La valeur −1 indique une sortie avant la décision
+  et `null` une présence à la fin de l’horizon. Une sortie exactement sur une borne
+  rejoint le créneau suivant, comme dans le moteur historique.
+
+Les offres dédiées modifient l’ouverture du transfert. Les prêts infirmiers et priorités
+de nettoyage agissent sur les flux selon les mécanismes existants. Le modèle ne leur
+attribue aucun effet individuel supplémentaire sur les séjours déjà présents. Les admissions
+ultérieures sont simulées par cohorte. Les capacités partagées de transport et de SMR
+restent à modéliser.
+
+Un nouveau rejeu utilise la révision du moteur dans son identifiant. Les liens vers les
+anciennes émissions et les clés de retransmission en direct conservent leur résultat initial.
+Les tests de rapprochement figurent dans `tests/hybrid/test_plan_departures.py`.

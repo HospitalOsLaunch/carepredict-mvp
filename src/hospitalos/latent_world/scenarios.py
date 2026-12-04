@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -15,6 +16,7 @@ from numpy.typing import NDArray
 from scipy.special import expit  # type: ignore[import-untyped]
 from scipy.stats import binom, poisson  # type: ignore[import-untyped]
 
+from . import departures
 from .action_flow import ActionFlowPaths
 from .calibration import intervals
 from .contract import Move, path_tensors, physical
@@ -24,6 +26,11 @@ from .shift_plan import delayed_transport, review_evidence, shift_evidence
 from .turnover import TurnoverPaths
 
 Array = NDArray[np.float64]
+# Keep the public helpers used by the existing evaluation scripts.
+remaining_quantile = departures.remaining_quantile
+stay_forecasts = departures.stay_forecasts
+stay_parameters = departures.stay_parameters
+ENGINE_REVISION = "plan-departures-v3"
 RESOURCES = ("waiting", "beds", "nursing_backlog")
 
 
@@ -57,69 +64,6 @@ def arrivals_design(req: ScenarioRequest) -> tuple[Array, Array]:
 def expected_arrivals(req: ScenarioRequest, weights: Array) -> Array:
     x, offset = arrivals_design(req)
     return np.asarray(offset * np.exp(np.clip(x @ weights, -5, 5)))
-
-
-def stay_parameters(s: Stay | None, coeff: Array) -> tuple[float, float]:
-    x = np.array(
-        [
-            1.0,
-            float(s.planned if s else False),
-            float(s.complex_discharge_at_admission if s else False),
-        ]
-    )
-    return float(np.exp(x @ coeff[:3])), float(np.exp(coeff[3]))
-
-
-def remaining_quantile(age: float, scale: float, shape: float, p: Array | float) -> Array:
-    # Invert S(age+t)/S(age); use log1p and expm1 to preserve precision for long stays.
-    e = -np.log1p(-np.asarray(p))
-    if age == 0:
-        return np.asarray(scale * e ** (1 / shape))
-    return np.asarray(age * np.expm1(np.log1p(e / (age / scale) ** shape) / shape))
-
-
-def stay_forecasts(
-    req: ScenarioRequest, coef: Array, margins: dict[str, float] | None = None
-) -> list[dict[str, Any]]:
-    result = []
-    bookings = {b.stay_id: b for b in req.departure_bookings}
-    for s in req.stays:
-        age = (req.origin.at - s.admitted_at).total_seconds() / 3600
-        scale, k = stay_parameters(s, coef)
-        q = remaining_quantile(age, scale, k, np.array([0.1, 0.5, 0.9]))
-        margin = (margins or {}).get("admission" if age == 0 else "current", 0.0)
-        interval = [max(0.0, float(q[0] - margin)), float(q[2] + margin)]
-        age_at_measure = (req.origin.observed_at - s.admitted_at).total_seconds() / 3600
-        # A roster received late establishes presence at measurement only. The
-        # remaining stay at issue is conditional on the patient still being present.
-        present = np.exp(-((age / scale) ** k - (age_at_measure / scale) ** k))
-        exit_24 = float(-np.expm1(-(((age + 24) / scale) ** k - (age / scale) ** k)))
-        booking = bookings.get(s.id)
-        if booking is not None:
-            # Dedicated slots are opening times, not observed discharges. Conditional on
-            # still being present, the exponential handoff has a memoryless residual.
-            opens = max(req.origin.observed_at, booking.opens_at())
-            wait = max(0.0, (opens - req.origin.at).total_seconds() / 3600)
-            scale_h = booking.handoff_median_minutes / (60 * np.log(2))
-            q = wait - scale_h * np.log1p(-np.array([0.1, 0.5, 0.9]))
-            interval = [float(q[0]), float(q[2])]
-            present = np.exp(-max(0.0, (req.origin.at - opens).total_seconds() / 3600) / scale_h)
-            exit_24 = float(-np.expm1(-max(0.0, 24 - wait) / scale_h))
-        result.append(
-            {
-                "probability_still_present": float(present),
-                "remaining_interval80_hours": interval,
-                "total_interval80_hours": [age + t for t in interval],
-                "id": s.id,
-                "unit_id": s.unit_id,
-                "elapsed_hours": age,
-                "remaining_p10_p50_p90_hours": q.tolist(),
-                "total_p10_p50_p90_hours": (q + age).tolist(),
-                "exit_within_24h": exit_24,
-                "departure_basis": "dedicated_slots_and_handoff" if booking else "fitted_stay",
-            }
-        )
-    return result
 
 
 def endpoints(req: ScenarioRequest) -> tuple[float, ...]:
@@ -231,7 +175,16 @@ def _flow_latent(
     return latent_path(model, req, moves)
 
 
-def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, ...]:
+@dataclass(frozen=True)
+class ScenarioTape:
+    inflow: Array
+    census: departures.CensusDraws
+    admit: Array
+    exit: Array
+    noise: Array
+
+
+def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> ScenarioTape:
     rng = np.random.default_rng(req.seed)
     n = req.samples
     u = len(req.origin.wards)
@@ -261,21 +214,7 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
         gap_arrival = np.random.default_rng([req.seed, 1]).random((bridge_steps, n, u))
         arrival_u = np.concatenate((gap_arrival, future_arrival_u))
     inbound = poisson.ppf(arrival_u.clip(1e-12, 1 - 1e-12), rates[:, None, :])
-    exits = np.zeros_like(inbound)
-    uid = {w.id: i for i, w in enumerate(req.origin.wards)}
-    bookings = {b.stay_id: b for b in req.departure_bookings}
-    handoffs = {}
-    for s in sorted(req.stays, key=lambda s: s.id):
-        age = (req.origin.observed_at - s.admitted_at).total_seconds() / 3600
-        scale, k = stay_parameters(s, np.asarray(weights["stay"]))
-        draw = rng.random(n)
-        if s.id in bookings:
-            handoffs[s.id] = -np.log1p(-draw) * bookings[s.id].handoff_median_minutes / np.log(2)
-            continue
-        delay = remaining_quantile(age, scale, k, draw)
-        step = np.searchsorted(stop, delay * 60, side="right")
-        mask = step < steps
-        np.add.at(exits, (step[mask], np.flatnonzero(mask), np.full(mask.sum(), uid[s.unit_id])), 1)
+    census = departures.draw_census(req, np.asarray(weights["stay"]), stop, rng)
     # Preserve the synchronous future draws exactly for every receipt lag. Gap
     # draws have separate streams. A fractional cell appearing at a 30-minute
     # boundary must not reshuffle subsequent admissions, exits, or work noise.
@@ -289,9 +228,8 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
         extended_exit[STEPS:] = tail.random((extra, future_steps, n, u))
         future_exit = extended_exit
         future_noise = np.concatenate((future_noise, tail.normal(size=(extra, n, u))))
-    booked = (np.stack([handoffs[b.stay_id] for b in req.departure_bookings]),) if handoffs else ()
     if not bridge_steps:
-        return inbound, exits, future_admit, future_exit, future_noise, *booked
+        return ScenarioTape(inbound, census, future_admit, future_exit, future_noise)
 
     shape = (bridge_steps, n, u)
     admit = np.concatenate((np.random.default_rng([req.seed, 2]).random(shape), future_admit))
@@ -306,7 +244,7 @@ def common_tape(req: ScenarioRequest, weights: dict[str, Any]) -> tuple[Array, .
         cohort_exit[bridge_steps + h, :bridge_steps] = np.random.default_rng(
             [req.seed, 5, h]
         ).random(shape)
-    return inbound, exits, admit, cohort_exit, noise, *booked
+    return ScenarioTape(inbound, census, admit, cohort_exit, noise)
 
 
 def simulate(
@@ -314,28 +252,15 @@ def simulate(
     model: GraphWorld,
     moves: tuple[Move, ...],
     weights: dict[str, Any],
-    tape: tuple[Array, ...],
+    tape: ScenarioTape,
     cleaning_priority: CleaningPriority | None = None,
     departure_offer_ids: tuple[str, ...] = (),
     *,
     latent: Array | None = None,
 ) -> Array:
     """Samples by half-hour, scenario, unit, then queue/occupied/work/arrivals/admitted/exited."""
-    inflow, old_exits, admit_u, exit_u, noise = tape[:5]
-    if req.departure_bookings:
-        old_exits = old_exits.copy()
-        units = {w.id: i for i, w in enumerate(req.origin.wards)}
-        stay_units = {s.id: units[s.unit_id] for s in req.stays}
-        grid = np.array(endpoints(req))
-        for b, residual in zip(req.departure_bookings, tape[5], strict=True):
-            opens = max(
-                0.0, (b.opens_at(departure_offer_ids) - req.origin.observed_at).total_seconds() / 60
-            )
-            step = np.searchsorted(grid, opens + residual, side="right")
-            valid = np.flatnonzero(step < len(grid))
-            np.add.at(
-                old_exits, (step[valid], valid, np.full(len(valid), stay_units[b.stay_id])), 1
-            )
+    inflow, admit_u, exit_u, noise = tape.inflow, tape.admit, tape.exit, tape.noise
+    old_exits = tape.census.by_unit(req, departure_offer_ids)
     beds = np.array([w.beds for w in req.origin.wards])
     staff = available_staff(req, moves)
     mode = effective_readout(req, weights)
@@ -504,7 +429,7 @@ def _shift_wait_delta(
     req: ScenarioRequest,
     model: GraphWorld,
     weights: dict[str, Any],
-    tape: tuple[Array, ...],
+    tape: ScenarioTape,
     latent: Array,
 ) -> Array:
     plan = req.shift_plan
@@ -524,9 +449,9 @@ def _review_verified_shift(
     weights: dict[str, Any],
     latent: Array,
     change: dict[str, Any],
-    tape: tuple[Array, ...],
+    tape: ScenarioTape,
     audit: ScenarioRequest,
-    check_tape: tuple[Array, ...],
+    check_tape: ScenarioTape,
 ) -> dict[str, Any]:
     nominal = shift_evidence(change)
     delayed = delayed_transport(req)
@@ -661,6 +586,10 @@ def explore(
     declared = [(p.id, p.moves_at(req.origin.at)) for p in req.plans]
     cleaning_actions = {p.id: p.cleaning_at(req.origin.at) for p in req.plans}
     offers = {o.id: o for b in req.departure_bookings for o in b.offers}
+    by_id = {s.id: s for s in req.stays}
+    offer_stays: dict[str, Stay] = {
+        o.id: by_id[b.stay_id] for b in req.departure_bookings for o in b.offers
+    }
     departure_actions = {p.id: p.departure_offer_ids for p in req.plans}
     declared = [
         (
@@ -759,10 +688,14 @@ def explore(
     # Stable tie break: keep existing commitments first, then plan identifier.
     plans = [plans[0], *sorted(plans[1:])]
     runs = []
+    stay_coef = np.asarray(weights["stay"])
+    margins = weights.get("interval_margins")
+    reference_stays = stay_forecasts(req, stay_coef, margins, draws=tape.census)
     reference_wait = wait_by_unit(req, baseline[bridge:], initial)
     for pid, moves in plans:
         priority = cleaning_actions.get(pid)
         accepted = departure_actions.get(pid, ())
+        affected = {offer_stays[key].id: offer_stays[key] for key in accepted}
         arr = (
             simulate(req, model, moves, weights, tape, priority, accepted, latent=latent)
             if pid != "no_op" and (moves or priority or accepted)
@@ -799,15 +732,24 @@ def explore(
                 "id": pid,
                 "moves": [m.model_dump(mode="json") for m in moves],
                 "cleaning_priority": priority.model_dump(mode="json") if priority else None,
+                # Overlay only the stays targeted by this plan on the immutable reference.
+                "stay_overrides": stay_forecasts(
+                    req,
+                    stay_coef,
+                    margins,
+                    accepted=accepted,
+                    draws=tape.census,
+                    stays=tuple(affected.values()),
+                )
+                if accepted
+                else [],
                 "departure_offers": [
                     {
                         "id": key,
                         "resource": offers[key].resource,
                         "accept_at": offers[key].accept_at.isoformat(),
                         "slot_at": offers[key].slot_at.isoformat(),
-                        "stay_id": next(
-                            b.stay_id for b in req.departure_bookings if offers[key] in b.offers
-                        ),
+                        "stay_id": offer_stays[key].id,
                     }
                     for key in accepted
                 ],
@@ -885,7 +827,7 @@ def explore(
     return {
         "planning_policy": req.planning_policy,
         "interval_source": "local_factual_residuals" if residuals else "scenario_draws",
-        "engine_revision": "factual-departures-v2",
+        "engine_revision": ENGINE_REVISION,
         "elapsed_candidate_ids": [pid for pid, moves in declared if moves is None],
         "origin": req.origin.at.isoformat(),
         "observed_at": req.origin.observed_at.isoformat(),
@@ -932,5 +874,6 @@ def explore(
         **({"shift_plan": review} if review is not None else {}),
         "plans": runs,
         "arrival_expectations": expected_arrivals(req, np.asarray(weights["arrivals"])).tolist(),
-        "stays": stay_forecasts(req, np.asarray(weights["stay"]), weights.get("interval_margins")),
+        "stay_draws": req.samples,
+        "stays": reference_stays,
     }
