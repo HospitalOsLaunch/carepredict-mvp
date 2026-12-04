@@ -78,6 +78,18 @@ def executed_plan(req: ScenarioRequest, name: str, *, history: bool = False) -> 
     return matched[0]
 
 
+def initial_dirty(req: ScenarioRequest) -> Array:
+    jobs = req.bed_turnover.jobs if req.bed_turnover else ()
+    return np.asarray([sum(j.unit_id == w.id for j in jobs) for w in req.origin.wards], dtype=float)
+
+
+def check_dirty(previous: Array, exits: Array, blocked: Array) -> None:
+    # This contract has no independent closures. Each exit can add at most
+    # one cleaning job. Completed jobs may reduce the count in the same cell.
+    if np.any(blocked > previous + exits):
+        raise ValueError("Dirty bed stock exceeds prior jobs and exits")
+
+
 def batch(
     req: ScenarioRequest,
     paths: Array,
@@ -111,6 +123,8 @@ def batch(
     start = np.broadcast_to(initial_state(req), (*paths.shape[:2], 1, n, 3))
     prev = np.concatenate((start, paths[:, :, :-1, :, :3]), axis=2)
     arrivals, admitted, exits, blocked = (paths[..., i] for i in range(3, 7))
+    check_dirty(initial_dirty(req), exits[..., 0, :], blocked[..., 0, :])
+    check_dirty(blocked[..., :-1, :], exits[..., 1:, :], blocked[..., 1:, :])
     queue = prev[..., 0] + arrivals
     occupied = prev[..., 1] - exits
     work = prev[..., 2]

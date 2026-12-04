@@ -616,6 +616,10 @@ def explore(
         if weights is None or resource_graph is not None or residuals is not None:
             raise ValueError("Use an isolated paired admission correction")
         correction.validate(req, model, weights)
+    # Historical errors have no resource-graph identity. Even an identical
+    # set of physical readouts cannot establish calibration compatibility.
+    if resource_graph is not None and residuals is not None:
+        raise ValueError("Resource graph requires scenario draws without external residuals")
     if resource_graph is not None and (
         resource_graph.base is not model
         or weights is None

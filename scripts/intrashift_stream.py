@@ -33,10 +33,18 @@ from hospitalos.latent_world.regime import (
 from hospitalos.latent_world.scenario_contract import ScenarioRequest
 from hospitalos.latent_world.scenarios import initial_state
 from scripts.latent_regime import Models
-from scripts.latent_residual_fit import Batch, batch, executed_plan, nll, prediction
+from scripts.latent_residual_fit import (
+    Batch,
+    batch,
+    check_dirty,
+    executed_plan,
+    initial_dirty,
+    nll,
+    prediction,
+)
 
 STEP = timedelta(minutes=30)
-VERSION = "intrashift-prefix-v1"
+VERSION = "intrashift-prefix-v2"
 Observation = tuple[int, Array, datetime, datetime]
 
 
@@ -98,6 +106,10 @@ class Stream:
                 released TEXT NOT NULL, recorded TEXT NOT NULL, payload BLOB NOT NULL,
                 PRIMARY KEY(shift,idx)
             );
+            CREATE TABLE IF NOT EXISTS stream_revisions(
+                shift INTEGER NOT NULL REFERENCES stream_shifts(id), idx INTEGER NOT NULL,
+                released TEXT NOT NULL, recorded TEXT NOT NULL, payload BLOB NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS stream_scores(
                 shift INTEGER NOT NULL REFERENCES stream_shifts(id), cadence TEXT NOT NULL,
                 start TEXT NOT NULL, end TEXT NOT NULL,
@@ -141,7 +153,14 @@ class Stream:
     ) -> bool:
         return bool(self.append_many(req, executed, [(index, row, released, recorded)]))
 
-    def append_many(self, req: ScenarioRequest, executed: str, rows: Iterable[Observation]) -> int:
+    def append_many(
+        self,
+        req: ScenarioRequest,
+        executed: str,
+        rows: Iterable[Observation],
+        *,
+        correct_pending: bool = False,
+    ) -> int:
         """Atomically import any subset. A redelivery cannot backdate the first receipt."""
         start = utc(req.origin.at)
         if (
@@ -173,8 +192,25 @@ class Stream:
                     (shift, index),
                 ).fetchone()
                 if existing is not None:
-                    if existing[0] != item[0] or existing[1] > item[1] or existing[2] != item[2]:
+                    if existing[0] == item[0] and existing[1] <= item[1] and existing[2] == item[2]:
+                        continue
+                    scored = self.db.execute(
+                        "SELECT count(*) FROM stream_scores WHERE shift=? AND cadence='interval'",
+                        (shift,),
+                    ).fetchone()[0]
+                    if not correct_pending or index < scored or item[1] <= existing[1]:
                         raise ValueError("Conflicting observation or backdated receipt")
+                    # Preserve the original receipt for historical pending counts.
+                    # The replacement cannot contribute evidence before its own receipt.
+                    self.db.execute(
+                        "INSERT INTO stream_revisions VALUES (?,?,?,?,?)", (shift, index, *existing)
+                    )
+                    self.db.execute(
+                        "UPDATE stream_rows SET released=?,recorded=?,payload=? "
+                        "WHERE shift=? AND idx=?",
+                        (*item, shift, index),
+                    )
+                    added += 1
                     continue
                 self.db.execute("INSERT INTO stream_rows VALUES (?,?,?,?,?)", (shift, index, *item))
                 added += 1
@@ -197,6 +233,7 @@ class Stream:
         for i, row in observed.items():
             if i == 0 or i - 1 in observed:
                 prev = initial_state(req) if not i else observed[i - 1]
+                check_dirty(initial_dirty(req) if not i else prev[:, 6], row[:, 5], row[:, 6])
                 if not np.array_equal(_starting_counts(req, row), prev[:, :2]):
                     raise ValueError("Inconsistent adjacent patient stocks")
             if i == prefix:
@@ -305,7 +342,12 @@ class Stream:
             self.db.execute("BEGIN")
             rows = self._evidence(site, at, cadence)
             received = self.db.execute(
-                """SELECT count(*) FROM stream_rows r JOIN stream_shifts s ON r.shift=s.id
+                """SELECT count(*) FROM (
+                       SELECT shift,idx,min(recorded) AS recorded FROM (
+                           SELECT shift,idx,recorded FROM stream_rows
+                           UNION ALL SELECT shift,idx,recorded FROM stream_revisions
+                       ) GROUP BY shift,idx
+                   ) r JOIN stream_shifts s ON r.shift=s.id
                    WHERE s.version=? AND s.bundle=? AND s.site=? AND r.recorded<=?""",
                 params,
             ).fetchone()[0]

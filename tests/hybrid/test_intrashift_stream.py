@@ -227,3 +227,43 @@ def test_prefix_opt_in_and_dated_executed_staffing(models: Models) -> None:
         actual = s.completed(req.origin.hospital_id, t)[0]
         expected = models.evidence(req, path, executed="nurse", released=t, recorded=t)
         assert actual.graph == expected.graph and actual.linear == expected.linear
+
+
+def test_dirty_balance_at_origin_gap_and_corrected_receipt(models: Models) -> None:
+    from hospitalos.latent_world.scenarios import initial_state
+    from scripts.latent_residual_fit import initial_dirty
+
+    req = request(11101, 0)
+    site = req.origin.hospital_id
+    row = np.zeros((3, 8))
+    row[:, :3] = initial_state(req)
+    row[:, 6] = initial_dirty(req)
+    row[:, 7] = [w.beds for w in req.origin.wards] - row[:, 1] - row[:, 6]
+    bad = row.copy()
+    bad[1, 6:] += [1, -1]
+    at = req.origin.at + STEP
+    later = at + STEP
+    fixed = later + STEP
+    with closing(Stream(":memory:", models)) as s:
+        with pytest.raises(ValueError, match="Dirty bed"):
+            s.append(req, "no_op", 0, bad, at, at)
+        with pytest.raises(ValueError, match="Dirty bed"):
+            models.evidence(
+                req,
+                np.repeat(bad[None], req.steps, axis=0),
+                executed="no_op",
+                released=at + 16 * STEP,
+                recorded=at + 16 * STEP,
+            )
+        assert s.append(req, "no_op", 1, bad, later, later)
+        pending = s.as_of(site, later)
+        with pytest.raises(ValueError, match="Dirty bed"):
+            s.append(req, "no_op", 0, row, at, fixed)
+        assert s.as_of(site, fixed).intervals == 0
+        s.append_many(
+            req, "no_op", [(0, row, at, fixed), (1, row, later, fixed)], correct_pending=True
+        )
+        assert s.as_of(site, later) == pending
+        assert s.as_of(site, fixed).intervals == 2
+        with pytest.raises(ValueError, match="Conflicting"):
+            s.append_many(req, "no_op", [(1, bad, later, fixed + STEP)], correct_pending=True)
