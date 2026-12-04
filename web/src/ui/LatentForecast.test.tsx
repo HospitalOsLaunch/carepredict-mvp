@@ -299,3 +299,35 @@ test("learned delays are opt-in and the replay explains censoring and the select
   fireEvent.click(screen.getByLabelText(/Apprendre les délais restants/));
   await waitFor(() => expect(run.mock.calls.at(-1)![0]).not.toHaveProperty("delay_learning"));
 });
+
+test("shared dispatch is opt-in, exposes displaced delays and never presents a recommendation", async () => {
+  const run = vi.spyOn(api, "replayLatentScenarios").mockImplementation(async raw => {
+    const r = example(origin.at);
+    const inventory = (raw as {shared_resources?: NonNullable<OperationalScenarios["shared_resources"]>["inventory"]}).shared_resources;
+    if (!inventory) return r;
+    r.shared_resources = {policy:"joint-dispatch-v1",inventory};
+    r.recommendation_status = "comparison_only";
+    r.plans[0]!.dispatch = {priority_unit:null,effects:[],examples:[]};
+    r.plans.push({...r.plans[0]!,id:"priority",moves:[],dispatch:{
+      priority_unit:"U2",examples:[],effects:[
+        {unit_id:"U2",requests:1,expected_exits:1,reference_exits:1,mean_wait_minutes:10,added_minutes:-30,probability_later:0},
+        {unit_id:"U0",requests:1,expected_exits:1,reference_exits:1,mean_wait_minutes:70,added_minutes:30,probability_later:1},
+      ],
+    }});
+    return r;
+  });
+  render(<LatentForecast/>);
+  await screen.findByLabelText("Plan affiché");
+  expect(run.mock.calls[0]![0]).not.toHaveProperty("shared_resources");
+  fireEvent.click(screen.getByLabelText(/Partager les transports/));
+  await screen.findByText(/Aucun plan opérationnel recommandé/);
+  fireEvent.change(screen.getByLabelText("Plan affiché"),{target:{value:"priority"}});
+  const panel = screen.getByRole("region",{name:"Concurrence entre unités"});
+  expect(panel.textContent).toContain("+30 min");
+  expect(panel.textContent).toContain("réservation confirmée");
+  expect(screen.queryByText("Plan recommandé")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Équipes de transport"),{target:{value:"3"}});
+  await waitFor(() => expect(run.mock.calls.at(-1)![0]).toMatchObject({
+    shared_resources:{assets:expect.arrayContaining([expect.objectContaining({id:"T3"})])},
+  }));
+});

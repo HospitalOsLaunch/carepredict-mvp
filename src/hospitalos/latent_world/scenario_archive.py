@@ -253,6 +253,8 @@ def issue(
     retry_key: str | None,
     clock: Callable[[], datetime],
 ) -> dict[str, Any]:
+    if mode == "live" and req.shared_resources:
+        raise ValueError("Shared dispatch is available in scenario replay only")
     if mode == "live" and req.delay_learning is not None:
         raise ValueError("Learned delays are experimental and available in scenario replay only")
     cutoff = req.origin.at
@@ -400,13 +402,17 @@ def issue(
             plan["executable_at_issue"] = executable
             plan["available_to_recommend"] = (
                 executable
+                and req.shared_resources is None
                 and not plan["requires_unit_review"]
                 and not plan.get("benefit_unconfirmed", False)
             )
         on_time = [p for p in result["plans"] if p["executable_at_issue"]]
         result["selected_at_decision"] = result["selected_plan"]
         result["review_plan_at_decision"] = result["review_plan_id"]
-        if req.shift_plan is not None:
+        if req.shared_resources:
+            result["selected_plan"], result["review_plan_id"] = "no_op", None
+            needs_review = False
+        elif req.shift_plan is not None:
             review = result["shift_plan"]
             status_at_issue = shift_status(
                 req.shift_plan, review["nominal"], review["delayed"], issued_at
@@ -425,7 +431,11 @@ def issue(
         status = "review_required" if needs_review else "ready"
         result.update(
             action_reference_at=cutoff.isoformat(),
-            recommendation_status=status if on_time else "elapsed_horizon",
+            recommendation_status="comparison_only"
+            if req.shared_resources
+            else status
+            if on_time
+            else "elapsed_horizon",
             forecast_id=fid,
             hospital_id=req.origin.hospital_id,
             mode=mode,

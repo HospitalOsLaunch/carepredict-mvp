@@ -3,6 +3,7 @@
 Un prototype de recherche raccordé à l’API et à l’onglet « Dynamique apprise » du cockpit local. Quatre heures de prévision, trois grandeurs par unité : file de patients, lits occupés, minutes de soins infirmiers en attente. Les valeurs sont des espérances, une occupation fractionnaire est donc possible. Les poids initiaux et les résultats proviennent entièrement de données synthétiques.
 
 Le [rejeu des délais restants](LATENT_RESIDUAL_DELAYS.md) ajoute en option des durées apprises pour le transport, l’aval SMR et le bionettoyage.
+La [comparaison des ressources partagées](LATENT_SHARED_RESOURCES.md) permet de mesurer les délais déplacés entre unités par une priorité de sortie.
 
 ## Préparer le graphe sur la machine locale
 

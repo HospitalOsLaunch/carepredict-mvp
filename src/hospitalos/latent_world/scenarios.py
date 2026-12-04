@@ -22,6 +22,7 @@ from .calibration import intervals
 from .contract import Move, path_tensors, physical
 from .model import STEPS, GraphWorld, ModelUnavailable
 from .residual_delays import VERSION as DELAY_VERSION
+from .resource_queue import POLICY, Allocation
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
 from .shift_plan import delayed_transport, review_evidence, shift_evidence
 from .turnover import TurnoverPaths
@@ -35,7 +36,8 @@ ENGINE_REVISION = "plan-departures-v3"
 
 
 def engine_revision(req: ScenarioRequest) -> str:
-    return f"{ENGINE_REVISION}+{DELAY_VERSION}" if req.delay_learning else ENGINE_REVISION
+    revision = f"{ENGINE_REVISION}+{DELAY_VERSION}" if req.delay_learning else ENGINE_REVISION
+    return f"{revision}+{POLICY}" if req.shared_resources else revision
 
 
 RESOURCES = ("waiting", "beds", "nursing_backlog")
@@ -282,10 +284,11 @@ def simulate(
     departure_offer_ids: tuple[str, ...] = (),
     *,
     latent: Array | None = None,
+    allocation: Allocation | None = None,
 ) -> Array:
     """Samples by half-hour, scenario, unit, then queue/occupied/work/arrivals/admitted/exited."""
     inflow, admit_u, exit_u, noise = tape.inflow, tape.admit, tape.exit, tape.noise
-    old_exits = tape.census.by_unit(req, departure_offer_ids)
+    old_exits = tape.census.by_unit(req, departure_offer_ids, allocation)
     beds = np.array([w.beds for w in req.origin.wards])
     staff = available_staff(req, moves)
     mode = effective_readout(req, weights)
@@ -598,7 +601,8 @@ def explore(
         if shift and shift.planned_unit_id
         else None
     )
-    baseline = simulate(req, model, (), weights, tape, reference, latent=latent)
+    shared = tape.census.dispatch(req, ())
+    baseline = simulate(req, model, (), weights, tape, reference, latent=latent, allocation=shared)
     bridge = len(baseline) - req.steps
     observed = initial_state(req)
     initial = (
@@ -719,21 +723,42 @@ def explore(
             pid = f"auto-departure-{i}"
             departure_actions[pid] = (offer.id,)
             automatic.append((pid, ()))
+    priorities: dict[str, str] = {}
+    if req.shared_resources:
+        for i, unit in enumerate(req.shared_resources.compare_priorities):
+            pid = f"auto-dispatch-{i}"
+            priorities[pid] = unit
+            automatic.append((pid, ()))
     plans = [("no_op", ()), *active, *automatic]
     # Stable tie break: keep existing commitments first, then plan identifier.
     plans = [plans[0], *sorted(plans[1:])]
     runs = []
     stay_coef = np.asarray(weights["stay"])
     margins = weights.get("interval_margins")
-    reference_stays = stay_forecasts(req, stay_coef, margins, draws=tape.census)
+    reference_stays = stay_forecasts(req, stay_coef, margins, draws=tape.census, allocation=shared)
     reference_wait = wait_by_unit(req, baseline[bridge:], initial)
     for pid, moves in plans:
         priority = cleaning_actions.get(pid)
         accepted = departure_actions.get(pid, ())
         affected = {offer_stays[key].id: offer_stays[key] for key in accepted}
+        dispatch_priority = priorities.get(pid)
+        allocation = shared
+        if shared and (dispatch_priority or any(k in shared.exits for k in affected)):
+            allocation = tape.census.dispatch(req, accepted, dispatch_priority)
+            affected.update({s.id: s for s in req.stays if s.id in shared.exits})
         arr = (
-            simulate(req, model, moves, weights, tape, priority, accepted, latent=path_for(moves))
-            if pid != "no_op" and (moves or priority or accepted)
+            simulate(
+                req,
+                model,
+                moves,
+                weights,
+                tape,
+                priority,
+                accepted,
+                latent=path_for(moves),
+                allocation=allocation,
+            )
+            if pid != "no_op" and (moves or priority or accepted or dispatch_priority)
             else baseline
         )
         arr = arr[bridge:]
@@ -767,7 +792,12 @@ def explore(
                 "id": pid,
                 "moves": [m.model_dump(mode="json") for m in moves],
                 "cleaning_priority": priority.model_dump(mode="json") if priority else None,
-                # Overlay only the stays targeted by this plan on the immutable reference.
+                **(
+                    {"dispatch": allocation.report(req, shared, dispatch_priority)}
+                    if allocation and shared
+                    else {}
+                ),
+                # Include indirect changes to other units competing for the same assets.
                 "stay_overrides": stay_forecasts(
                     req,
                     stay_coef,
@@ -775,8 +805,9 @@ def explore(
                     accepted=accepted,
                     draws=tape.census,
                     stays=tuple(affected.values()),
+                    allocation=allocation,
                 )
-                if accepted
+                if affected
                 else [],
                 "departure_offers": [
                     {
@@ -806,7 +837,9 @@ def explore(
             }
         )
     review = None
-    if shift:
+    if shared:
+        candidates = []
+    elif shift:
         candidates = [next(run for run in runs if run["id"] == "shift-change")]
     else:
         candidates = [
@@ -846,7 +879,9 @@ def explore(
             review = _review_verified_shift(
                 req, model, weights, latent, candidates[0], tape, audit, check_tape
             )
-    if review is None:
+    if shared:
+        selected, review_id = "no_op", None
+    elif review is None:
         selected, review_id = select_plans(runs)
     else:
         selected = "shift-change" if review["status"] == "change_supported" else "no_op"
@@ -862,6 +897,16 @@ def explore(
         "planning_policy": req.planning_policy,
         "interval_source": "local_factual_residuals" if residuals else "scenario_draws",
         "engine_revision": engine_revision(req),
+        **(
+            {
+                "shared_resources": {
+                    "policy": POLICY,
+                    "inventory": req.shared_resources.model_dump(mode="json"),
+                }
+            }
+            if req.shared_resources
+            else {}
+        ),
         **({"delay_learning": tape.census.delays.report} if tape.census.delays else {}),
         "elapsed_candidate_ids": [pid for pid, moves in declared if moves is None],
         "origin": req.origin.at.isoformat(),

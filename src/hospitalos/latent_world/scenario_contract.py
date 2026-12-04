@@ -19,6 +19,7 @@ from hospitalos.operational.contract import Closed, Identifier, instant
 from .contract import Minute, Move, Nonneg, Origin, Positive
 from .model import STEPS
 from .residual_delays import DelayLearning, PendingSlot
+from .resource_queue import Inventory, SharedSlot
 
 Probability = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 Index = Annotated[float, Field(strict=True, ge=-3, le=3, allow_inf_nan=False)]
@@ -79,19 +80,21 @@ class DepartureOffer(Closed):
 
 
 class DepartureBooking(Closed):
-    """Dedicated slots by default. Explicit pending legs use their timestamp as a lower bound."""
+    """Dedicated by default. Pending and shared legs carry explicit lower bounds."""
 
     stay_id: Identifier
     available_at: datetime
     ready_at: datetime
-    transport_at: datetime | PendingSlot
-    smr_at: datetime | PendingSlot
+    transport_at: datetime | PendingSlot | SharedSlot
+    smr_at: datetime | PendingSlot | SharedSlot
     handoff_median_minutes: Annotated[Positive, Field(le=480)]
     offers: Annotated[tuple[DepartureOffer, ...], Field(max_length=4)] = ()
 
     @field_validator("transport_at", "smr_at")
     @classmethod
-    def slot_utc(cls, value: datetime | PendingSlot) -> datetime | PendingSlot:
+    def slot_utc(
+        cls, value: datetime | PendingSlot | SharedSlot
+    ) -> datetime | PendingSlot | SharedSlot:
         return instant(value) if isinstance(value, datetime) else value
 
     @field_validator("available_at", "ready_at")
@@ -104,6 +107,13 @@ class DepartureBooking(Closed):
             (resource, slot)
             for resource, slot in (("transport", self.transport_at), ("smr", self.smr_at))
             if isinstance(slot, PendingSlot)
+        ]
+
+    def shared_slots(self) -> list[tuple[str, SharedSlot]]:
+        return [
+            (kind, slot)
+            for kind, slot in (("transport", self.transport_at), ("smr", self.smr_at))
+            if isinstance(slot, SharedSlot)
         ]
 
     def earliest(self) -> dict[str, datetime]:
@@ -330,6 +340,7 @@ class ScenarioRequest(Closed):
     planning_policy: Literal["standard", "verified_short_actions"] = "standard"
     shift_plan: ShiftPlan | None = None
     delay_learning: DelayLearning | None = None
+    shared_resources: Inventory | None = None
 
     @model_serializer(mode="wrap")
     def serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -337,6 +348,8 @@ class ScenarioRequest(Closed):
         values: dict[str, Any] = handler(self)
         if self.delay_learning is None:
             values.pop("delay_learning", None)
+        if self.shared_resources is None:
+            values.pop("shared_resources", None)
         return values
 
     @property
@@ -420,6 +433,10 @@ class ScenarioRequest(Closed):
                 ):
                     raise ValueError("Require a unique, already offered, earlier dedicated slot")
                 offers[offer.id] = (b.stay_id, offer.resource)
+        if self.shared_resources:
+            self.shared_resources.check(self)
+        elif any(b.shared_slots() for b in self.departure_bookings):
+            raise ValueError("Shared requests require a physical inventory")
         if self.delay_learning:
             self.delay_learning.check(self)
         if (
