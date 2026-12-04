@@ -200,7 +200,7 @@ export function Journal(props: {
           Journal des décisions
         </h1>
         <p>Ce qui a été proposé et décidé : par qui, quand, pourquoi.</p>
-        <SignedAs me={me} />
+        {journal.authenticated ? <p>{me.name} · {me.role}</p> : <SignedAs me={me} />}
         <LegacyArchive />
         <LegacyArchive storageKey="hospitalos.journal.v2.api-live" />
       </header>
@@ -396,7 +396,7 @@ function Row({
           <Pill s={s} />
         </span>
       </a>
-      {quick && s === "validated" && !r.sample ? (
+      {quick && s === "validated" && !r.sample && !journal.readOnly ? (
         <button
           type="button"
           className="btn btn--small jrow__quick"
@@ -498,7 +498,7 @@ function Detail({ r, me, now, onToast }: { r: DecisionRecord; me: Person; now: s
             </span>
           </li>
         ))}
-        {s === "pending" ? (
+        {s === "pending" && !journal.readOnly ? (
           <li className="jtimeline__item jtimeline__item--next">
             <span className="jtimeline__time num">{clock(r.expiresAt)}</span>
             <span className="jtimeline__body">
@@ -507,7 +507,7 @@ function Detail({ r, me, now, onToast }: { r: DecisionRecord; me: Person; now: s
           </li>
         ) : null}
       </ol>
-      {s === "validated" && !r.sample ? (
+      {s === "validated" && !r.sample && !journal.readOnly ? (
         <div className="jdetail__todo">
           <p>
             <strong>À faire :</strong> {todoHint(r.action)}
@@ -524,7 +524,7 @@ function Detail({ r, me, now, onToast }: { r: DecisionRecord; me: Person; now: s
           </button>
         </div>
       ) : null}
-      {s === "pending" ? (
+      {s === "pending" && !journal.readOnly ? (
         <p className="jdetail__hint">
           Pour répondre, ouvrez l'unité :{" "}
           <a className="link" href="#/">
@@ -533,7 +533,7 @@ function Detail({ r, me, now, onToast }: { r: DecisionRecord; me: Person; now: s
           .
         </p>
       ) : null}
-      <NoteField record={r} now={now} compact hideNotes />
+      {!journal.readOnly && <NoteField record={r} now={now} compact hideNotes />}
       <div className="jdetail__share">
         <button
           type="button"

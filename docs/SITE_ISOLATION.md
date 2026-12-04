@@ -30,8 +30,8 @@ dépendances web avec `npm ci --prefix web`. Choisir un répertoire de test neuf
 deux instances. Lancer les quatre commandes dans des terminaux distincts.
 
 ```sh
-PYTHONPATH=src:. python web/dev/serve_demo_api.py --site demo-a --site-root /tmp/hospitalos-test --port 8001
-PYTHONPATH=src:. python web/dev/serve_demo_api.py --site demo-b --site-root /tmp/hospitalos-test --port 8002
+PYTHONPATH=src:. python web/dev/serve_demo_api.py --synthetic-site-demo --site demo-a --site-root /tmp/hospitalos-test --port 8001
+PYTHONPATH=src:. python web/dev/serve_demo_api.py --synthetic-site-demo --site demo-b --site-root /tmp/hospitalos-test --port 8002
 (cd web && HOSPITALOS_SITE_PORT=8001 npm run dev -- --port 5173 --strictPort)
 (cd web && HOSPITALOS_SITE_PORT=8002 npm run dev -- --port 5174 --strictPort)
 ```
@@ -43,7 +43,7 @@ La variable CHROMIUM_PATH permet de sélectionner le navigateur.
 
 Pour intégrer une autre source, construire le LiveStore du site et appeler
 `create_app(live=store, site_root=directory)` dans services/api/hybrid_app.py.
-Le mode exige des chemins dérivés du site. L’import par dossier partagé est désactivé.
+Le mode exige un [compte du site](SITE_ACCESS.md) et des chemins dérivés du site. L’import par dossier partagé est désactivé.
 Les instances historiques sans site_root conservent leur comportement. Le lancement par
 défaut sans LiveStore et la release Nantes actuelle ne sélectionnent pas ce mode.
 
@@ -73,8 +73,7 @@ Définir HOSPITALOS_TEST_POSTGRES puis exécuter
 
 ## Limites avant pilote
 
-Cette isolation porte sur les écritures et les espaces de données du prototype. L’identité
-des opérateurs reste déclarative. Prévoir des droits par établissement, des volumes et des
+Cette isolation porte sur les écritures et les espaces de données du prototype. Les comptes locaux sont propres à chaque site. Prévoir une intégration au fournisseur d’identité hospitalier, des volumes et des
 comptes de service dédiés, une politique de sauvegarde et des essais de restauration.
 L’ancienne API conserve des routes par identifiant seul et doit rester séparée par établissement.
 Aucun transfert automatique des bases historiques, aucune qualification sur données réelles.

@@ -15,6 +15,7 @@ from hospitalos.hybrid.live_models import LivePolicy
 from hospitalos.hybrid.live_store import LiveStore
 from scripts.latent_flow_benchmark import make_requests, meter
 from services.api.hybrid_app import create_app, create_computer_use_app
+from services.api.site_access import Accounts
 from services.site_storage import SiteStorage
 
 
@@ -23,8 +24,15 @@ def store(site: str) -> LiveStore:
 
 
 def test_same_local_ids_and_separate_observations(tmp_path: Path) -> None:
+    passwords = {
+        site: Accounts(SiteStorage.open(tmp_path, site)).issue("alice", "Alice", "operator")
+        for site in ("test", "other")
+    }
+
     def client(site: str) -> TestClient:
-        return TestClient(create_app(store(site), lambda: ORIGIN, site_root=tmp_path))
+        result = TestClient(create_app(store(site), lambda: ORIGIN, site_root=tmp_path))
+        result.auth = ("alice", passwords[site])
+        return result
 
     path = "/hybrid/decisions"
     with client("test") as a, client("other") as b:
@@ -32,7 +40,9 @@ def test_same_local_ids_and_separate_observations(tmp_path: Path) -> None:
             assert c.get("/health").json()["hospital_id"] == site
             row = proposal()
             row["title"] = site
-            c.post(path, json=change(0, row, site=site)).raise_for_status()
+            c.post(
+                path, json={**change(0, row, site=site), "actor": c.get(path).json()["person"]}
+            ).raise_for_status()
         body = request_body()
         endpoint = "/hybrid/dynamics/shadow"
         a.post(endpoint, json=body).raise_for_status()
@@ -60,8 +70,14 @@ def test_learning_and_archives_stay_local(tmp_path: Path) -> None:
     def clock() -> datetime:
         return at
 
+    feeds: dict[str, tuple[str, str]] = {}
+
     def client(name: str) -> TestClient:
-        return TestClient(create_app(store(name), clock, site_root=tmp_path))
+        accounts = Accounts(SiteStorage.open(tmp_path, name))
+        feeds[name] = ("feed", accounts.issue("feed", "Flux", "integration"))
+        result = TestClient(create_app(store(name), clock, site_root=tmp_path))
+        result.auth = ("alice", accounts.issue("alice", "Alice", "operator"))
+        return result
 
     endpoint = "/hybrid/latent/scenarios"
     headers = {"Idempotency-Key": "same-local-key"}
@@ -89,8 +105,11 @@ def test_learning_and_archives_stay_local(tmp_path: Path) -> None:
                 for line in trajectory
             ],
         }
-        assert b.post("/hybrid/latent/outcome", json=outcome).status_code == 409
-        assert a.post("/hybrid/latent/outcome", json=outcome).json()["model_version"] == 1
+        assert b.post("/hybrid/latent/outcome", json=outcome, auth=feeds[other]).status_code == 409
+        assert (
+            a.post("/hybrid/latent/outcome", json=outcome, auth=feeds[site]).json()["model_version"]
+            == 1
+        )
     for name, expected in [(site, [(site, 1)]), (other, [])]:
         with closing(sqlite3.connect(SiteStorage.open(tmp_path, name).database("world"))) as db:
             assert db.execute("SELECT hospital_id,version FROM local_models").fetchall() == expected

@@ -40,3 +40,22 @@ it.each([200, 409])("only presents an acknowledged write as saved (%i)", async s
   expect(result.current.records).toEqual(status === 200 ? [record] : []);
   expect(localStorage.getItem("hospitalos.journal.v2.api-live")).toBeNull();
 });
+
+it("uses the site identity and prevents a reader from staging or acknowledging a decision", async () => {
+  const hospital = "reader-site";
+  const person = {id:"site:user", name:"Alice", role:"Lecture seule"};
+  const request = vi.fn().mockResolvedValue(Response.json({hospital, revision:0, records:[], person, canDecide:false}));
+  vi.stubGlobal("fetch", request);
+  const {result} = renderHook(() => ({state:useSharedJournal(hospital), ...useJournal()}));
+  await waitFor(() => expect(result.current.state).toBe("ready"));
+  const confirmed = vi.fn();
+  act(() => {
+    journal.setMe({name:"Local",role:"Opérateur"});
+    journal.register(record);
+    afterSave(confirmed);
+  });
+  expect(result.current.me).toEqual(person);
+  expect(journal.readOnly).toBe(true);
+  expect(confirmed).not.toHaveBeenCalled();
+  expect(request).toHaveBeenCalledTimes(1);
+});

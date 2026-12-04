@@ -38,6 +38,7 @@ export interface Store {
   /** Live mode: snapshot is known but no evaluation has been recorded yet. */
   awaitingEvaluation: boolean;
   busy: boolean;
+  loginRequired: boolean;
   error: string | null;
   evaluate: () => void;
   quality: SourceReceipt | null;
@@ -81,6 +82,8 @@ function fixtureAssessment(bundle: FixtureBundle, id: string): Assessment {
 
 function readError(error: unknown): string {
   if (error instanceof ApiError) {
+    if (error.status === 401) return "Connexion requise. Rechargez la page avec votre compte établissement.";
+    if (error.status === 403) return "Votre compte ne permet pas cette opération.";
     if (error.status === 409) return `L'unité ne peut pas être évaluée : ${error.detail}`;
     if (error.status === 422) return `Requête refusée par le contrat : ${error.detail}`;
     return `Le service local a répondu ${error.status}.`;
@@ -119,6 +122,7 @@ export function useAssessment(): Store {
   const [snapshot, setSnapshot] = useState<LiveSnapshot | null>(null);
   const [apiPlans, setApiPlans] = useState<Record<string, Plan>>({});
   const [busy, setBusy] = useState(false);
+  const [loginRequired, setLoginRequired] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadedAt, setLoadedAt] = useState(() => Date.now());
   const [refresh, setRefresh] = useState(0);
@@ -148,6 +152,7 @@ export function useAssessment(): Store {
     }
     void connect().catch((e: unknown) => {
       if (cancelled) return;
+      setLoginRequired(e instanceof ApiError && e.status === 401);
       setError(sourceMode === "api-live" ? readError(e) : "Démonstration indisponible.");
       setConnection("unavailable");
     });
@@ -302,6 +307,7 @@ export function useAssessment(): Store {
     assessment,
     awaitingEvaluation: connection === "api-live" && !!assessment && !assessment.episodeId,
     busy,
+    loginRequired,
     error,
     evaluate,
     quality:

@@ -1,4 +1,4 @@
-"""Local prototype API; no authentication, hospital connector or execution endpoint.
+"""Shadow cockpit API with authenticated site instances and separate local demonstrations.
 
 Loopback only. Optional live routes require an immutable shadow-mode store.
 Receipt ingestion remains a trusted local adapter operation, never a public API.
@@ -15,6 +15,7 @@ from pathlib import Path
 from sqlite3 import OperationalError
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.responses import RedirectResponse
 
 from hospitalos.hybrid.live_models import LiveSnapshot, PlanningOptions, ShadowEpisode
 from hospitalos.hybrid.live_store import LiveStore
@@ -27,6 +28,7 @@ from services.api.dynamics_observation import register_observation_routes
 from services.api.latent_routes import register_latent_routes
 from services.api.observation_feed import ObservationFeed
 from services.api.observation_monitor import register_monitor
+from services.api.site_access import Accounts
 from services.site_storage import SiteStorage
 
 
@@ -50,6 +52,7 @@ def create_app(
     observation_inbox: Path | None = None,
     close_observation_journal: bool = False,
     site_root: Path | None = None,
+    synthetic_site_demo: bool = False,
     decision_database: Path | None = None,
     latent_database: Path | None = None,
     computer_use_database: Path | None = None,
@@ -73,7 +76,8 @@ def create_app(
             )
         ):
             raise ValueError("Site instances derive all stores from site_root")
-        site = SiteStorage.open(site_root, live.policy.hospital_id)
+        root = site_root / "synthetic-demo" if synthetic_site_demo else site_root
+        site = SiteStorage.open(root, live.policy.hospital_id)
         decision_database = site.database("decisions")
         latent_database = site.database("world")
         observation_journal = ObservationJournal(site.database("observations"))
@@ -108,12 +112,23 @@ def create_app(
                 if close_observation_journal and observation_journal is not None:
                     observation_journal.close()
 
+    accounts = Accounts(site) if site and not synthetic_site_demo else None
+    dependencies = [Depends(site_boundary)] if site else []
+    if accounts:
+        dependencies.insert(0, Depends(accounts.authorize))
     app = FastAPI(
         title="HospitalOS Hybrid MVP - local prototype",
         version="0.2.0",
         lifespan=lifespan,
-        dependencies=[Depends(site_boundary)] if site else [],
+        dependencies=dependencies,
+        openapi_url=None if accounts else "/openapi.json",
     )
+    if accounts:
+
+        @app.get("/login")
+        def login() -> RedirectResponse:
+            return RedirectResponse("/", status_code=303, headers={"Cache-Control": "no-store"})
+
     if live is not None:
         configured = os.environ.get("HOSPITALOS_DECISION_DB")
         if decision_database is not None or configured:

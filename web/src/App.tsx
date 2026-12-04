@@ -124,7 +124,7 @@ function useShortcuts(
       else if (k === "l") go("latent");
       else if (k === "g") go("garde");
       else if (k === "c" && !__DEMO_ONLY__) go("atelier");
-      else if (k === "r") store.evaluate();
+      else if (k === "r" && !journal.readOnly) store.evaluate();
       else if (k === "a") go("unite");
       else if (k === "d") go("proposition");
       else if (k === "p") go("plan");
@@ -236,7 +236,7 @@ export function App() {
       </header>
 
       <main className="main" id="contenu" tabIndex={-1}>
-        {store.error && route !== "plan" && route !== "garde" && route !== "latent" && route !== "atelier" ? (
+        {!store.loginRequired && store.error && route !== "plan" && route !== "garde" && route !== "latent" && route !== "atelier" ? (
           <div className="notice notice--error" role="alert">
             <Alert />
             <span>{store.error}</span>
@@ -267,10 +267,23 @@ export function App() {
           </div>
         ) : null}
         {shared && a && ["journal", "unite", "proposition"].includes(route) && (sync === "ready" || sync === "saving") && (
-          <p role="status">{sync === "saving" ? "Enregistrement en cours…" : "Journal partagé · " + a.state.hospital_id + " · identité déclarée"}</p>
+          <p role="status">{sync === "saving" ? "Enregistrement en cours…" : "Journal partagé · " + a.state.hospital_id + (journal.authenticated ? " · " + me.name + " · " + me.role : " · identité déclarée")}</p>
         )}
         <div style={{ display: "contents" }} ref={node => { if (node) node.inert = shared && sync === "saving"; }}>
-        {route === "atelier" && !__DEMO_ONLY__ ? <ActionWorkshop /> : route === "garde" ? <ShiftPlan /> : route === "latent" ? <LatentForecast archiveId={param} /> : route === "plan" ? (
+        {store.loginRequired ? (
+          <section className="panel"><div className="panel__body">
+            <h1>Connexion à votre établissement</h1>
+            <p>Utilisez votre compte personnel pour consulter le cockpit.</p>
+            <a className="btn btn--primary" href={(import.meta.env.VITE_HOSPITALOS_API ?? "/api") + "/login"}>Se connecter</a>
+          </div></section>
+        ) : shared && sync === "failed" && journal.authenticated ? (
+          <section role="alert"><h1>Accès au journal interrompu</h1>
+            <p>Vérifiez votre accès et la dernière décision enregistrée avant de reprendre.</p>
+            <button className="btn" onClick={() => window.location.reload()}>Recharger</button>
+          </section>
+        ) : journal.readOnly && (["atelier","garde","plan","proposition"].includes(route) || (route === "latent" && !param)) ? (
+          <p role="status">Votre compte permet la consultation. <a href="#/journal">Consulter le journal</a></p>
+        ) : route === "atelier" && !__DEMO_ONLY__ ? <ActionWorkshop /> : route === "garde" ? <ShiftPlan /> : route === "latent" ? <LatentForecast archiveId={param} /> : route === "plan" ? (
           // Independent synthetic unit and engine: computed on arrival, no scenario typed.
           <DecisionPlan />
         ) : route === "donnees" ? (
