@@ -434,6 +434,9 @@ export interface LearnedDelays {
 }
 
 export interface OperationalScenarios {
+  shared_resources?: {policy:string; inventory:{assets:Array<{
+    id:string; kind:"transport"|"smr"; blocks:Array<{start_at:string;end_at:string;reason:string}>;
+  }>}};
   delay_learning?: LearnedDelays;
   shift_plan?: ShiftPlanReview;
   hospital_id?: string;
@@ -452,7 +455,7 @@ export interface OperationalScenarios {
   knowledge_at: string;
   decision_at: string;
   action_reference_at: string;
-  recommendation_status: "ready" | "review_required" | "elapsed_horizon";
+  recommendation_status: "comparison_only" | "ready" | "review_required" | "elapsed_horizon";
   risk_resources: string[];
   observed_at: string;
   observations_available_at: string;
@@ -486,6 +489,11 @@ export interface OperationalScenarios {
     requires_unit_review?: boolean;
     unit_wait_effects?: Record<string, UnitWaitEffect>;
     stay_overrides?: StayForecast[];
+    dispatch?: {
+      priority_unit:string|null;
+      effects:Array<{unit_id:string;requests:number;expected_exits:number;reference_exits:number;mean_wait_minutes:number;added_minutes:number;probability_later:number}>;
+      examples:Array<Array<{stay_id:string;asset_id:string;eligible_min:number;start_min:number;end_min:number}>>;
+    };
     departure_offers?: Array<{id:string; stay_id:string; resource:"transport" | "smr"; accept_at:string; slot_at:string}>;
     verification?: {samples:number; gain_lower_95:number; unit_wait_effects:Record<string, UnitWaitEffect>};
     benefit_unconfirmed?: boolean;

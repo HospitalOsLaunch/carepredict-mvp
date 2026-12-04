@@ -192,7 +192,7 @@ def meter(
         t = float(quantile(s.planned, s.complex_discharge_at_admission, age, rng.random(1))[0])
         if s.id in bookings:
             b = bookings[s.id]
-            if b.pending_slots():
+            if b.pending_slots() or b.shared_slots():
                 raise ValueError("This benchmark requires dedicated departure slots")
             transport, downstream = b.earliest()["transport"], b.earliest()["smr"]
             for o in b.offers:

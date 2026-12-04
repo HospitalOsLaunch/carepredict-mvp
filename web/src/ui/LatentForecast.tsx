@@ -3,6 +3,7 @@ import { journal } from "../data/journal";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { clock, clockPlus } from "../domain/view";
+import { sharedExample } from "../fixtures/latent-shared";
 import { delayExample } from "../fixtures/latent-delays";
 import type { LearnedDelays, FactualReceipt, OperationalScenarios, StayForecast } from "../api/types";
 import origin from "../fixtures/latent-origin.json";
@@ -38,6 +39,7 @@ function planName(plan: OperationalScenarios["plans"][number], decisionAt: strin
     const end = clockPlus(decisionAt, move.end_min);
     return `${move.source} → ${move.target} · ${num.format(60 * move.fte)} min/h de ${start} à ${end}`;
   });
+  if (plan.dispatch?.priority_unit) actions.push(`Priorité de sortie à ${plan.dispatch.priority_unit}`);
   const p = plan.cleaning_priority;
   if (p) actions.push(`Bionettoyage prioritaire en ${p.unit_id} de ${clockPlus(decisionAt, p.start_min)} à ${clockPlus(decisionAt, p.end_min)}`);
   for (const offer of plan.departure_offers ?? []) {
@@ -70,6 +72,9 @@ function SyntheticShift() {
   const [weather, setWeather] = useState(0);
   const [activity, setActivity] = useState(0);
   const [horizon, setHorizon] = useState(4);
+  const [shared, setShared] = useState(false);
+  const [teams, setTeams] = useState(1);
+  const [beds, setBeds] = useState(2);
   const [learnDelays, setLearnDelays] = useState(false);
   const [elapsed, setElapsed] = useState(45);
   const [cleaning, setCleaning] = useState(true);
@@ -114,13 +119,16 @@ function SyntheticShift() {
         id: resource, resource, available_at: decision, accept_at: atMinute(255), slot_at: atMinute(300),
       })),
     }] : [];
+    const pool = shared ? sharedExample(decision, teams, beds) : null;
     const example = learnDelays ? delayExample(cleaning, elapsed, decision) : null;
     const timer = setTimeout(() => {
       void api.replayLatentScenarios({
         ...operations, origin: { ...origin, at: decision, history }, context,
         horizon_hours: horizon, bed_turnover: example ? example.turnover : cleaning ? bedTurnover : null,
         ...(example && {delay_learning: example.learning}),
-        planning_policy: verified ? "verified_short_actions" : "standard", departure_bookings: example ? [...departureBookings, example.booking] : departureBookings,
+        ...(pool && {shared_resources: pool.inventory}),
+        planning_policy: verified ? "verified_short_actions" : "standard",
+        departure_bookings: [...departureBookings, ...(example ? [example.booking] : []), ...(pool?.bookings ?? [])],
         flow_readout: readout === "default" ? null : readout,
         generate_plans: true, plans: [...operations.plans, ...custom, ...cleanPlan,
           ...(example ? [{id:"secure-both", departure_offer_ids:["early-transport", "early-smr"]}] : [])],
@@ -130,10 +138,18 @@ function SyntheticShift() {
       );
     }, 100);
     return () => { active = false; clearTimeout(timer); };
-  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout, cleanUnit, verified, departure, learnDelays, elapsed]);
+  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout, cleanUnit, verified, departure, learnDelays, elapsed, shared, teams, beds]);
 
   return <>
     <p>Garde synthétique · {origin.wards.length} unités · {operations.samples} futurs simulés par plan · heures de Paris</p>
+    <div className="delay-controls">
+      <label><input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} /> Partager les transports et les places en SMR entre unités</label>
+      {shared && <>
+        <p>Trois séjours attendent les mêmes ressources. Les équipes sont déjà réservées pendant la première heure. Chaque départ mobilise ensuite une équipe pendant une heure et une place pendant 24 heures.</p>
+        <label>Équipes de transport <select value={teams} onChange={e => setTeams(Number(e.target.value))}>{[1,2,3].map(n => <option key={n}>{n}</option>)}</select></label>
+        <label>Places en SMR <select value={beds} onChange={e => setBeds(Number(e.target.value))}>{[1,2,3].map(n => <option key={n}>{n}</option>)}</select></label>
+      </>}
+    </div>
     <div className="delay-controls">
     <label><input type="checkbox" checked={learnDelays} onChange={e => setLearnDelays(e.target.checked)} /> Apprendre les délais restants sur un historique fictif</label>
     {learnDelays && <>
@@ -284,6 +300,35 @@ function exampleExit(stay: StayForecast, sample: number, result: OperationalScen
   return `${clock(start)} – ${clock(result.target_times[step]!)}`;
 }
 
+function DispatchPanel({result, plan, sample}: {
+  result:OperationalScenarios; plan:OperationalScenarios["plans"][number]; sample:number;
+}) {
+  const dispatch = plan.dispatch;
+  if (!dispatch || !result.shared_resources) return null;
+  const assets = result.shared_resources.inventory.assets;
+  const total = dispatch.effects.reduce((sum,e) => sum + e.added_minutes, 0);
+  const time = (m:number) => dateTime.format(minutesAfter(result.observed_at,m));
+  return <section className="delay-panel" aria-label="Concurrence entre unités">
+    <h2>Effet sur les sorties des unités en concurrence</h2>
+    <p>Transport · {assets.filter(a => a.kind==="transport").length} au total. Capacité SMR · {assets.filter(a => a.kind==="smr").length}.
+      Une priorité départage les demandes réalisables au même instant. Les réservations restent protégées.</p>
+    <p>Les écarts comparent le plan affiché au maintien sur tous les futurs simulés, jusqu’au départ des séjours concernés, même après l’horizon. Une valeur positive indique un retard.</p>
+    <div className="delay-grid">{dispatch.effects.map(e => <article key={e.unit_id}>
+      <h3>{e.unit_id} · {e.requests} {e.requests === 1 ? "demande" : "demandes"}</h3>
+      <p>Sorties attendues à H{result.horizon_hours} · {num.format(e.expected_exits)} contre {num.format(e.reference_exits)} au maintien</p>
+      <strong>{signed.format(e.added_minutes)} min</strong>
+      <p>Variation moyenne du délai cumulé de sortie</p>
+      <p>{pct.format(e.probability_later)} de risque de retard cumulé</p>
+      <p>{num.format(e.mean_wait_minutes)} min d’attente moyenne cumulée avant affectation</p>
+    </article>)}</div>
+    <p><b>Variation totale · {signed.format(total)} patients·min</b></p>
+    <details><summary>Affectations du futur {Math.max(0,sample)+1} et engagements protégés</summary>
+      <ul>{assets.flatMap(a => a.blocks.map(b => <li key={a.id+b.start_at}>{a.id} · {b.reason==="confirmed"?"réservation confirmée":"indisponible"} du {dateTime.format(new Date(b.start_at))} au {dateTime.format(new Date(b.end_at))}</li>))}
+      {dispatch.examples[Math.max(0,sample)]?.map(x => <li key={x.stay_id+x.asset_id}>{x.asset_id} · {x.stay_id} du {time(x.start_min)} au {time(x.end_min)}</li>)}</ul>
+    </details>
+  </section>;
+}
+
 function DelayPanel({ model, offers, observedAt }: {
   observedAt: string;
   model: LearnedDelays; offers: OperationalScenarios["plans"][number]["departure_offers"];
@@ -330,6 +375,7 @@ function StayTable({ result, unit, sample, stays, legacy }: {
     <summary>Durées de séjour · {unit}{legacy ? " · maintien uniquement" : " · plan affiché"}</summary>
     {legacy
       ? <p>Cette prévision conserve uniquement les durées du maintien. Les effets des autres plans sur chaque séjour sont indisponibles.</p>
+      : result.shared_resources ? <p>Pour les demandes partagées, les probabilités et durées proviennent directement des {result.stay_draws} futurs du plan affiché.</p>
       : <p>Les probabilités sont calculées pour le plan affiché. La fréquence des sorties sur les {result.stay_draws} futurs simulés peut varier autour de ces valeurs.</p>}
     {gap && <p>Ces séjours étaient confirmés au dernier relevé. Les durées et probabilités de sortie supposent que le patient est encore présent à la décision.</p>}
     <div className="table-wrap">
@@ -412,7 +458,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
           {" · "}{stateSummary(point.mean[i]!)}</li>)}</ul>
       </details>}
     </>}
-    {elapsedHorizon
+    {result.shared_resources ? <><h2>Comparaison expérimentale</h2><p>Choisissez une priorité de sortie pour voir les effets sur les autres unités. Aucun plan opérationnel recommandé.</p></> : elapsedHorizon
       ? <><h2>Recommandation indisponible</h2><p>L’horizon simulé était écoulé à l’émission de la prévision.</p></>
       : <>{review && <section aria-label="Arbitrage entre unités">
         <h2>Plan à arbitrer</h2>
@@ -432,9 +478,10 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     {olderArchive && <p>Cette émission a été archivée avant l’introduction du contrôle d’attente par unité.</p>}
     <label className="latent-plan-choice">Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : ""}
       onChange={e => setChoice(e.target.value)}>
-      <option value="">{elapsedHorizon ? "Référence" : result.delay_learning ? "Choix simulé" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
+      <option value="">{result.shared_resources ? "Maintenir les affectations" : elapsedHorizon ? "Référence" : result.delay_learning ? "Choix simulé" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
       {result.plans.map(p => <option key={p.id} value={p.id}>{planName(p, result.action_reference_at)}</option>)}
     </select></label>
+    <DispatchPanel result={result} plan={shown} sample={sample}/>
     {result.delay_learning && <DelayPanel observedAt={result.observed_at} model={result.delay_learning} offers={shown.departure_offers} />}
     {!elapsedHorizon && !(shown.executable_at_issue ?? shown.available_to_recommend) && <p>
       Le début de ce plan précède l’émission. Son gain correspond à une hypothèse rétrospective.

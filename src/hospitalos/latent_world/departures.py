@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 
 from .residual_delays import DelayModel, PendingLaw, learn
 from .residual_delays import remaining_quantile as remaining_quantile
+from .resource_queue import Allocation, allocate
 from .scenario_contract import DepartureBooking, ScenarioRequest, Stay
 
 Array = NDArray[np.float64]
@@ -110,24 +111,55 @@ class CensusDraws:
     handoffs: dict[str, Array]
     delays: DelayModel | None = None
 
-    def booked_steps(
+    def ready_minutes(
         self, req: ScenarioRequest, booking: DepartureBooking, accepted: tuple[str, ...]
-    ) -> Steps:
+    ) -> Array:
         opening = np.full(req.samples, opening_minutes(req, booking, accepted))
         for leg in pending_legs(self.delays, booking, accepted):
             np.maximum(opening, leg.draws, out=opening)
-        minutes = opening + self.handoffs[booking.stay_id]
+        return opening + self.handoffs[booking.stay_id]
+
+    def dispatch(
+        self, req: ScenarioRequest, accepted: tuple[str, ...], priority: str | None = None
+    ) -> Allocation | None:
+        if not req.shared_resources:
+            return None
+        ready = {
+            b.stay_id: self.ready_minutes(req, b, accepted)
+            for b in req.departure_bookings
+            if b.shared_slots()
+        }
+        return allocate(req, ready, priority)
+
+    def booked_steps(
+        self,
+        req: ScenarioRequest,
+        booking: DepartureBooking,
+        accepted: tuple[str, ...],
+        allocation: Allocation | None = None,
+    ) -> Steps:
+        if booking.shared_slots():
+            allocation = allocation or self.dispatch(req, accepted)
+            assert allocation is not None
+            minutes = allocation.exits[booking.stay_id]
+        else:
+            minutes = self.ready_minutes(req, booking, accepted)
         return np.searchsorted(self.grid, minutes, side="right")
 
-    def by_unit(self, req: ScenarioRequest, accepted: tuple[str, ...]) -> Array:
+    def by_unit(
+        self, req: ScenarioRequest, accepted: tuple[str, ...], allocation: Allocation | None = None
+    ) -> Array:
         if not req.departure_bookings:
             return self.fixed_counts
+        allocation = allocation or self.dispatch(req, accepted)
         counts = self.fixed_counts.copy()
         units = {w.id: i for i, w in enumerate(req.origin.wards)}
         stay_units = {s.id: units[s.unit_id] for s in req.stays}
         for booking in req.departure_bookings:
             add_exits(
-                counts, self.booked_steps(req, booking, accepted), stay_units[booking.stay_id]
+                counts,
+                self.booked_steps(req, booking, accepted, allocation),
+                stay_units[booking.stay_id],
             )
         return counts
 
@@ -173,10 +205,15 @@ def stay_forecasts(
     *,
     accepted: tuple[str, ...] = (),
     draws: CensusDraws | None = None,
+    allocation: Allocation | None = None,
     stays: tuple[Stay, ...] | None = None,
 ) -> list[dict[str, Any]]:
-    """Analytic forecasts conditional on presence at decision, plus matched draw counts."""
+    """Conditional forecasts with empirical quantiles for jointly dispatched stays."""
     result = []
+    if req.shared_resources and draws is None:
+        raise ValueError("Shared forecasts require paired census draws")
+    if draws is not None and allocation is None:
+        allocation = draws.dispatch(req, accepted)
     model = draws.delays if draws is not None else learn(req)
     bookings = {b.stay_id: b for b in req.departure_bookings}
     for s in req.stays if stays is None else stays:
@@ -192,6 +229,15 @@ def stay_forecasts(
             interval = [max(0.0, float(q[0] - margin)), float(q[2] + margin)]
             hazards = ((age + np.array([req.horizon_hours, 24])) / scale) ** k - (age / scale) ** k
             horizon_exit, exit_24 = -np.expm1(-hazards)
+        elif booking.shared_slots():
+            assert allocation is not None
+            remaining = (allocation.exits[s.id] - req.origin.lag_minutes) / 60
+            present = 1.0
+            # Keep quantiles on feasible departures when the queue creates gaps.
+            q = np.quantile(remaining, QUANTILES, method="inverted_cdf")
+            interval = [float(q[0]), float(q[2])]
+            horizon_exit = float((remaining < req.horizon_hours).mean())
+            exit_24 = float((remaining < 24).mean())
         elif legs:
             present, q, probabilities = pending_forecast(req, booking, accepted, legs)
             interval = [float(q[0]), float(q[2])]
@@ -219,7 +265,9 @@ def stay_forecasts(
             "total_p10_p50_p90_hours": (q + age).tolist(),
             "exit_within_horizon": float(horizon_exit),
             "exit_within_24h": float(exit_24),
-            "departure_basis": "learned_availability_and_handoff"
+            "departure_basis": "shared_dispatch_draws"
+            if booking and booking.shared_slots()
+            else "learned_availability_and_handoff"
             if legs
             else "dedicated_slots_and_handoff"
             if booking
@@ -227,7 +275,9 @@ def stay_forecasts(
         }
         if draws is not None:
             steps = (
-                draws.booked_steps(req, booking, accepted) if booking else draws.fixed_steps[s.id]
+                draws.booked_steps(req, booking, accepted, allocation)
+                if booking
+                else draws.fixed_steps[s.id]
             )
             row.update(sampled_exits(steps, len(draws.grid) - req.steps, req.steps))
         result.append(row)
