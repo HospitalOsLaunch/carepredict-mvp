@@ -103,6 +103,13 @@ def truth(req: ScenarioRequest, site: int, plans: list[Plan], draw: int) -> Arra
     """
     if type(site) is not int or req != _base(site).model_copy(update={"samples": req.samples}):
         raise ValueError("Wrong development origin")
+    return paired_paths(req, site, plans, draw, amplitude(site), 15_000_000_000)
+
+
+def paired_paths(
+    req: ScenarioRequest, site: int, plans: list[Plan], draw: int, a: float, seed_base: int
+) -> Array:
+    """Shared physical meter. Each experiment validates its origin and fixes its seed family."""
     if type(draw) is not int or not 0 <= draw < 1_000_000 or not plans:
         raise ValueError("Require a nonempty menu and integer draw in [0, 1000000)")
     schedules = {}
@@ -117,11 +124,10 @@ def truth(req: ScenarioRequest, site: int, plans: list[Plan], draw: int) -> Arra
         if p.cleaning and all(c.cleaning_priority != p.cleaning for c in req.plans):
             raise ValueError("Unknown cleaning priority")
     menu = plans * 3
-    a = amplitude(site)
     gains = np.repeat([a, 0.0, -a], len(plans))[:, None]
     clock = calendar(req, site, EPISODE, draw)
     departures = {u: clock.dispatch(u)[0] for u in {p.priority for p in plans}}
-    seed = 15_000_000_000 + site * 1_000_000 + draw
+    seed = seed_base + site * 1_000_000 + draw
     rng = np.random.default_rng(seed)
     links = incoming(req)
     beds = np.array([w.beds for w in req.origin.wards])
