@@ -1,3 +1,4 @@
+import { journal } from "../data/journal";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { clock, clockPlus } from "../domain/view";
@@ -204,6 +205,7 @@ function FactualFollowup({result}: {result: OperationalScenarios}) {
       {receipt.issued_model_version != null && <> version à l’émission {receipt.issued_model_version} ·</>} version après suivi {receipt.model_version}.
       {" "}{receipt.graph_updated ? "Transition mise à jour." : "Exposition enregistrée."}
       {" "}{receipt.intervals_updated && "Erreurs de prévision ajoutées à la calibration."}</p>
+    : journal.authenticated ? <p>Le compte d’intégration transmet le suivi de cette prévision.</p>
     : <><p>Le fichier JSON contient les identifiants de cette prévision et de l’établissement, le plan effectivement exécuté
       (<code>executed_plan_id</code>) ou ses actions réelles (<code>executed_exposure</code>), les relevés par unité
       (<code>frames</code>) et leur date de disponibilité (<code>available_at</code>).</p>

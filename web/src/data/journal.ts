@@ -164,6 +164,8 @@ let storageOk = true;
 export const shared = sourceMode === "api-live";
 type Sync = "loading" | "ready" | "saving" | "failed";
 let sync: Sync = "loading";
+let principal: Person | null = null;
+let readOnly = false;
 let revision = -1;
 let hospital = "";
 let generation = 0;
@@ -174,6 +176,7 @@ const emit = () => listeners.forEach((l) => l());
 const watch = (l: Listener) => { listeners.add(l); return () => { listeners.delete(l); }; };
 
 export function afterSave(fn: () => void) {
+  if (readOnly) return;
   if (!shared || sync === "ready") fn();
   // Only the synchronous action that staged this batch can claim its acknowledgement.
   else if (sync === "saving" && staged) acknowledged = fn;
@@ -192,6 +195,11 @@ async function exchange(site: string, body?: string) {
     if (data.hospital !== site || !Number.isInteger(data.revision) ||
         data.revision < revision || (data.revision !== revision && !Array.isArray(data.records)) ||
         (body && data.revision <= revision)) throw Error("revision");
+    const next = data.person ?? null;
+    if (revision >= 0 && (JSON.stringify(next) !== JSON.stringify(principal) ||
+        readOnly !== Boolean(next && data.canDecide !== true))) throw Error("account changed");
+    principal = next;
+    readOnly = Boolean(next && data.canDecide !== true);
     if (data.records) {
       cache = data.records;
       revision = data.revision;
@@ -205,12 +213,15 @@ async function exchange(site: string, body?: string) {
   } catch {
     if (ticket !== generation) return;
     acknowledged = null;
+    cache = [];
+    rebuild();
     sync = "failed";
     emit();
   }
 }
 
 function stage(next: DecisionRecord[]) {
+  if (readOnly) return;
   if (staged) { staged = next; return; }
   if (sync !== "ready") return;
   const before = load();
@@ -247,6 +258,8 @@ export function useSharedJournal(site?: string) {
     if (hospital !== site) {
       ++generation;
       hospital = site;
+      principal = null;
+      readOnly = false;
       revision = -1;
       cache = [];
       acknowledged = null;
@@ -314,6 +327,7 @@ function subscribe(l: Listener) {
 }
 
 export function getMe(): Person {
+  if (principal) return principal;
   if (me) return me;
   try {
     const raw = window.localStorage.getItem(ME);
@@ -349,6 +363,8 @@ function update(id: string, change: (r: DecisionRecord) => DecisionRecord | null
 }
 
 export const journal = {
+  get authenticated() { return principal !== null; },
+  get readOnly() { return readOnly; },
   get saving() {
     return shared && sync === "saving";
   },
@@ -358,6 +374,7 @@ export const journal = {
   },
 
   setMe(p: Pick<Person, "name" | "role">) {
+    if (principal) return;
     me = { ...getMe(), name: p.name.trim().slice(0, 40), role: p.role.trim().slice(0, 40) };
     try {
       window.localStorage.setItem(ME, JSON.stringify(me));

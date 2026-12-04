@@ -62,3 +62,12 @@ it("does not import demo or unclassified history into the live journal", async (
   localStorage.clear();
   journal.reset();
 });
+
+it("offers explicit site sign-in when the API requires an account", async () => {
+  vi.stubGlobal("scrollTo", vi.fn());
+  vi.spyOn(api, "health").mockRejectedValue(new ApiError(401, "Connexion requise"));
+  render(<App />);
+  const login = await screen.findByRole("link", {name:"Se connecter"});
+  expect(login.getAttribute("href")).toBe("/api/login");
+  expect(screen.queryByRole("button", {name:"Valider"})).toBeNull();
+});
