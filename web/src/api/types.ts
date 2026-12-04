@@ -542,9 +542,10 @@ export interface ComputerUseTask {
   decision?: DecisionEvidence | null;
   decision_sha256?: string | null;
   digest: string;
-  phase: "withheld" | "proposed" | "approved" | "running" | "readback_queued" | "reading" | "review" | "verified" | "rejected";
+  phase: "withheld" | "proposed" | "approved" | "running" | "readback_queued" | "reading" | "review" | "closed_uncertain" | "verified" | "rejected";
   reason: string | null;
   can_approve: boolean;
+  can_close_uncertain?: boolean;
   can_resume_readback?: boolean;
   receipt: (ComputerUseIntent & {digest: string; registered_at: string}) | null;
   attempts?: Array<{seq:number; at:string; status:"verified"|"not_written"|"unverified_write"|"indeterminate"|"rejected";
