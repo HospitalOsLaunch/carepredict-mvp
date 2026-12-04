@@ -5,6 +5,8 @@ Le [graphe à ressources partagées MAIN-H4-09](LATENT_RESOURCE_GRAPH.md) teste 
 
 La [correction des admissions MAIN-H4-10](LATENT_ADMISSION_RESIDUAL.md) évalue les erreurs du simulateur et le risque de déplacer l’attente vers une autre unité. Elle reste expérimentale.
 
+L’[adaptation locale MAIN-H4-11](LATENT_REGIME_ADAPTATION.md) teste l’arrêt et la reprise de cette correction après un changement de fonctionnement. Avec des retours tardifs, le filtre manque son objectif de réactivation et ne justifie aucune activation dans le cockpit.
+
 Un prototype de recherche raccordé à l’API et à l’onglet « Dynamique apprise » du cockpit local. Quatre heures de prévision, trois grandeurs par unité : file de patients, lits occupés, minutes de soins infirmiers en attente. Les valeurs sont des espérances, une occupation fractionnaire est donc possible. Les poids initiaux et les résultats proviennent entièrement de données synthétiques.
 
 Le [rejeu des délais restants](LATENT_RESIDUAL_DELAYS.md) ajoute en option des durées apprises pour le transport, l’aval SMR et le bionettoyage.

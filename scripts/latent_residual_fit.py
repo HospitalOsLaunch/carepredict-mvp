@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -70,9 +70,21 @@ def batch(
     weights: dict[str, Any],
     *,
     history: bool = False,
+    factual_plan: str | None = None,
 ) -> Batch:
     """Teacher forcing. Shift stocks back before reconstructing admission opportunities."""
     menu = plans(req)[:1] if history else plans(req)
+    if factual_plan is not None:
+        menu = [p for p in menu if p.name == factual_plan]
+        if len(menu) != 1:
+            raise ValueError("Unknown or ambiguous executed plan")
+        for candidate in req.plans:
+            if candidate.id != factual_plan:
+                continue
+            moves = candidate.moves_at(req.origin.at)
+            if moves is None or candidate.departure_offer_ids:
+                raise ValueError("Expired or unsupported executed plan")
+            menu = [replace(menu[0], moves=moves, cleaning=candidate.cleaning_at(req.origin.at))]
     n = len(req.origin.wards)
     if (
         paths.ndim != 5
