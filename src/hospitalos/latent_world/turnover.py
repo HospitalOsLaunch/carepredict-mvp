@@ -8,6 +8,7 @@ from heapq import heapify, heappop, heappush
 import numpy as np
 from numpy.typing import NDArray
 
+from .residual_delays import DurationLaw, uniform
 from .scenario_contract import BedTurnover, CleaningPriority
 
 Array = NDArray[np.float64]
@@ -16,7 +17,21 @@ Array = NDArray[np.float64]
 class CleaningQueue:
     """One sampled future. Times are minutes from the observed bed census."""
 
-    def __init__(self, snapshot: BedTurnover, units: tuple[str, ...]):
+    def __init__(
+        self,
+        snapshot: BedTurnover,
+        units: tuple[str, ...],
+        *,
+        law: DurationLaw | None = None,
+        seed: int = 0,
+        sample: int = 0,
+    ):
+        self.law = law
+        self.seed = seed
+        self.sample = sample
+        self.units = units
+        self.dispatched = [0 for _ in units]
+        self.known = [list[str]() for _ in units]
         self.teams = snapshot.teams
         self.duration = [snapshot.service_minutes[u] for u in units]
         self.waiting: list[deque[float]] = [deque() for _ in units]
@@ -40,11 +55,23 @@ class CleaningQueue:
                 self.active.append(
                     ((job.expected_ready_at - snapshot.observed_at).total_seconds() / 60, unit)
                 )
+            elif job.started_at is not None:
+                if law is None:
+                    raise ValueError("Active cleaning without an ETA requires learned durations")
+                age = (snapshot.observed_at - job.started_at).total_seconds() / 60
+                self.active.append((self.service(unit, job.bed_id, age), unit))
             else:
+                self.known[unit].append(job.bed_id)
                 self.waiting[unit].append(
                     (job.dirty_since - snapshot.observed_at).total_seconds() / 60
                 )
         heapify(self.active)
+
+    def service(self, unit: int, key: str | int, age: float) -> float:
+        if self.law is None:
+            return self.duration[unit]
+        draw = uniform(self.seed, self.sample, "cleaning", self.units[unit], key)
+        return float(self.law.remaining(age, draw))
 
     def advance(
         self, stop: float, exits: Array, priority: int | None, window: tuple[float, float]
@@ -70,7 +97,12 @@ class CleaningQueue:
                         break
                     _, unit = oldest
                 self.waiting[unit].popleft()
-                heappush(self.active, (clock + self.duration[unit], unit))
+                # FIFO within each ward. A priority change must not resample work.
+                order = self.dispatched[unit]
+                self.dispatched[unit] += 1
+                known = self.known[unit]
+                key = known[order] if order < len(known) else order - len(known)
+                heappush(self.active, (clock + self.service(unit, key, 0.0), unit))
             if not self.active or self.active[0][0] > stop:
                 break
             clock = self.active[0][0]
@@ -93,8 +125,13 @@ class TurnoverPaths:
         samples: int,
         priority: CleaningPriority | None,
         lag: float,
+        *,
+        law: DurationLaw | None = None,
+        seed: int = 0,
     ):
-        self.paths = [CleaningQueue(snapshot, units) for _ in range(samples)]
+        self.paths = [
+            CleaningQueue(snapshot, units, law=law, seed=seed, sample=i) for i in range(samples)
+        ]
         self.preferred = units.index(priority.unit_id) if priority is not None else None
         self.window = (lag + priority.start_min, lag + priority.end_min) if priority else (0.0, 0.0)
 

@@ -21,6 +21,7 @@ from .action_flow import ActionFlowPaths
 from .calibration import intervals
 from .contract import Move, path_tensors, physical
 from .model import STEPS, GraphWorld, ModelUnavailable
+from .residual_delays import VERSION as DELAY_VERSION
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
 from .shift_plan import delayed_transport, review_evidence, shift_evidence
 from .turnover import TurnoverPaths
@@ -31,6 +32,12 @@ remaining_quantile = departures.remaining_quantile
 stay_forecasts = departures.stay_forecasts
 stay_parameters = departures.stay_parameters
 ENGINE_REVISION = "plan-departures-v3"
+
+
+def engine_revision(req: ScenarioRequest) -> str:
+    return f"{ENGINE_REVISION}+{DELAY_VERSION}" if req.delay_learning else ENGINE_REVISION
+
+
 RESOURCES = ("waiting", "beds", "nursing_backlog")
 
 
@@ -297,6 +304,8 @@ def simulate(
             n,
             cleaning_priority,
             req.origin.lag_minutes,
+            law=tape.census.delays.laws.get("cleaning") if tape.census.delays else None,
+            seed=req.seed,
         )
         if req.bed_turnover is not None
         else None
@@ -845,7 +854,8 @@ def explore(
     return {
         "planning_policy": req.planning_policy,
         "interval_source": "local_factual_residuals" if residuals else "scenario_draws",
-        "engine_revision": ENGINE_REVISION,
+        "engine_revision": engine_revision(req),
+        **({"delay_learning": tape.census.delays.report} if tape.census.delays else {}),
         "elapsed_candidate_ids": [pid for pid, moves in declared if moves is None],
         "origin": req.origin.at.isoformat(),
         "observed_at": req.origin.observed_at.isoformat(),

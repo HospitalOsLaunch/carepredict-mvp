@@ -253,6 +253,8 @@ def issue(
     retry_key: str | None,
     clock: Callable[[], datetime],
 ) -> dict[str, Any]:
+    if mode == "live" and req.delay_learning is not None:
+        raise ValueError("Learned delays are experimental and available in scenario replay only")
     cutoff = req.origin.at
     if cutoff > received:
         raise ValueError("Decision time cannot follow the server clock")
@@ -261,7 +263,7 @@ def issue(
     # A new replay must not silently return a pre-upgrade table for the same fixture.
     # Preserve existing GET links and live retry identities across engine upgrades.
     if mode == "replay":
-        logical_key.append(scenarios.ENGINE_REVISION)
+        logical_key.append(scenarios.engine_revision(req))
     fid = _sha(_json([mode, req.origin.hospital_id, logical_key]).encode())
 
     # Read the checkpoint consistently, then release the database during inference.
@@ -359,6 +361,15 @@ def issue(
         {
             "method": "scenario_intervals_v1",
             "residuals": history,
+            **(
+                {
+                    "delay_learning": {
+                        k: result["delay_learning"][k] for k in ("method", "slot_bins", "resources")
+                    }
+                }
+                if "delay_learning" in result
+                else {}
+            ),
         }
     ).encode()
     calibration_hash = _sha(calibration_bytes)

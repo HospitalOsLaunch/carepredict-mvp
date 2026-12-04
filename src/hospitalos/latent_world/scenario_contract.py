@@ -6,12 +6,19 @@ from datetime import datetime, timedelta
 from math import ceil
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, field_validator, model_validator
+from pydantic import (
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from hospitalos.operational.contract import Closed, Identifier, instant
 
 from .contract import Minute, Move, Nonneg, Origin, Positive
 from .model import STEPS
+from .residual_delays import DelayLearning, PendingSlot
 
 Probability = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
 Index = Annotated[float, Field(strict=True, ge=-3, le=3, allow_inf_nan=False)]
@@ -72,23 +79,44 @@ class DepartureOffer(Closed):
 
 
 class DepartureBooking(Closed):
-    """A ready stay with dedicated transport and an accepted downstream bed, both on standby."""
+    """Dedicated slots by default. Explicit pending legs use their timestamp as a lower bound."""
 
     stay_id: Identifier
     available_at: datetime
     ready_at: datetime
-    transport_at: datetime
-    smr_at: datetime
+    transport_at: datetime | PendingSlot
+    smr_at: datetime | PendingSlot
     handoff_median_minutes: Annotated[Positive, Field(le=480)]
     offers: Annotated[tuple[DepartureOffer, ...], Field(max_length=4)] = ()
 
-    @field_validator("available_at", "ready_at", "transport_at", "smr_at")
+    @field_validator("transport_at", "smr_at")
+    @classmethod
+    def slot_utc(cls, value: datetime | PendingSlot) -> datetime | PendingSlot:
+        return instant(value) if isinstance(value, datetime) else value
+
+    @field_validator("available_at", "ready_at")
     @classmethod
     def utc(cls, value: datetime) -> datetime:
         return instant(value)
 
+    def pending_slots(self) -> list[tuple[str, PendingSlot]]:
+        return [
+            (resource, slot)
+            for resource, slot in (("transport", self.transport_at), ("smr", self.smr_at))
+            if isinstance(slot, PendingSlot)
+        ]
+
+    def earliest(self) -> dict[str, datetime]:
+        return {
+            "transport": self.transport_at
+            if isinstance(self.transport_at, datetime)
+            else self.transport_at.earliest_at,
+            "smr": self.smr_at if isinstance(self.smr_at, datetime) else self.smr_at.earliest_at,
+        }
+
     def opens_at(self, accepted: tuple[str, ...] = ()) -> datetime:
-        slots = {"transport": self.transport_at, "smr": self.smr_at}
+        """Earliest opening. A pending leg may still delay it."""
+        slots = self.earliest()
         for offer in self.offers:
             if offer.id in accepted:
                 slots[offer.resource] = offer.slot_at
@@ -149,14 +177,16 @@ class BedTurnover(Closed):
         if len({(j.unit_id, j.bed_id) for j in self.jobs}) != len(self.jobs):
             raise ValueError("Duplicate dirty bed")
         for j in self.jobs:
-            if j.dirty_since > self.observed_at or (j.started_at is None) != (
-                j.expected_ready_at is None
-            ):
-                raise ValueError("Require a known dirty bed and both start and ETA for active work")
             if (
-                j.started_at is not None
-                and j.expected_ready_at is not None
-                and not (j.dirty_since <= j.started_at <= self.observed_at < j.expected_ready_at)
+                j.dirty_since > self.observed_at
+                or (
+                    j.started_at is not None
+                    and not j.dirty_since <= j.started_at <= self.observed_at
+                )
+                or (
+                    j.expected_ready_at is not None
+                    and (j.started_at is None or j.expected_ready_at <= self.observed_at)
+                )
             ):
                 raise ValueError("Active cleaning times inconsistent with the observation")
         if sum(j.started_at is not None for j in self.jobs) > self.teams:
@@ -299,6 +329,15 @@ class ScenarioRequest(Closed):
     departure_bookings: Annotated[tuple[DepartureBooking, ...], Field(max_length=64)] = ()
     planning_policy: Literal["standard", "verified_short_actions"] = "standard"
     shift_plan: ShiftPlan | None = None
+    delay_learning: DelayLearning | None = None
+
+    @model_serializer(mode="wrap")
+    def serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        # Preserve byte identities of pre-existing replay packets and live retries.
+        values: dict[str, Any] = handler(self)
+        if self.delay_learning is None:
+            values.pop("delay_learning", None)
+        return values
 
     @property
     def steps(self) -> int:
@@ -370,8 +409,10 @@ class ScenarioRequest(Closed):
                 and b.ready_at <= b.available_at <= self.origin.at
             ):
                 raise ValueError("Departure readiness must already be observed and available")
+            if b.pending_slots() and self.delay_learning is None:
+                raise ValueError("A pending slot requires local delay history")
             for offer in b.offers:
-                original = b.transport_at if offer.resource == "transport" else b.smr_at
+                original = b.earliest()[offer.resource]
                 if (
                     offer.id in offers
                     or offer.slot_at >= original
@@ -379,6 +420,20 @@ class ScenarioRequest(Closed):
                 ):
                     raise ValueError("Require a unique, already offered, earlier dedicated slot")
                 offers[offer.id] = (b.stay_id, offer.resource)
+        if self.delay_learning:
+            self.delay_learning.check(self)
+        if (
+            self.bed_turnover
+            and any(
+                j.started_at is not None and j.expected_ready_at is None
+                for j in self.bed_turnover.jobs
+            )
+            and not (
+                self.delay_learning
+                and any(r.resource == "cleaning" for r in self.delay_learning.history)
+            )
+        ):
+            raise ValueError("Active work requires an ETA or a learned cleaning duration")
         if self.shift_plan is not None:
             self.check_shift_plan(ids)
         counts = Counter(s.unit_id for s in self.stays)
@@ -449,7 +504,7 @@ class ScenarioRequest(Closed):
                 booking is None
                 or not booking.available_at <= check.known_at <= at
                 or not check.known_at <= check.answer_by <= check.delayed_transport_at
-                or check.delayed_transport_at <= booking.transport_at
+                or check.delayed_transport_at <= booking.earliest()["transport"]
             ):
                 raise ValueError(
                     "A transport check needs a known booking, later slot and dated answer"

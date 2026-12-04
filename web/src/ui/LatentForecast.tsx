@@ -1,7 +1,9 @@
+import "../styles/latent-delays.css";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { clock, clockPlus } from "../domain/view";
-import type { FactualReceipt, OperationalScenarios, StayForecast } from "../api/types";
+import { delayExample } from "../fixtures/latent-delays";
+import type { LearnedDelays, FactualReceipt, OperationalScenarios, StayForecast } from "../api/types";
 import origin from "../fixtures/latent-origin.json";
 import operations from "../fixtures/latent-operations.json";
 import bedTurnover from "../fixtures/latent-bed-turnover.json";
@@ -67,6 +69,8 @@ function SyntheticShift() {
   const [weather, setWeather] = useState(0);
   const [activity, setActivity] = useState(0);
   const [horizon, setHorizon] = useState(4);
+  const [learnDelays, setLearnDelays] = useState(false);
+  const [elapsed, setElapsed] = useState(45);
   const [cleaning, setCleaning] = useState(true);
   const [verified, setVerified] = useState(false);
   const [departure, setDeparture] = useState("");
@@ -109,23 +113,36 @@ function SyntheticShift() {
         id: resource, resource, available_at: decision, accept_at: atMinute(255), slot_at: atMinute(300),
       })),
     }] : [];
+    const example = learnDelays ? delayExample(cleaning, elapsed, decision) : null;
     const timer = setTimeout(() => {
       void api.replayLatentScenarios({
         ...operations, origin: { ...origin, at: decision, history }, context,
-        horizon_hours: horizon, bed_turnover: cleaning ? bedTurnover : null,
-        planning_policy: verified ? "verified_short_actions" : "standard", departure_bookings: departureBookings,
+        horizon_hours: horizon, bed_turnover: example ? example.turnover : cleaning ? bedTurnover : null,
+        ...(example && {delay_learning: example.learning}),
+        planning_policy: verified ? "verified_short_actions" : "standard", departure_bookings: example ? [...departureBookings, example.booking] : departureBookings,
         flow_readout: readout === "default" ? null : readout,
-        generate_plans: true, plans: [...operations.plans, ...custom, ...cleanPlan],
+        generate_plans: true, plans: [...operations.plans, ...custom, ...cleanPlan,
+          ...(example ? [{id:"secure-both", departure_offer_ids:["early-transport", "early-smr"]}] : [])],
       }).then(
         r => { if (active) { setResult(r); setPending(false); } },
         () => { if (active) { setFailed(true); setPending(false); } },
       );
     }, 100);
     return () => { active = false; clearTimeout(timer); };
-  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout, cleanUnit, verified, departure]);
+  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout, cleanUnit, verified, departure, learnDelays, elapsed]);
 
   return <>
     <p>Garde synthétique · {origin.wards.length} unités · {operations.samples} futurs simulés par plan · heures de Paris</p>
+    <div className="delay-controls">
+    <label><input type="checkbox" checked={learnDelays} onChange={e => setLearnDelays(e.target.checked)} /> Apprendre les délais restants sur un historique fictif</label>
+    {learnDelays && <>
+      <p>Le séjour {operations.stays[1]!.id} attend un transport et une place en SMR. Comparez le maintien avec la réservation d’un ou des deux créneaux proposés.
+        {cleaning && " Dans cette garde, l’heure de fin du nettoyage en cours est inconnue."}</p>
+      <label>Ancienneté des deux demandes au relevé <select value={elapsed} onChange={e => setElapsed(Number(e.target.value))}>
+        {[0,45,120,240].map(m => <option key={m} value={m}>{m} min</option>)}
+      </select></label>
+    </>}
+    </div>
     <label><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} /> Comparer aussi les actions courtes avec une seconde simulation indépendante</label>
     {horizon === 8 && <label>Sortie avec créneaux dédiés <select value={departure} onChange={e => setDeparture(e.target.value)}>
       <option value="">Aucune</option><option value="transport">Le transport retarde la sortie</option>
@@ -265,6 +282,44 @@ function exampleExit(stay: StayForecast, sample: number, result: OperationalScen
   return `${clock(start)} – ${clock(result.target_times[step]!)}`;
 }
 
+function DelayPanel({ model, offers, observedAt }: {
+  observedAt: string;
+  model: LearnedDelays; offers: OperationalScenarios["plans"][number]["departure_offers"];
+}) {
+  const labels = {transport:"Transport", smr:"Place en SMR", cleaning:"Bionettoyage"};
+  return <section className="delay-panel" aria-label="Délais restants">
+    <h2>Délais restants au dernier relevé</h2>
+    <p>Rejeu expérimental · Les délais du plan affiché sont comptés à partir du relevé de {clock(observedAt)}. P10 et P90 délimitent l’intervalle central estimé à 80 %.</p>
+    <div className="delay-grid">
+      {model.estimates_at_census.map(row => {
+        const [low, median, high] = row.remaining_p10_p50_p90_minutes;
+        const offer = offers?.find(o => o.stay_id === row.subject_id && o.resource === row.resource);
+        const fixed = offer && (Date.parse(offer.slot_at) - Date.parse(observedAt)) / 60_000;
+        return <article key={[row.resource,row.unit_id,row.subject_id].join("/")}>
+          <h3>{labels[row.resource]}</h3>
+          <p>{row.unit_id} · {row.subject_id} · {num.format(row.elapsed_minutes)} min écoulées</p>
+          <p><strong>{num.format(fixed ?? median!)} min</strong> {offer ? "jusqu’au créneau" : "en médiane"}</p>
+          {offer ? <>
+            <p>Créneau de remplacement à {clock(offer.slot_at)}</p>
+            <p>Sans remplacement, médiane de {num.format(median!)} min.</p>
+          </> : <>
+            <p>P10 à P90 · {num.format(low!)} à {num.format(high!)} min</p>
+            {row.earliest_at && <p>Disponibilité estimée, au plus tôt le {dateTime.format(new Date(row.earliest_at))}.</p>}
+            {row.extrapolates && <p>Estimation en partie au-delà du suivi observé.</p>}
+          </>}
+        </article>;
+      })}
+    </div>
+    <p>{model.estimates_at_census.some(r => r.resource !== "cleaning") &&
+      "Pour une sortie, le moteur attend la dernière disponibilité requise, puis ajoute le transfert final. "}
+      {model.resources.cleaning && "Pour les lits, il simule séparément l’attente d’une équipe et la durée du nettoyage. Les heures de fin déjà renseignées restent fixes."}</p>
+    <details><summary>Historique utilisé pour les délais</summary>
+      <p>Dernière réception le {dateTime.format(new Date(model.latest_receipt))}. Le modèle de Weibull tient compte du temps observé pour les opérations encore inachevées.</p>
+      <ul>{Object.entries(model.resources).map(([key, fit]) => <li key={key}>{labels[key as keyof typeof labels]} · {fit.completed} opérations terminées et {fit.right_censored} encore en cours au dernier suivi.</li>)}</ul>
+    </details>
+  </section>;
+}
+
 function StayTable({ result, unit, sample, stays, legacy }: {
   result: OperationalScenarios; unit: string; sample: number; stays: StayForecast[]; legacy: boolean;
 }) {
@@ -331,7 +386,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
   const delayedDelivery = issued > Date.parse(result.decision_at);
   const eligible = result.plans.filter(p => p.available_to_recommend).length;
   const olderArchive = archived && !selected.unit_wait_effects;
-  const planHeading = olderArchive ? "Choix archivé" : "Plan recommandé";
+  const planHeading = result.delay_learning ? "Plan retenu dans le rejeu expérimental" : olderArchive ? "Choix archivé" : "Plan recommandé";
   const scope = selected.unit_wait_effects ? "exécutables à l’émission qui respectent les tolérances de chaque unité" : "encore réalisables à l’émission";
   const onlyPlan = selected.unit_wait_effects ? " est le seul plan exécutable à l’émission qui respecte les tolérances de chaque unité." : " est le seul plan réalisable à l’émission.";
   return <>
@@ -367,7 +422,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
         )}</ul>
         <button type="button" onClick={() => setChoice(review.id)}>Comparer le plan à arbitrer</button>
       </section>}
-        <h2>{review ? "Plan applicable en attendant l’arbitrage" : planHeading}</h2><p>
+        <h2>{review && !result.delay_learning ? "Plan applicable en attendant l’arbitrage" : planHeading}</h2><p>
           <strong>{planName(selected, result.action_reference_at)}</strong>
           {eligible === 1 ? onlyPlan : ` minimise l’attente moyenne parmi les ${eligible} plans ${scope}.`}
           {" "}{result.plans.length} {result.plans.length === 1 ? "plan simulé." : "plans simulés."}
@@ -375,9 +430,10 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     {olderArchive && <p>Cette émission a été archivée avant l’introduction du contrôle d’attente par unité.</p>}
     <label className="latent-plan-choice">Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : ""}
       onChange={e => setChoice(e.target.value)}>
-      <option value="">{elapsedHorizon ? "Référence" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
+      <option value="">{elapsedHorizon ? "Référence" : result.delay_learning ? "Choix simulé" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
       {result.plans.map(p => <option key={p.id} value={p.id}>{planName(p, result.action_reference_at)}</option>)}
     </select></label>
+    {result.delay_learning && <DelayPanel observedAt={result.observed_at} model={result.delay_learning} offers={shown.departure_offers} />}
     {!elapsedHorizon && !(shown.executable_at_issue ?? shown.available_to_recommend) && <p>
       Le début de ce plan précède l’émission. Son gain correspond à une hypothèse rétrospective.
     </p>}

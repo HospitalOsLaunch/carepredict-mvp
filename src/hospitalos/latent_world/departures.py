@@ -8,6 +8,8 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from .residual_delays import DelayModel, PendingLaw, learn
+from .residual_delays import remaining_quantile as remaining_quantile
 from .scenario_contract import DepartureBooking, ScenarioRequest, Stay
 
 Array = NDArray[np.float64]
@@ -26,14 +28,6 @@ def stay_parameters(s: Stay | None, coeff: Array) -> tuple[float, float]:
     return float(np.exp(x @ coeff[:3])), float(np.exp(coeff[3]))
 
 
-def remaining_quantile(age: float, scale: float, shape: float, p: Array | float) -> Array:
-    # Invert S(age+t)/S(age); use log1p and expm1 to preserve precision for long stays.
-    e = -np.log1p(-np.asarray(p))
-    if age == 0:
-        return np.asarray(scale * e ** (1 / shape))
-    return np.asarray(age * np.expm1(np.log1p(e / (age / scale) ** shape) / shape))
-
-
 def opening_minutes(
     req: ScenarioRequest, booking: DepartureBooking, accepted: tuple[str, ...]
 ) -> float:
@@ -50,6 +44,62 @@ def add_exits(counts: Array, steps: Steps, unit: int) -> None:
     np.add.at(counts, (steps[valid], valid, np.full(valid.size, unit)), 1)
 
 
+def pending_legs(
+    model: DelayModel | None, booking: DepartureBooking, accepted: tuple[str, ...]
+) -> list[PendingLaw]:
+    if model is None:
+        return []
+    replaced = {o.resource for o in booking.offers if o.id in accepted}
+    return [
+        model.pending[(booking.stay_id, kind)]
+        for kind in ("transport", "smr")
+        if kind not in replaced and (booking.stay_id, kind) in model.pending
+    ]
+
+
+def pending_forecast(
+    req: ScenarioRequest,
+    booking: DepartureBooking,
+    accepted: tuple[str, ...],
+    legs: list[PendingLaw],
+) -> tuple[float, Array, Array]:
+    """Exact mixture for the same discretized availability laws as the physical draws."""
+    floor = opening_minutes(req, booking, accepted)
+    # CDF of the maximum of independent availabilities, including the binding slot floor.
+    times = np.unique(np.maximum(floor, np.concatenate([leg.support for leg in legs])))
+    cdf = np.ones_like(times)
+    for leg in legs:
+        cdf *= np.searchsorted(leg.support, times, side="right") / len(leg.support)
+    mass = np.diff(cdf, prepend=0.0)
+    times, mass = times[mass > 0], mass[mass > 0]
+    lag = req.origin.lag_minutes
+    rate = np.log(2) / booking.handoff_median_minutes
+    # Condition on presence at decision, including paths already in final handoff.
+    # Eligible replacements precede their original floor but follow the decision,
+    # so switching plans cannot alter presence during the observation gap.
+    log_mass = np.log(mass) - rate * np.maximum(lag - times, 0.0)
+    log_present = 0.0 if times[0] >= lag else np.logaddexp.reduce(log_mass)
+    weights = np.exp(log_mass - log_present)
+    wait = np.maximum(times - lag, 0.0)
+
+    def exit_cdf(minutes: float) -> float:
+        return float(weights @ -np.expm1(-rate * np.maximum(minutes - wait, 0.0)))
+
+    def quantile(p: float) -> float:
+        lo, hi = 0.0, float(wait[-1] - np.log1p(-p) / rate)
+        for _ in range(60):
+            mid = (lo + hi) / 2
+            if exit_cdf(mid) < p:
+                lo = mid
+            else:
+                hi = mid
+        return hi / 60
+
+    q = np.array([quantile(float(p)) for p in QUANTILES])
+    probabilities = np.clip([exit_cdf(req.horizon_hours * 60), exit_cdf(1440)], 0, 1)
+    return min(1.0, float(np.exp(log_present))), q, probabilities
+
+
 @dataclass(frozen=True)
 class CensusDraws:
     # Fixed exits are aggregated once. Dedicated slots can move, but the sampled
@@ -58,11 +108,15 @@ class CensusDraws:
     fixed_counts: Array
     fixed_steps: dict[str, Steps]
     handoffs: dict[str, Array]
+    delays: DelayModel | None = None
 
     def booked_steps(
         self, req: ScenarioRequest, booking: DepartureBooking, accepted: tuple[str, ...]
     ) -> Steps:
-        minutes = opening_minutes(req, booking, accepted) + self.handoffs[booking.stay_id]
+        opening = np.full(req.samples, opening_minutes(req, booking, accepted))
+        for leg in pending_legs(self.delays, booking, accepted):
+            np.maximum(opening, leg.draws, out=opening)
+        minutes = opening + self.handoffs[booking.stay_id]
         return np.searchsorted(self.grid, minutes, side="right")
 
     def by_unit(self, req: ScenarioRequest, accepted: tuple[str, ...]) -> Array:
@@ -95,7 +149,7 @@ def draw_census(
         delay = remaining_quantile(age, *stay_parameters(s, coeff), draw)
         fixed[s.id] = np.searchsorted(grid, delay * 60, side="right")
         add_exits(counts, fixed[s.id], units[s.unit_id])
-    return CensusDraws(grid, counts, fixed, handoffs)
+    return CensusDraws(grid, counts, fixed, handoffs, learn(req))
 
 
 def sampled_exits(steps: Steps, bridge: int, horizon: int) -> dict[str, Any]:
@@ -123,10 +177,12 @@ def stay_forecasts(
 ) -> list[dict[str, Any]]:
     """Analytic forecasts conditional on presence at decision, plus matched draw counts."""
     result = []
+    model = draws.delays if draws is not None else learn(req)
     bookings = {b.stay_id: b for b in req.departure_bookings}
     for s in req.stays if stays is None else stays:
         booking = bookings.get(s.id)
         age = (req.origin.at - s.admitted_at).total_seconds() / 3600
+        legs = pending_legs(model, booking, accepted) if booking else []
         if booking is None:
             scale, k = stay_parameters(s, coef)
             measured_age = (req.origin.observed_at - s.admitted_at).total_seconds() / 3600
@@ -135,6 +191,11 @@ def stay_forecasts(
             margin = (margins or {}).get("admission" if age == 0 else "current", 0.0)
             interval = [max(0.0, float(q[0] - margin)), float(q[2] + margin)]
             hazards = ((age + np.array([req.horizon_hours, 24])) / scale) ** k - (age / scale) ** k
+            horizon_exit, exit_24 = -np.expm1(-hazards)
+        elif legs:
+            present, q, probabilities = pending_forecast(req, booking, accepted, legs)
+            interval = [float(q[0]), float(q[2])]
+            horizon_exit, exit_24 = probabilities
         else:
             # Executable offers are accepted at or after the decision. They must
             # never change presence during the already elapsed observation gap.
@@ -146,7 +207,7 @@ def stay_forecasts(
             q = (wait + handoff_minutes(booking, QUANTILES)) / 60
             interval = [float(q[0]), float(q[2])]
             hazards = np.maximum(0.0, np.array([req.horizon_hours, 24]) * 60 - wait) * rate
-        horizon_exit, exit_24 = -np.expm1(-hazards)
+            horizon_exit, exit_24 = -np.expm1(-hazards)
         row = {
             "probability_still_present": float(present),
             "remaining_interval80_hours": interval,
@@ -158,7 +219,11 @@ def stay_forecasts(
             "total_p10_p50_p90_hours": (q + age).tolist(),
             "exit_within_horizon": float(horizon_exit),
             "exit_within_24h": float(exit_24),
-            "departure_basis": "dedicated_slots_and_handoff" if booking else "fitted_stay",
+            "departure_basis": "learned_availability_and_handoff"
+            if legs
+            else "dedicated_slots_and_handoff"
+            if booking
+            else "fitted_stay",
         }
         if draws is not None:
             steps = (

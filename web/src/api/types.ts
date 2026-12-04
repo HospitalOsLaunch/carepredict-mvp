@@ -418,7 +418,23 @@ export interface StayForecast {
   example_exit_steps?: Array<number | null>;
 }
 
+export type DelayResource = "transport" | "smr" | "cleaning";
+export interface LearnedDelays {
+  method: string;
+  latest_receipt: string;
+  resources: Partial<Record<DelayResource, {
+    completed: number; right_censored: number; scale_minutes: number; shape: number;
+    longest_followup_minutes: number;
+  }>>;
+  estimates_at_census: Array<{
+    resource: DelayResource; unit_id: string; subject_id: string; elapsed_minutes: number;
+    remaining_p10_p50_p90_minutes: number[]; extrapolates: boolean;
+    earliest_at?: string;
+  }>;
+}
+
 export interface OperationalScenarios {
+  delay_learning?: LearnedDelays;
   shift_plan?: ShiftPlanReview;
   hospital_id?: string;
   bundle_id?: string;
