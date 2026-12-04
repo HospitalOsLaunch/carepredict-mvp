@@ -14,53 +14,21 @@ from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any, Self
+from typing import Any
 
 import numpy as np
 import torch
-from pydantic import Field, field_validator, model_validator
 
 from hospitalos.latent_world import learning
-from hospitalos.latent_world.outcomes import Followup, check_grid
+from hospitalos.latent_world.observations import Followup
+from hospitalos.latent_world.observations import Truth as Truth
 from hospitalos.latent_world.scenario_archive import bundle_id
 from hospitalos.latent_world.scenario_contract import ScenarioRequest
 from hospitalos.latent_world.scenarios import explore, heads
-from hospitalos.operational.contract import Closed, Identifier, instant
+from hospitalos.operational.contract import instant
 
 TARGETS = ("waiting", "occupied", "nursing_backlog_minutes")
 ROOT = Path(learning.__file__).parent
-
-
-class Truth(Closed):
-    hospital_id: Identifier
-    origin_at: datetime
-    frames: Annotated[tuple[Followup, ...], Field(min_length=8, max_length=16)]
-    # Ground truth at the decision, which can become known after issuance. Never passed to predict.
-    forecast_id: Identifier | None = None
-    bundle_id: Identifier | None = None
-    executed_plan_id: Identifier | None = None
-    origin_observation: Followup | None = None
-    new_action_during_followup: bool | None = Field(strict=True)
-
-    @field_validator("origin_at")
-    @classmethod
-    def timezone_required(cls, value: datetime) -> datetime:
-        return instant(value)
-
-    @model_validator(mode="after")
-    def span(self) -> Self:
-        if self.bundle_id is not None and self.forecast_id is None:
-            raise ValueError("A versioned outcome requires the sealed forecast_id")
-        if self.origin_observation is not None and self.origin_observation.at != self.origin_at:
-            raise ValueError("Independent initial observation must refer to the decision instant")
-        if (
-            self.executed_plan_id is not None
-            and self.new_action_during_followup is not None
-            and ((self.executed_plan_id != "no_op") != self.new_action_during_followup)
-        ):
-            raise ValueError("Executed plan conflicts with the declared exposure")
-        check_grid(self.origin_at, self.frames)
-        return self
 
 
 def jsonlines(path: Path) -> list[dict[str, Any]]:
