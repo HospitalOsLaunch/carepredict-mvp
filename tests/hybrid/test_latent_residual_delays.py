@@ -3,12 +3,14 @@
 from datetime import timedelta
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 
+from hospitalos.latent_world import scenarios
 from hospitalos.latent_world.departures import stay_forecasts
 from hospitalos.latent_world.residual_delays import DelayObservation, fit, learn, uniform
 from hospitalos.latent_world.scenario_contract import ScenarioRequest
@@ -295,3 +297,22 @@ def test_display_respects_earliest_slot_and_long_elapsed_time_is_flagged() -> No
     assert row["remaining_p10_p50_p90_minutes"] == [720, 720, 720]
     assert row["extrapolates"]
     assert "delay_learning" not in next(shifts(2146)).model_dump(mode="json")
+
+
+def test_graph_path_is_paired_within_a_request_and_distinct_for_nursing_moves() -> None:
+    raw = packet()
+    nursing = next(p for p in next(shifts(2146)).plans if p.id == "nurse")
+    raw["plans"].extend(
+        [
+            nursing.model_dump(),
+            {**nursing.model_dump(), "id": "joint", "departure_offer_ids": ["transport"]},
+        ]
+    )
+    raw["flow_readout"] = "full_state"
+    req = ScenarioRequest.model_validate(raw)
+    model = graph()
+    with patch.object(scenarios, "latent_path", wraps=scenarios.latent_path) as paths:
+        for iteration in (1, 2):
+            scenarios.explore(req, model, 0)
+            assert paths.call_count == 2 * iteration
+            assert {call.args[2] for call in paths.call_args_list} == {(), nursing.moves}
