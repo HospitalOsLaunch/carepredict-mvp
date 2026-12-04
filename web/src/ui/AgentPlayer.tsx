@@ -217,6 +217,7 @@ function ScopedPlayer({episode, viewer, refreshKey, events}: PlayerProps) {
       <h3>Écran de l’agent</h3></div>
       <span className="cu-badge">{error ? "Suivi interrompu" : !phase ? "Connexion…"
         : phase === "verified" ? "Résultat vérifié" : phase === "rejected" ? "Refus confirmé"
+        : phase === "closed_uncertain" ? "Clôturé sans confirmation"
         : phase === "review" ? "Revue requise"
         : phase === "readback_queued" ? "Relecture en attente" : phase === "reading" ? "Relecture en cours"
         : phase === "lease_expired" ? "Bail expiré" : phase === "running" ? "Worker actif"

@@ -191,6 +191,14 @@ def register_computer_use_routes(
             raise HTTPException(403, "Autorisation opérateur requise.")
         return safe(lambda: ledger.resume_readback(forecast_id, body.digest))
 
+    @app.post("/hybrid/cu/tasks/{forecast_id}/close-uncertain")
+    def close_uncertain(
+        forecast_id: str, body: Approval, operator: str = Header(default="", alias="X-CU-Operator")
+    ) -> dict[str, Any]:
+        if not ledger.operator_ok(operator, episode=forecast_id):
+            raise HTTPException(403, "Autorisation opérateur requise.")
+        return safe(lambda: ledger.close_uncertain(forecast_id, body.digest))
+
     @app.get("/hybrid/cu/tasks/{forecast_id}/replay")
     def playback(
         forecast_id: str,

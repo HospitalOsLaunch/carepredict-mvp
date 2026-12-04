@@ -5,10 +5,15 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
+import sqlite3
+import threading
+import time
 import urllib.request
 from dataclasses import dataclass, replace
+from datetime import timedelta
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -235,10 +240,36 @@ class Qwen27B:
         return Decision(target, sha, float(confidence))
 
 
+RENEW_SECONDS = 20.0
+MAX_RUN = timedelta(minutes=10)
+
+
 def execute(ledger: Ledger, episode: str, planner: Planner | None, screen: Screen) -> bool:
+    deadline = ledger.clock() + MAX_RUN
+    stop_at = time.monotonic() + MAX_RUN.total_seconds()
     token = ledger.claim(episode)
     if token is None:
         return False
+    stop = threading.Event()
+
+    def heartbeat() -> None:
+        while not stop.wait(RENEW_SECONDS) and time.monotonic() < stop_at:
+            try:
+                if not ledger.renew(episode, token, deadline):
+                    return
+            except sqlite3.OperationalError:
+                logging.getLogger(__name__).warning("Renouvellement du bail indisponible.")
+
+    thread = threading.Thread(target=heartbeat, name="cu-lease", daemon=True)
+    thread.start()
+    try:
+        return _run(ledger, episode, planner, screen, token)
+    finally:
+        stop.set()
+        thread.join()
+
+
+def _run(ledger: Ledger, episode: str, planner: Planner | None, screen: Screen, token: str) -> bool:
     stage = "open"
     try:
         intent, written = ledger.assignment(episode, token)

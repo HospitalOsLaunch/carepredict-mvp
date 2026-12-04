@@ -82,6 +82,9 @@ export const api = {
   resumeComputerUseReadback: (forecastId: string, digest: string, operator?: string) =>
     call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}/resume-readback`,
       {method: "POST", headers: operator ? {"X-CU-Operator": operator} : {}, body: JSON.stringify({digest})}),
+  closeUncertainComputerUse: (forecastId: string, digest: string, operator?: string) =>
+    call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}/close-uncertain`,
+      {method: "POST", headers: operator ? {"X-CU-Operator": operator} : {}, body: JSON.stringify({digest})}),
   latentScenarios: (body: unknown, deliveryKey?: string, receivedAt?: (at: string) => void) =>
     call<OperationalScenarios>("/hybrid/latent/scenarios", {method: "POST", body: JSON.stringify(body),
       headers: deliveryKey ? {"Idempotency-Key": deliveryKey} : undefined}, undefined, receivedAt),

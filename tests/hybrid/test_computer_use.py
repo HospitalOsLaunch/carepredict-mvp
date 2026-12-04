@@ -750,3 +750,154 @@ def test_completed_desk_cannot_offer_a_second_submission(
         assert ledger.view(episode)["receipt"] is None
     finally:
         desk.close()
+
+
+def test_long_inference_keeps_exclusive_lease(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from services.cu_sandbox import controller
+
+    ledger, clock, _ = prepared(tmp_path)
+    ep = "forecast-1"
+    ledger.approve(ep, ledger.view(ep)["digest"])
+    advanced, renewed = threading.Event(), threading.Event()
+    original = ledger.renew
+
+    def signal(episode: str, token: str, deadline: datetime) -> bool:
+        ready = advanced.is_set()
+        keep = original(episode, token, deadline)
+        if ready and keep:
+            renewed.set()
+        return keep
+
+    monkeypatch.setattr(controller, "RENEW_SECONDS", 0.01)
+    monkeypatch.setattr(ledger, "renew", signal)
+
+    class SlowPlanner(ExactPlanner):
+        def choose(self, snapshot: Snapshot, intent: dict[str, str], expected: str) -> Decision:
+            if expected != "submit":
+                clock.now += timedelta(seconds=60)
+                advanced.set()
+                assert renewed.wait(3)
+                clock.now += timedelta(seconds=40)
+                assert Ledger(ledger.path, clock).claim(ep) is None
+            return super().choose(snapshot, intent, expected)
+
+    assert execute(ledger, ep, SlowPlanner(), Desk(ledger))
+    assert ledger.view(ep)["phase"] == "verified"
+    assert not any(t.name == "cu-lease" for t in threading.enumerate())
+
+
+def test_renewal_capped_and_never_revives_old_lease(tmp_path: Path) -> None:
+    ledger, clock, _ = prepared(tmp_path)
+    ep = "forecast-1"
+    seal = ledger.view(ep)["digest"]
+    ledger.approve(ep, seal)
+    token = ledger.claim(ep)
+    assert token
+    deadline = clock.now + timedelta(seconds=100)
+    clock.now += timedelta(seconds=60)
+    assert not ledger.renew(ep, token, deadline)
+    clock.now = deadline - timedelta(seconds=1)
+    assert ledger.view(ep)["phase"] == "running"
+    clock.now = deadline
+    later = deadline + timedelta(minutes=10)
+    assert not ledger.renew(ep, token, later)
+    ledger.approve(ep, seal)
+    assert ledger.claim(ep)
+    assert not ledger.renew(ep, token, later)
+
+
+def test_busy_reference_requires_new_approval_after_proven_rollback(tmp_path: Path) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    ledger, clock, _ = prepared(tmp_path)
+    ep = "forecast-1"
+    seal = ledger.view(ep)["digest"]
+    ledger.approve(ep, seal)
+    worker = Ledger(ledger.path, clock)
+    path = tmp_path / "cu.h4.sqlite"
+    desk = Ledger(ledger.path, clock, SqliteReference(path, timeout=0.01))
+    with closing(sqlite3.connect(path)) as other:
+        other.execute("BEGIN IMMEDIATE")
+        with pytest.raises(Refused, match="occupé"):
+            execute(worker, ep, ExactPlanner(), Desk(desk))
+    task = ledger.view(ep)
+    assert task["phase"] == "review" and task["can_approve"]
+    assert task["attempts"][-1]["status"] == "not_written"
+    assert task["receipt"] is None and not task["can_close_uncertain"]
+    assert worker.approved() == []
+    with pytest.raises(Refused):
+        ledger.close_uncertain(ep, seal)
+    ledger.approve(ep, seal)
+    assert execute(worker, ep, ExactPlanner(), Desk(desk))
+    task = ledger.view(ep)
+    assert task["phase"] == "verified"
+    assert sum(e["event"] == "desk_registered" for e in task["events"]) == 1
+
+
+def test_operator_closes_expired_uncertain_dispatch_without_retry(tmp_path: Path) -> None:
+    clock = Clock()
+    ledger, store = desk_ledger(tmp_path / "cu.sqlite", clock)
+    key = uuid4()
+    ledger.exercise(key, viewer="a" * 64, operator="b" * 64)
+    ep = "forecast-1"
+    ledger.publish(key, record(store, archive(f"cu-demo-{key}")))
+    seal = ledger.view(ep)["digest"]
+    ledger.approve(ep, seal)
+    token = ledger.claim(ep)
+    assert token
+    ledger.submitting(ep, token)
+    app = FastAPI()
+    register_computer_use_routes(app, clock, ledger.path, lambda _: None, ledger.reference)
+    client = TestClient(app)
+    url = f"/hybrid/cu/tasks/{ep}/close-uncertain"
+    headers = {"X-CU-Operator": "b" * 64}
+    body = {"digest": seal}
+    assert client.post(url, json=body, headers=headers).status_code == 409
+    clock.now += timedelta(seconds=91)
+    assert ledger.view(ep)["can_close_uncertain"]
+    assert client.post(url, json=body).status_code == 403
+    assert client.post(url, json={"digest": "0" * 64}, headers=headers).status_code == 409
+    for _ in range(2):
+        task = client.post(url, json=body, headers=headers).json()
+        assert task["phase"] == "closed_uncertain"
+        assert not task["can_close_uncertain"] and not task["can_approve"]
+        assert task["attempts"][-1]["status"] == "indeterminate"
+        assert sum(e["event"] == "operator_closed_uncertain" for e in task["events"]) == 1
+    assert ledger.claim(ep) is None
+    with pytest.raises(Refused):
+        ledger.approve(ep, seal)
+    with pytest.raises(Refused):
+        ledger.desk_write(ep, token, "U1")
+
+
+def test_renewed_readback_keeps_original_receipt_and_approval(tmp_path: Path) -> None:
+    ledger, clock, _ = prepared(tmp_path)
+    ep = "forecast-1"
+    seal = ledger.view(ep)["digest"]
+    ledger.approve(ep, seal)
+    first = ledger.claim(ep)
+    assert first
+    ledger.submitting(ep, first)
+    receipt = ledger.desk_write(ep, first, "U1")
+    ledger.hold(ep, first, "Interruption", "readback")
+    with pytest.raises(Refused):
+        ledger.close_uncertain(ep, seal)
+    ledger.resume_readback(ep, seal)
+    token = ledger.claim(ep)
+    assert token
+    clock.now += timedelta(seconds=60)
+    assert ledger.renew(ep, token, clock.now + timedelta(minutes=5))
+    clock.now += timedelta(seconds=40)
+    assert ledger.view(ep)["phase"] == "reading"
+    with pytest.raises(Refused):
+        ledger.submitting(ep, token)
+    seen = ledger.readback(ep, token)
+    assert seen == receipt
+    ledger.verify(ep, token, seen)
+    task = ledger.view(ep)
+    assert task["phase"] == "verified"
+    events = [event["event"] for event in task["events"]]
+    assert events.count("human_approved") == events.count("submit_dispatched") == 1

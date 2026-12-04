@@ -19,7 +19,7 @@ from services.cu_sandbox.reference import Head, Reference
 from services.cu_sandbox.workflows import CASES, CLEANING, MODEL, expected_target
 
 LEASE = timedelta(seconds=90)
-TERMINAL = ("verified", "observed")
+TERMINAL = ("verified", "observed", "closed_uncertain")
 SUPERSEDED = "Bulletin H4 opérationnel plus récent : ordre suspendu, nouvelle proposition requise."
 CONFLICT = "Bulletins H4 opérationnels contradictoires au même instant : revue requise."
 UNAVAILABLE = "Bulletin H4 de référence indisponible : aucune écriture."
@@ -27,6 +27,10 @@ UNAVAILABLE = "Bulletin H4 de référence indisponible : aucune écriture."
 
 class Refused(ValueError):
     """Safe public failure without model or patient payloads."""
+
+
+class ReferenceBusy(Refused):
+    """Temporary contention for the reference store."""
 
 
 class LeaseLost(Refused):
@@ -493,6 +497,13 @@ class Ledger:
                 else self.reference.head(ref["key"])
             )
         except (OSError, sqlite3.Error) as exc:
+            if getattr(exc, "sqlite_errorcode", 0) & 255 in (
+                sqlite3.SQLITE_BUSY,
+                sqlite3.SQLITE_LOCKED,
+            ):
+                raise ReferenceBusy(
+                    "Bulletin H4 occupé. Actualisez puis approuvez à nouveau après vérification."
+                ) from exc
             raise Refused(UNAVAILABLE) from exc
         if head is None or head.revision < ref["revision"]:
             raise Refused(UNAVAILABLE)
@@ -649,6 +660,7 @@ class Ledger:
             phase = "review" if expired else row["phase"]
             reason = "Bail expiré : vérifier avant de reprendre." if expired else row["reason"]
             report = self.evidence(db, episode)
+            uncertain = False
             actionable = False
             if intent and not active and phase in ("proposed", "review"):
                 try:
@@ -656,6 +668,7 @@ class Ledger:
                         self.check_readback(db, episode, intent, receipt)
                     else:
                         if self.ambiguous(db, episode):
+                            uncertain = phase == "review"
                             raise Refused("Envoi incertain : vérifier le poste ; ne pas recliquer.")
                         self.guard(db, episode, intent)
                         if not self.timely(intent):
@@ -669,6 +682,7 @@ class Ledger:
                 "digest": digest(intent),
                 "phase": phase,
                 "reason": reason,
+                "can_close_uncertain": uncertain,
                 "can_approve": actionable and receipt is None,
                 "can_resume_readback": actionable and receipt is not None,
                 "decision": report,
@@ -717,6 +731,27 @@ class Ledger:
         # with respect to the desk, and never label it as a new human approval.
         return self._queue_request(episode, approved_digest, readback_only=False)
 
+    def close_uncertain(self, episode: str, approved_digest: str) -> dict[str, Any]:
+        with self.tx() as db:
+            row = self.task(db, episode)
+            if not secrets.compare_digest(digest(json.loads(row["intent"])), approved_digest):
+                raise Refused("Empreinte différente de la proposition.")
+            expired = self.settle_expired(db, row)
+            if row["phase"] != "closed_uncertain":
+                if (
+                    (not expired and row["phase"] != "review")
+                    or self.order(db, episode) is not None
+                    or not self.ambiguous(db, episode)
+                ):
+                    raise Refused("Seul un envoi incertain sans reçu peut être clôturé.")
+                note = "Clôture opérateur. Résultat inconnu, ne pas répéter la demande."
+                db.execute(
+                    "UPDATE tasks SET phase='closed_uncertain',reason=? WHERE episode=?",
+                    (note, episode),
+                )
+                self.event(db, episode, "operator_closed_uncertain", approved_digest)
+        return self.view(episode)
+
     def resume_readback(self, episode: str, approved_digest: str) -> dict[str, Any]:
         return self._queue_request(episode, approved_digest, readback_only=True)
 
@@ -740,6 +775,8 @@ class Ledger:
                         (episode,),
                     )
                     self.event(db, episode, "readback_queued", approved_digest)
+            elif phase == "closed_uncertain":
+                raise Refused("Envoi clôturé sans confirmation.")
             elif readback_only or phase in ("reading", "readback_queued"):
                 refusal = Refused("Aucun reçu : une relecture ne peut pas autoriser une écriture.")
             elif phase not in ("approved", "running", *TERMINAL):
@@ -769,10 +806,7 @@ class Ledger:
 
     def approved(self) -> list[str]:
         with self.tx() as db:
-            rows = db.execute(
-                "SELECT * FROM tasks WHERE phase IN ('running','reading') AND lease_until<=?",
-                (self.clock().isoformat(),),
-            ).fetchall()
+            rows = db.execute("SELECT * FROM tasks WHERE phase IN ('running','reading')").fetchall()
             for row in rows:
                 self.settle_expired(db, row)
             return [
@@ -906,6 +940,14 @@ class Ledger:
                     )
                 if isinstance(exc, LeaseLost):
                     self.settle_expired(db, self.task(db, episode))
+                elif isinstance(exc, ReferenceBusy):
+                    db.execute(
+                        "UPDATE tasks SET phase='review',token=NULL,lease_until=NULL,reason=? "
+                        "WHERE episode=?",
+                        (str(exc), episode),
+                    )
+                    self.event(db, episode, "human_review", str(exc))
+                    self.result(db, episode, "not_written", "desk", str(exc))
                 else:
                     detail = str(exc)
                     db.execute(
@@ -918,6 +960,24 @@ class Ledger:
             finally:
                 db.execute("RELEASE desk_attempt")
         raise refusal
+
+    def renew(self, episode: str, token: str, deadline: datetime) -> bool:
+        """Extend the live lease. Return whether another renewal should be scheduled."""
+        with self.tx() as db:
+            row = self.task(db, episode)
+            if not self.owns_live_lease(row, token):
+                return False
+            now = self.clock()
+            previous = moment(row["lease_until"])
+            if now >= previous:
+                return False
+            until = min(now + LEASE, deadline)
+            if until <= previous:
+                return previous < deadline
+            db.execute(
+                "UPDATE tasks SET lease_until=? WHERE episode=?", (until.isoformat(), episode)
+            )
+            return until < deadline
 
     def owns_live_lease(self, row: sqlite3.Row, token: str) -> bool:
         return bool(

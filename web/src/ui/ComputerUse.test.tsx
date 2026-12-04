@@ -85,3 +85,23 @@ it("never offers approval for a withheld action", () => {
   expect(screen.queryByRole("button")).toBeNull();
   expect(screen.getByText(/ne permettent pas de proposer/i)).not.toBeNull();
 });
+
+it("requires confirmation and preserves uncertainty after closure", async () => {
+  const close = vi.spyOn(api, "closeUncertainComputerUse").mockResolvedValue(task("closed_uncertain"));
+  render(<ComputerUse initial={{...task("review"), can_close_uncertain:true}} operator="operator" />);
+  fireEvent.click(screen.getByRole("button", {name:/clôturer sans/i}));
+  expect(close).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", {name:/confirmer la clôture/i}));
+  expect(await screen.findByText("Envoi clôturé sans confirmation")).not.toBeNull();
+  expect(close).toHaveBeenCalledWith(intent.episode, "b".repeat(64), "operator");
+  expect(screen.queryByRole("button", {name:/approuver|clôturer/i})).toBeNull();
+});
+
+it("refreshes eligibility without sending an approval", async () => {
+  vi.spyOn(api, "computerUseTask").mockResolvedValue({...task("review"), can_approve:true});
+  const approve = vi.spyOn(api, "approveComputerUse");
+  render(<ComputerUse initial={task("review")} viewer="viewer" operator="operator" />);
+  fireEvent.click(screen.getByRole("button", {name:/actualiser la demande/i}));
+  expect(await screen.findByRole("button", {name:/approuver cette demande/i})).not.toBeNull();
+  expect(approve).not.toHaveBeenCalled();
+});
