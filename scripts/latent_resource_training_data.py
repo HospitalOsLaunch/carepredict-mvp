@@ -54,7 +54,11 @@ def request(site: int, episode: int = 0) -> ScenarioRequest:
     eligible = [
         r for r in shifts(site, training=site not in DEV) if len({s.unit_id for s in r.stays}) == 2
     ]
-    base = eligible[episode]
+    return build_request(site, episode, eligible[episode])
+
+
+def build_request(site: int, episode: int, base: ScenarioRequest) -> ScenarioRequest:
+    """Attach resource conditions to an independently chosen two-ward census."""
     at = base.origin.at
     hospital = base.origin.hospital_id
     rng = np.random.default_rng([site, episode, 908])

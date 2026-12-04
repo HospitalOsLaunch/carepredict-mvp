@@ -16,7 +16,7 @@ from numpy.typing import NDArray
 from scipy.special import expit  # type: ignore[import-untyped]
 from scipy.stats import binom, poisson  # type: ignore[import-untyped]
 
-from . import departures
+from . import admission_residual, departures
 from .action_flow import ActionFlowPaths
 from .calibration import intervals
 from .contract import Move, path_tensors, physical
@@ -291,6 +291,7 @@ def simulate(
     latent: Array | None = None,
     allocation: Allocation | None = None,
     priority_reference: tuple[Array, Array] | None = None,
+    correction: admission_residual.SiteCorrection | None = None,
 ) -> Array:
     """Samples by half-hour, scenario, unit, then queue/occupied/work/arrivals/admitted/exited."""
     inflow, admit_u, exit_u, noise = tape.inflow, tape.admit, tape.exit, tape.noise
@@ -328,6 +329,11 @@ def simulate(
     scale, shape = stay_parameters(None, np.asarray(weights["stay"]))
     stop = np.asarray(endpoints(req))
     start = np.r_[0.0, stop[:-1]]
+    correction_paths = None
+    if correction is not None:
+        correction.validate(req, model, weights)
+        if correction.scale:
+            correction_paths = admission_residual.Paths(req, correction)
     changed = np.zeros(n, dtype=bool)
     if priority_reference is not None and (mode != "full_state" or cleaning is None):
         raise ValueError("Priority conditioning requires full-state turnover")
@@ -360,6 +366,11 @@ def simulate(
         if static_mode:
             xf = readout_features(xf, current, beds, static_mode)
         logit = xf @ np.asarray(flow["admit"])
+        if correction_paths is not None:
+            assert isinstance(blocked, np.ndarray)
+            logit = logit + correction_paths.step(
+                admission_residual.inputs(beds, staff[h], q, occ, work, inflow[h], exits, blocked)
+            )
         work_adjustment: Array | float = 0.0
         if action_flow is not None:
             logit_delta, work_adjustment = action_flow.step(
@@ -599,7 +610,12 @@ def explore(
     next_action_minute: float | None = None,
     residuals: list[Array] | None = None,
     resource_graph: ResourceGraph | None = None,
+    correction: admission_residual.SiteCorrection | None = None,
 ) -> dict[str, Any]:
+    if correction is not None:
+        if weights is None or resource_graph is not None or residuals is not None:
+            raise ValueError("Use an isolated paired admission correction")
+        correction.validate(req, model, weights)
     if resource_graph is not None and (
         resource_graph.base is not model
         or weights is None
@@ -649,7 +665,17 @@ def explore(
         else None
     )
     shared = tape.census.dispatch(req, ())
-    baseline = simulate(req, model, (), weights, tape, reference, latent=latent, allocation=shared)
+    baseline = simulate(
+        req,
+        model,
+        (),
+        weights,
+        tape,
+        reference,
+        latent=latent,
+        allocation=shared,
+        correction=correction,
+    )
     neutral: dict[tuple[Move, ...], tuple[Array, Array]] = {(): (baseline, latent)}
     bridge = len(baseline) - req.steps
     observed = initial_state(req)
@@ -818,6 +844,7 @@ def explore(
                 latent=path_for(moves, pid, priority, dispatch_priority),
                 allocation=allocation,
                 priority_reference=paired,
+                correction=correction,
             )
             if pid != "no_op" and (moves or priority or accepted or dispatch_priority)
             else baseline
@@ -958,7 +985,16 @@ def explore(
         "planning_policy": req.planning_policy,
         "interval_source": "local_factual_residuals" if residuals else "scenario_draws",
         "engine_revision": engine_revision(req)
-        + ("+" + GRAPH_RESOURCE_VERSION if resource_graph is not None else ""),
+        + ("+" + GRAPH_RESOURCE_VERSION if resource_graph is not None else "")
+        + ("+" + admission_residual.VERSION if correction is not None else ""),
+        **(
+            {
+                "experimental_admission_correction": correction.report(),
+                "recommendation_status": "comparison_only",
+            }
+            if correction is not None
+            else {}
+        ),
         **(
             {
                 "experimental_resource_graph": {

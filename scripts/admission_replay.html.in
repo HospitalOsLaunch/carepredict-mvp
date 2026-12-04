@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HospitalOS · Effets des actions entre unités</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#19263d;font:16px/1.5 system-ui,sans-serif}
+main{max-width:1020px;margin:auto;padding:34px 22px 50px}header{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+small,label,th{font-size:13px;font-weight:600}header small{letter-spacing:.06em}strong.tag{font-size:12px;color:#833806;background:#ffead6;border-radius:6px;padding:5px 10px}
+h1{font-size:clamp(32px,5vw,54px);letter-spacing:-.045em;line-height:1.07;margin:35px 0 14px;max-width:800px}
+h2{font-size:23px;letter-spacing:-.025em;margin:0 0 10px}p{margin:8px 0 15px;max-width:82ch}
+.muted,footer{color:#506177;font-size:14px}.controls,.cards{display:flex;flex-wrap:wrap;gap:14px;margin:20px 0}
+label{flex:1;min-width:180px}select{display:block;width:100%;font:16px system-ui;padding:10px 28px 10px 10px;margin-top:5px;background:white;border:1px solid #a8b3c4;border-radius:8px;color:#172941}
+section,.card{background:white;border:1px solid #dee4ec;border-radius:14px;padding:21px;margin:15px 0}
+.card{margin:0;flex:1;min-width:180px}.card b{font-size:31px;display:block;letter-spacing:-.04em}.card span{font-size:13px;color:#4b5b72}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+td,th{text-align:right;padding:11px 10px;border-bottom:1px solid #e4e8ee;white-space:nowrap}
+td:first-child,th:first-child{text-align:left}thead{color:#51617a}tr.focus{background:#ecf2ff;color:#153c8a;font-weight:650}
+.plus{color:#a13810}.minus{color:#086647}.focus .plus{color:#a13810}.focus .minus{color:#086647}
+.bar{display:flex;align-items:center;gap:14px;margin:13px 0}.rail{height:18px;flex:1;position:relative;background:linear-gradient(to right,#f5f6f8 49.8%,#75829a 49.8%,#75829a 50.2%,#f5f6f8 50.2%);border-radius:3px}
+.rail i{height:12px;top:3px;position:absolute;border-radius:2px}.bar b{min-width:88px;text-align:right;font-variant-numeric:tabular-nums}
+footer{margin-top:22px}output{display:block} @media(max-width:550px){main{padding:20px 13px}section,.card{padding:15px}.cards{gap:7px}.card{min-width:140px}.card b{font-size:25px}td,th{padding:9px 7px}.scroll{border-right:1px solid #ddd}}
+@media(max-width:620px){
+.scroll{border:0}td,th{font-size:12px;padding:9px 4px}td:first-child,th:first-child{white-space:normal}
+#rows,#rows tr,.scroll:has(#rows) table{display:block;width:100%}
+.scroll:has(#rows) thead{position:absolute;clip:rect(0,0,0,0);width:1px;height:1px;overflow:hidden}
+#rows tr{display:grid;grid-template-columns:1fr 1fr;padding:7px 10px;border:1px solid #dce3ed;margin-bottom:10px;border-radius:9px}
+#rows td{display:block;text-align:left;font-size:14px;border:0;padding:5px}
+#rows td:first-child{grid-column:1/-1;font-weight:700;border-bottom:1px solid #dce3ed}
+#rows td[data-label]::before{content:attr(data-label);display:block;font-size:12px;color:#506177}
+}
+</style>
+<main>
+<header><small>HospitalOS / World Models Research Lab</small><strong class="tag">Synthétique · G2 NO-GO</strong></header>
+<h1>Qui gagne du temps, et qui en perd&nbsp;?</h1>
+<p>Le modèle ajuste la vitesse d’admission lorsque les lits sont prêts. Comparez ses prévisions à celles du simulateur et examinez les conséquences d’un plan pour chacune des deux unités.</p>
+<p class="muted">MAIN-H4-10 · 4 décembre 2026 · 20 établissements fictifs · 134 plans · 128 futurs de contrôle par plan</p>
+<div class="controls">
+<label>Hypothèse du générateur<select id="world"><option value="coupled">Surcharge entre unités</option><option value="control">Témoin sans transmission</option></select></label>
+<label>Horizon et tirages de prévision<select id="run"><option>H8 · 64 tirages</option><option>H4 · 64 tirages</option><option>H8 · 256 tirages, autre graine</option></select></label>
+</div>
+<div id="cards" class="cards" aria-live="polite"></div>
+<section><h2>Comparaison sur les 20 sites</h2>
+<p class="muted">Les trois mesures sont en patients·minutes. La colonne U* décrit l’unité la plus pénalisée. Plus la valeur est basse, mieux c’est. Chaque site a le même poids.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Modèle</th><th>Erreur<br>d’effet</th><th>Regret</th><th>U*</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p id="ci" class="muted"></p>
+<details><summary>Comment lire ces mesures</summary><p>L’erreur porte sur la variation d’attente par unité face au maintien. Le regret mesure l’attente totale supplémentaire du plan classé premier face au meilleur plan sur les futurs de contrôle. La colonne U* donne la moyenne, sur les sites, de la variation la moins favorable pour une unité face au maintien. Une valeur négative signifie une réduction.</p>
+<p>Chaque classement minimise l’attente cumulée des deux unités. Le classement restreint ci-dessous écarte les plans qui déclenchent une alerte locale. Les intervalles rééchantillonnent les sites 10 000 fois. Les résultats restent exploratoires. La première garde affichée est celle où la variation locale la moins favorable du candidat principal est la plus grande en valeur absolue.</p></details></section>
+<section><h2>Examiner une garde</h2>
+<div class="controls"><label>Site synthétique<select id="site"></select></label><label>Modèle<select id="arm"></select></label></div>
+<label>Plan à examiner<select id="plan"></select></label>
+<p id="choice"></p>
+<h3>Variation moyenne dans les futurs de contrôle</h3>
+<div id="bars"></div><p class="muted">À gauche, l’attente diminue. À droite, elle augmente. Les valeurs mesurent l’attente cumulée de tous les patients de l’unité face au maintien.</p>
+<div class="scroll" tabindex="0"><table><thead><tr><th>Plan</th><th>Prévision U0</th><th>Contrôle U0</th><th>Prévision U1</th><th>Contrôle U1</th><th>Total contrôle</th><th>Revue signalée</th></tr></thead><tbody id="rows"></tbody></table></div>
+<p id="guard" class="muted"></p></section>
+<footer>Ces comparaisons servent à la recherche. Aucun plan n’est recommandé ou exécuté. Les deux unités sont fictives. Les mécanismes de transmission de surcharge et les seuils locaux restent à valider en établissement.</footer>
+</main>
+<script>
+const data=/*DATA*/[], $=id=>document.getElementById(id);
+const names={'physical':'Simulateur physique','graph-510':'GraphWorld corrigé · 510','linear':'Correction linéaire','local':'Réseau sans voisin','intercept':'Constante locale','unscaled':'Graphe sans adaptation','graph-511':'GraphWorld · 511','graph-512':'GraphWorld · 512'};
+const plans={'no_op':'Maintien','auto-dispatch-0':'Transport U0','auto-dispatch-1':'Transport U1','clean-U0':'Nettoyage U0','clean-U1':'Nettoyage U1','nurse':'Renfort U1','combined':'Renfort et nettoyage U1'};
+const fmt=n=>Number(n).toLocaleString('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}), sign=n=>(n>0?'+':'')+fmt(n),tone=n=>n>0?'plus':n<0?'minus':'';
+function options(el,entries,preferred){el.replaceChildren(...entries.map(([k,v])=>new Option(v,k)));if(entries.some(([k])=>k===preferred))el.value=preferred}
+let d,r;
+function refresh(){
+ d=data.filter(x=>x.world===$('world').value)[$('run').selectedIndex];
+ const keys=Object.keys(names).filter(k=>d.means[k]),m=d.means['graph-510'],b=d.means.physical;
+ $('cards').innerHTML=[['Erreur du graphe',fmt(m.effect_mae),'par unité et action'],['Regret du graphe',fmt(m.regret),'sur les deux unités'],['Écart d’erreur',sign(100*(m.effect_mae/b.effect_mae-1))+' %','face au simulateur physique']].map(([k,v,t])=>'<div class="card"><small>'+k+'</small><b>'+v+'</b><span>'+t+'</span></div>').join('');
+ $('summary').innerHTML=keys.map(k=>'<tr class="'+(k==='graph-510'?'focus':'')+'"><td>'+names[k]+'</td>'+['effect_mae','regret','worst_unit_change'].map(f=>'<td>'+fmt(d.means[k][f])+'</td>').join('')+'</tr>').join('');
+ $('ci').textContent=['effect_mae','regret'].map((k,i)=>{const v=d.diff.physical[k];return (i?'Écart de regret':'Écart d’erreur')+' entre le graphe et le simulateur (graphe moins simulateur), '+sign(v.difference)+' [ '+v.site_bootstrap95.map(sign).join(' à ')+' ]'}).join('. ')+'. Intervalles appariés à 95 %.';
+ options($('arm'),keys.map(k=>[k,names[k]]),$('arm').value||'graph-510');
+ const ids=Object.keys(d.sites);
+ const first=ids.reduce((a,b)=>Math.abs(d.sites[a]['graph-510'].metrics.worst_unit_change)>Math.abs(d.sites[b]['graph-510'].metrics.worst_unit_change)?a:b);
+ options($('site'),ids.map(k=>[k,k]),$('site').value||first);selectSite();
+}
+function selectSite(){
+ r=d.sites[$('site').value][$('arm').value];
+ options($('plan'),r.plans.map(k=>[k,plans[k]]),r.choice);
+ $('choice').textContent='Le classement global retient « '+plans[r.choice]+' ». Après exclusion des plans signalés, il retient « '+plans[r.restricted_choice]+' ».';
+ $('guard').textContent='Les seuils de cette expérience signalent toute hausse possible de l’attente observée dans les tirages du modèle. Une absence de signalement ne garantit donc pas une absence de risque.';
+ draw();
+}
+function delta(a,i){return a[i].map((v,j)=>v-a[0][j])}
+function draw(){
+ const j=r.plans.indexOf($('plan').value),v=delta(r.control_by_unit,j);v.push(v[0]+v[1]);
+ const max=Math.max(1,...v.map(Math.abs));
+ $('bars').innerHTML=v.map((n,i)=>{const w=50*Math.abs(n)/max;return '<div class="bar"><small>'+['U0','U1','Total'][i]+'</small><div class="rail"><i style="left:'+(n<0?50-w:50)+'%;width:'+w+'%;background:'+(n>0?'#c05729':'#158366')+'"></i></div><b class="'+tone(n)+'">'+sign(n)+'</b></div>'}).join('');
+ $('rows').innerHTML=r.plans.map((k,i)=>{const a=delta(r.predicted_by_unit,i),b=delta(r.control_by_unit,i);return '<tr class="'+(i===j?'focus':'')+'"><td>'+plans[k]+'</td>'+[a[0],b[0],a[1],b[1],b[0]+b[1]].map(n=>'<td class="'+tone(n)+'">'+sign(n)+'</td>').join('')+'<td>'+(r.flagged[i]?'Oui':'Non')+'</td></tr>'}).join('');
+ document.querySelectorAll('#rows tr').forEach(row=>Array.from(row.cells).slice(1).forEach((cell,k)=>cell.dataset.label=['Prévision U0','Contrôle U0','Prévision U1','Contrôle U1','Total contrôle','Revue signalée'][k]));
+}
+$('world').onchange=$('run').onchange=refresh;$('arm').onchange=$('site').onchange=selectSite;$('plan').onchange=draw;refresh();
+</script>
+</html>

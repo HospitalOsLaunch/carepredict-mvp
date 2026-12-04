@@ -160,6 +160,7 @@ def meter(
     departure_offer_ids: tuple[str, ...] = (),
     *,
     realized_hours: dict[str, float] | None = None,
+    admission_offset: Callable[[Array, Array, Array, Array, Array], Array] | None = None,
 ) -> tuple[Array, Array]:
     """One independent future at half-hour resolution. Every arm consumes the same random tape."""
     from scipy.stats import binom  # type: ignore[import-untyped]
@@ -224,7 +225,13 @@ def meter(
     ua = rng.uniform(1e-9, 1 - 1e-9, (req.steps, u))
     ue = rng.uniform(1e-9, 1 - 1e-9, (req.steps, req.steps, u))
     noise = rng.normal(0, 3, (req.steps, u))
-    cohorts: list[Array] = []
+    # Draw all previously admitted cohorts together, using their original
+    # independent quantiles and exactly the same half-hour hazards.
+    cohorts = np.empty_like(arrivals)
+    survival = [0.0] + [ndtr(np.log((j * 0.5) / 24) / SHAPE) for j in range(1, req.steps)]
+    hazards = np.asarray(
+        [(b - a) / (1 - a) for a, b in zip(survival[:-1], survival[1:], strict=True)]
+    )
     out = []
     inherited = req.origin.decision_commitments(req.horizon_hours * 60)
     for h in range(req.steps):
@@ -239,19 +246,21 @@ def meter(
                 elif w.id == m.target:
                     staff[k] += amount
         exit_ = old_exit[h].copy()
-        for j, group in enumerate(cohorts):
-            t = (h - j - 1) * 0.5
-            a = 0 if t == 0 else ndtr(np.log(t / 24) / SHAPE)
-            b = ndtr(np.log((t + 0.5) / 24) / SHAPE)
-            left = binom.ppf(ue[h, j], group, (b - a) / (1 - a)).astype(int)
-            exit_ += left
-            group -= left
+        if h:
+            left = binom.ppf(ue[h, :h], cohorts[:h], hazards[:h][::-1, None]).astype(int)
+            exit_ += left.sum(axis=0)
+            cohorts[:h] -= left
         before = occ.copy()
         blocked = cleaning_census(h, exit_) if cleaning_census is not None else 0
         avail = np.minimum(q + arrivals[h], static - before + exit_ - blocked)
-        odds = expit(-1.3 + 1.7 * (staff * 4 / static) - 0.75 * np.tanh(work / (10 * static)))
+        logit = -1.3 + 1.7 * (staff * 4 / static) - 0.75 * np.tanh(work / (10 * static))
+        if admission_offset is not None:
+            if not isinstance(blocked, np.ndarray):
+                raise ValueError("Admission experiment requires a cleaning census")
+            logit += admission_offset(static, staff, blocked, arrivals[h], exit_)
+        odds = expit(logit)
         adm = binom.ppf(ua[h], avail, odds)
-        cohorts.append(adm.copy())
+        cohorts[h] = adm
         occ = before - exit_ + adm
         q = q + arrivals[h] - adm
         work = np.maximum(
