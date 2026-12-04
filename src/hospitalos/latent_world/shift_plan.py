@@ -109,8 +109,8 @@ def review_evidence(
             {
                 "stay_id": b.stay_id,
                 "unit_id": stay_units[b.stay_id],
-                "transport_at": b.transport_at.isoformat(),
-                "smr_at": b.smr_at.isoformat(),
+                "transport_at": b.earliest()["transport"].isoformat(),
+                "smr_at": b.earliest()["smr"].isoformat(),
             }
             for b in req.departure_bookings
         ],

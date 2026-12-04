@@ -21,6 +21,7 @@ from .action_flow import ActionFlowPaths
 from .calibration import intervals
 from .contract import Move, path_tensors, physical
 from .model import STEPS, GraphWorld, ModelUnavailable
+from .residual_delays import VERSION as DELAY_VERSION
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
 from .shift_plan import delayed_transport, review_evidence, shift_evidence
 from .turnover import TurnoverPaths
@@ -31,6 +32,12 @@ remaining_quantile = departures.remaining_quantile
 stay_forecasts = departures.stay_forecasts
 stay_parameters = departures.stay_parameters
 ENGINE_REVISION = "plan-departures-v3"
+
+
+def engine_revision(req: ScenarioRequest) -> str:
+    return f"{ENGINE_REVISION}+{DELAY_VERSION}" if req.delay_learning else ENGINE_REVISION
+
+
 RESOURCES = ("waiting", "beds", "nursing_backlog")
 
 
@@ -297,6 +304,8 @@ def simulate(
             n,
             cleaning_priority,
             req.origin.lag_minutes,
+            law=tape.census.delays.laws.get("cleaning") if tape.census.delays else None,
+            seed=req.seed,
         )
         if req.bed_turnover is not None
         else None
@@ -573,9 +582,17 @@ def explore(
     mode = validate_scenario_heads(req, weights)
     tape = common_tape(req, weights)
     shift = req.shift_plan
-    # Reuse the exact reference trajectory when GraphWorld inputs are unchanged.
-    # Repeated floating-point inference can otherwise perturb paired comparisons.
-    latent = _flow_latent(req, model, (), mode)
+    # Within this request only nursing moves change GraphWorld's inputs. Pair the
+    # exact same latent path across slots, cleaning priorities and verification
+    # seeds, even when repeated CPU inference differs by a rounding error.
+    paths: dict[tuple[Move, ...], Array] = {}
+
+    def path_for(moves: tuple[Move, ...]) -> Array:
+        if moves not in paths:
+            paths[moves] = _flow_latent(req, model, moves, mode)
+        return paths[moves]
+
+    latent = path_for(())
     reference = (
         shift.priority(shift.planned_unit_id, req.origin.at)
         if shift and shift.planned_unit_id
@@ -715,16 +732,7 @@ def explore(
         accepted = departure_actions.get(pid, ())
         affected = {offer_stays[key].id: offer_stays[key] for key in accepted}
         arr = (
-            simulate(
-                req,
-                model,
-                moves,
-                weights,
-                tape,
-                priority,
-                accepted,
-                latent=None if moves else latent,
-            )
+            simulate(req, model, moves, weights, tape, priority, accepted, latent=path_for(moves))
             if pid != "no_op" and (moves or priority or accepted)
             else baseline
         )
@@ -830,7 +838,7 @@ def explore(
                 check_tape,
                 cleaning_actions.get(name),
                 departure_actions.get(name, ()),
-                latent=None if controls[name] else latent,
+                latent=path_for(controls[name]),
             )
             delta_check = wait_by_unit(audit, candidate[bridge:], initial_check) - check_wait
             _verify_wait_effects(run, audit, delta_check)
@@ -853,7 +861,8 @@ def explore(
     return {
         "planning_policy": req.planning_policy,
         "interval_source": "local_factual_residuals" if residuals else "scenario_draws",
-        "engine_revision": ENGINE_REVISION,
+        "engine_revision": engine_revision(req),
+        **({"delay_learning": tape.census.delays.report} if tape.census.delays else {}),
         "elapsed_candidate_ids": [pid for pid, moves in declared if moves is None],
         "origin": req.origin.at.isoformat(),
         "observed_at": req.origin.observed_at.isoformat(),

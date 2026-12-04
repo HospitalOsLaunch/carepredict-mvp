@@ -263,3 +263,39 @@ test("legacy archives label the reference even when another plan is selected", a
   expect(screen.queryByRole("table", {name: "Séjours du plan affiché"})).toBeNull();
   expect(screen.queryByText("Dont séjours du dernier relevé")).toBeNull();
 });
+
+test("learned delays are opt-in and the replay explains censoring and the selected replacement", async () => {
+  const run = vi.spyOn(api, "replayLatentScenarios").mockImplementation(async raw => {
+    const result = example(origin.at);
+    if (!(raw as {delay_learning?: unknown}).delay_learning) return result;
+    result.delay_learning = {
+      method:"censored-weibull-v1", latest_receipt:origin.at,
+      resources:{transport:{completed:10,right_censored:2,shape:2,scale_minutes:100,longest_followup_minutes:130}},
+      estimates_at_census:[{resource:"transport",unit_id:"U0",subject_id:"U0-S1",elapsed_minutes:45,
+        remaining_p10_p50_p90_minutes:[12,61,147],extrapolates:true,earliest_at:origin.at}],
+    };
+    result.plans.push({...result.plans[0]!, id:"replace", departure_offers:[{
+      id:"early-transport",resource:"transport",stay_id:"U0-S1",accept_at:origin.at,slot_at:origin.at,
+    }]});
+    return result;
+  });
+  render(<LatentForecast/>);
+  await screen.findByLabelText("Plan affiché");
+  expect(run.mock.calls[0]![0]).not.toHaveProperty("delay_learning");
+  fireEvent.click(screen.getByLabelText(/Apprendre les délais restants/));
+  const panel = await screen.findByRole("region",{name:"Délais restants"});
+  expect(panel.textContent).toContain("61 min");
+  expect(panel.textContent).toContain("au-delà du suivi observé");
+  expect(panel.textContent).toContain("10 opérations terminées et 2 encore en cours");
+  expect(panel.textContent).toContain("Disponibilité estimée");
+  fireEvent.change(screen.getByLabelText("Plan affiché"),{target:{value:"replace"}});
+  expect(panel.textContent).toContain("Créneau de remplacement");
+  fireEvent.change(screen.getByLabelText(/Ancienneté des deux demandes/),{target:{value:"120"}});
+  await waitFor(() => expect(run.mock.calls.at(-1)![0]).toMatchObject({
+    departure_bookings:[expect.objectContaining({transport_at:expect.objectContaining({
+      requested_at:new Date(Date.parse(origin.at)-120*60_000).toISOString(),
+    })})],
+  }));
+  fireEvent.click(screen.getByLabelText(/Apprendre les délais restants/));
+  await waitFor(() => expect(run.mock.calls.at(-1)![0]).not.toHaveProperty("delay_learning"));
+});
