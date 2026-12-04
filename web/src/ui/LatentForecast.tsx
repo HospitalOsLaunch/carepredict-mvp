@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { clock, clockPlus } from "../domain/view";
-import type { FactualReceipt, OperationalScenarios } from "../api/types";
+import type { FactualReceipt, OperationalScenarios, StayForecast } from "../api/types";
 import origin from "../fixtures/latent-origin.json";
 import operations from "../fixtures/latent-operations.json";
 import bedTurnover from "../fixtures/latent-bed-turnover.json";
@@ -242,6 +242,64 @@ function ArchivedForecast({ id }: { id: string }) {
   </>;
 }
 
+function duration(hours: number) {
+  const minutes = Math.round(hours * 60);
+  if (minutes < 60) return `${minutes} min`;
+  return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, "0")}`;
+}
+
+const exitPct = new Intl.NumberFormat("fr-FR", { style: "percent", maximumFractionDigits: 2 });
+
+function exitProbability(p: number) {
+  if (p > 0 && p < 0.0001) return "< 0,01 %";
+  if (p > 0.9999) return "> 99,99 %";
+  return exitPct.format(p);
+}
+
+function exampleExit(stay: StayForecast, sample: number, result: OperationalScenarios) {
+  const step = stay.example_exit_steps?.[sample];
+  if (step === undefined) return "Indisponible";
+  if (step === null) return "Encore présent à l’horizon";
+  if (step < 0) return "Déjà sorti à la décision";
+  const start = step === 0 ? result.decision_at : result.target_times[step - 1]!;
+  return `${clock(start)} – ${clock(result.target_times[step]!)}`;
+}
+
+function StayTable({ result, unit, sample, stays, legacy }: {
+  result: OperationalScenarios; unit: string; sample: number; stays: StayForecast[]; legacy: boolean;
+}) {
+  const gap = Date.parse(result.observed_at) < Date.parse(result.decision_at);
+  return <details>
+    <summary>Durées de séjour · {unit}{legacy ? " · maintien uniquement" : " · plan affiché"}</summary>
+    {legacy
+      ? <p>Cette prévision conserve uniquement les durées du maintien. Les effets des autres plans sur chaque séjour sont indisponibles.</p>
+      : <p>Les probabilités sont calculées pour le plan affiché. La fréquence des sorties sur les {result.stay_draws} futurs simulés peut varier autour de ces valeurs.</p>}
+    {gap && <p>Ces séjours étaient confirmés au dernier relevé. Les durées et probabilités de sortie supposent que le patient est encore présent à la décision.</p>}
+    <div className="table-wrap">
+      <table className="table" aria-label={legacy ? "Séjours du maintien" : "Séjours du plan affiché"}>
+        <thead><tr>
+          <th>Séjour</th><th>Restant médian</th>
+          {!legacy && <th>Sortie sous {result.horizon_hours ?? 4} h</th>}
+          {!legacy && sample >= 0 && <th>Sortie dans le futur {sample + 1}</th>}
+          {gap && <th>Présence estimée à la décision</th>}
+          <th>Intervalle restant à 80 %</th><th>Déjà écoulé</th><th>Total médian</th><th>Sortie sous 24 h</th>
+        </tr></thead>
+        <tbody>{stays.map(s => <tr key={s.id}>
+          <th>{s.id}</th>
+          <td>{duration(s.remaining_p10_p50_p90_hours[1]!)}</td>
+          {!legacy && <td>{s.exit_within_horizon == null ? "—" : exitProbability(s.exit_within_horizon)}</td>}
+          {!legacy && sample >= 0 && <td>{exampleExit(s, sample, result)}</td>}
+          {gap && <td>{s.probability_still_present === 1 ? "100 %" : exitProbability(s.probability_still_present)}</td>}
+          <td>{s.remaining_interval80_hours.map(duration).join(" – ")}</td>
+          <td>{duration(s.elapsed_hours)}</td>
+          <td>{duration(s.total_p10_p50_p90_hours[1]!)}</td>
+          <td>{exitProbability(s.exit_within_24h)}</td>
+        </tr>)}</tbody>
+      </table>
+    </div>
+  </details>;
+}
+
 function ScenarioResult({ result, preferredUnit, archived = false }: {
   result: OperationalScenarios; preferredUnit?: string; archived?: boolean;
 }) {
@@ -260,7 +318,14 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
   const observed = result.observed_state[i]!;
   const estimated = result.decision_state_mean[i]!;
   const gap = Date.parse(result.observed_at) < Date.parse(result.decision_at);
-  const stays = result.stays.filter(s => s.unit_id === unit);
+  const legacyStays = shown.stay_overrides === undefined;
+  const overrides = new Map(shown.stay_overrides?.map(s => [s.id, s]));
+  const stays = result.stays.filter(s => s.unit_id === unit).map(s => overrides.get(s.id) ?? s);
+  const canSplitExits = !legacyStays && !!result.stay_draws && stays.every(s =>
+    s.exit_draws_by_step?.length === path.length && (sample < 0 || s.example_exit_steps?.[sample] !== undefined));
+  const censusExits = (h: number) => sample < 0
+    ? stays.reduce((sum, s) => sum + s.exit_draws_by_step![h]!, 0) / result.stay_draws!
+    : stays.filter(s => s.example_exit_steps![sample] === h).length;
   const elapsedHorizon = result.recommendation_status === "elapsed_horizon";
   const issued = Date.parse(result.issued_at);
   const delayedDelivery = issued > Date.parse(result.decision_at);
@@ -308,7 +373,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
           {" "}{result.plans.length} {result.plans.length === 1 ? "plan simulé." : "plans simulés."}
         </p></>}
     {olderArchive && <p>Cette émission a été archivée avant l’introduction du contrôle d’attente par unité.</p>}
-    <label>Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : ""}
+    <label className="latent-plan-choice">Plan affiché <select value={result.plans.some(p => p.id === choice) ? choice : ""}
       onChange={e => setChoice(e.target.value)}>
       <option value="">{elapsedHorizon ? "Référence" : review ? "Plan applicable" : olderArchive ? "Choix archivé" : "Recommandation"}</option>
       {result.plans.map(p => <option key={p.id} value={p.id}>{planName(p, result.action_reference_at)}</option>)}
@@ -318,6 +383,17 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     </p>}
     {shown.executable_at_issue && shown.requires_unit_review && <p>Ce plan nécessite un arbitrage entre unités avant son application.</p>}
     <p>{num.format(shown.expected_wait_patient_minutes)} patients·min d’attente simulée sur l’horizon · gain de {num.format(shown.gain_vs_no_op)} patients·min face au maintien · risque d’aggraver l’attente {pct.format(shown.probability_worse)}.</p>
+    {result.stays.filter(s => overrides.has(s.id)).map(before => {
+      const after = overrides.get(before.id)!;
+      const from = before.remaining_p10_p50_p90_hours[1]!;
+      const to = after.remaining_p10_p50_p90_hours[1]!;
+      const change = Math.round((to - from) * 60);
+      return <p key={before.id}><strong>{before.id} · {before.unit_id}</strong> · Sortie médiane dans {duration(to)}
+        {change === 0 ? " · inchangée face au maintien à la minute près" :
+          ` au lieu de ${duration(from)} avec le maintien (${signed.format(change)} min)`}.
+        {unit !== before.unit_id && <>{" "}<button type="button" onClick={() => setUnit(before.unit_id)}>Voir l’unité {before.unit_id}</button></>}
+      </p>;
+    })}
     {shown.verification && <p>Vérification sur {shown.verification.samples} futurs supplémentaires · borne inférieure estimée du gain moyen à 95 % : {signed.format(shown.verification.gain_lower_95)} patients·min.</p>}
     {shown.unit_wait_effects && <div className="table-wrap"><table className="table">
       <caption>Effet du plan affiché sur l’attente de chaque unité face au maintien{shown.verification ? " · seconde simulation" : ""}</caption>
@@ -336,10 +412,11 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     {shown.cleaning_block_probability && <p>Sur l’horizon, la probabilité maximale par demi-heure d’avoir des patients en attente, des lits à nettoyer et aucun lit prêt atteint {pct.format(Math.max(...shown.cleaning_block_probability.map(row => row[i]!)))} pour {unit}.</p>}
     <label>Trajectoire <select value={sample} onChange={e => setSample(Number(e.target.value))}><option value={-1}>Moyenne</option>{shown.examples.map((_,j) => <option key={j} value={j}>Futur {j+1}</option>)}</select></label>
     {limits && <p>Seuils de tension pour {unit} : {limits.queue_patients} patients en attente, {pct.format(limits.occupied_fraction)} de lits occupés ou {num.format(limits.outstanding_nursing_minutes)} minutes de soins IDE en attente.</p>}
+    {canSplitExits && <p>Les sorties incluent les séjours du dernier relevé et les admissions ultérieures. Chaque ligne couvre 30 minutes.</p>}
     <div className="table-wrap">
       <table className="table">
         <thead><tr>
-          <th>Fin du créneau</th>{delayedDelivery && <th>Créneau à l’émission</th>}<th>Arrivées / 30 min</th><th>En attente</th>
+          <th>Fin du créneau</th>{delayedDelivery && <th>Créneau à l’émission</th>}<th>Arrivées / 30 min</th><th>Sorties</th>{canSplitExits && <th>Dont séjours du dernier relevé</th>}<th>En attente</th>
           <th>Lits occupés</th>{result.bed_availability === "clean_after_discharge" && <><th>Lits à nettoyer ou en cours</th><th>Lits prêts</th></>}<th>Soins en attente</th><th>Risque file / lits / IDE</th>
         </tr></thead>
         <tbody>{path.map((units, h) => {
@@ -350,6 +427,8 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
             <th><time dateTime={target}>{clock(target)}</time></th>
             {delayedDelivery && <td>{Date.parse(target) <= issued ? "Échu" : Date.parse(start) < issued ? "Entamé" : "À venir"}</td>}
             <td>{num.format(row[3]!)}</td>
+            <td>{num.format(row[5]!)}</td>
+            {canSplitExits && <td>{num.format(censusExits(h))}</td>}
             <td>{num.format(row[0]!)}</td>
             <td>{num.format(row[1]!)}</td>
             {result.bed_availability === "clean_after_discharge" && <><td>{num.format(row[6]!)}</td><td>{num.format(row[7]!)}</td></>}
@@ -361,34 +440,12 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
     </div>
     {shown.lower90 && shown.upper90 && <details><summary>Intervalles à 90 % · {unit}</summary>
       <p>{result.interval_source === "local_factual_residuals" ? "Calibration sur les erreurs observées dans cet établissement." : "Intervalles issus des futurs simulés."}</p>
-      <table className="table"><thead><tr><th>Échéance</th><th>File</th><th>Occupation</th><th>Charge IDE (min)</th><th>Gardes de calibration</th></tr></thead>
+      <div className="table-wrap"><table className="table"><thead><tr><th>Échéance</th><th>File</th><th>Occupation</th><th>Charge IDE (min)</th><th>Gardes de calibration</th></tr></thead>
         <tbody>{shown.lower90.map((units,h) => <tr key={result.target_times[h]}><th>{clock(result.target_times[h]!)}</th>
           {units[i]!.map((lo,k) => <td key={k}>{num.format(lo)} – {num.format(shown.upper90![h]![i]![k]!)}</td>)}
-          <td>{shown.calibration_origins_by_lead?.[h] ?? 0}</td></tr>)}</tbody></table>
+          <td>{shown.calibration_origins_by_lead?.[h] ?? 0}</td></tr>)}</tbody></table></div>
     </details>}
-    <details>
-      <summary>Durées de séjour · {unit}</summary>
-      {gap && <p>Ces séjours étaient confirmés au dernier relevé. Le temps restant et la probabilité de sortie
-        supposent que le patient est encore présent à la décision.</p>}
-      <div className="table-wrap">
-        <table className="table">
-          <thead><tr>
-            <th>Séjour</th>{gap && <th>Présence estimée à la décision</th>}
-            <th>Déjà écoulé</th><th>Restant médian</th><th>Intervalle restant à 80 %</th>
-            <th>Total médian</th><th>Sortie sous 24 h</th>
-          </tr></thead>
-          <tbody>{stays.map(s => <tr key={s.id}>
-            <th>{s.id}</th>
-            {gap && <td>{pct.format(s.probability_still_present)}</td>}
-            <td>{num.format(s.elapsed_hours)} h</td>
-            <td>{num.format(s.remaining_p10_p50_p90_hours[1]!)} h</td>
-            <td>{s.remaining_interval80_hours.map(v => num.format(v)).join("–")} h</td>
-            <td>{num.format(s.total_p10_p50_p90_hours[1]!)} h</td>
-            <td>{pct.format(s.exit_within_24h)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>
-    </details>
+    <StayTable result={result} unit={unit} sample={sample} stays={stays} legacy={legacyStays} />
   </>;
 }
 

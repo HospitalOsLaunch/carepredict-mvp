@@ -1370,6 +1370,13 @@ body::before {
   letter-spacing: 0.02em;
   color: var(--ink-2);
 }
+.latent-plan-choice {
+  display: block;
+}
+.latent-plan-choice select {
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
 .table-wrap {
   overflow-x: auto;
   overscroll-behavior-x: contain;

@@ -223,3 +223,43 @@ test("imports only factual follow-up bound to this live archive", async () => {
   expect(screen.getByRole("status").textContent).toMatch(/version à l’émission 0.*version après suivi 1/);
   expect(post).toHaveBeenCalledWith(label);
 });
+
+test("the displayed plan drives stay summaries, census departures and the selected future", async () => {
+  const result = example(origin.at);
+  result.stay_draws = 8;
+  const base = { ...result.stays[0]!, remaining_p10_p50_p90_hours: [1, 7.5, 9],
+    exit_within_horizon: .875, exit_draws_by_step: [0,0,0,0,0,0,0,0], example_exit_steps: [null] };
+  const changed = { ...base, remaining_p10_p50_p90_hours: [1, 5.75, 7],
+    exit_within_horizon: .9990234375, exit_draws_by_step: [4,0,0,0,0,0,0,0], example_exit_steps: [0] };
+  result.stays = [base, { ...base, id: "other", example_exit_steps: [-1] }];
+  const reference = { ...result.plans[0]!, id: "no_op", moves: [], stay_overrides: [] };
+  result.plans = [reference, { ...reference, id: "early", stay_overrides: [changed],
+    departure_offers: [{ id: "ride", stay_id: base.id, resource: "transport", accept_at: origin.at, slot_at: origin.at }] }];
+  result.selected_plan = "early";
+  vi.spyOn(api, "archivedLatentScenarios").mockResolvedValue(result);
+  render(<LatentForecast archiveId="paired" />);
+  fireEvent.click(await screen.findByText(/Durées de séjour .*plan affiché/));
+  const table = within(screen.getByRole("table", {name: "Séjours du plan affiché"}));
+  expect(table.getByRole("row", {name: /study-1.*5 h 45.*99,9/})).toBeTruthy();
+  expect(table.getByRole("row", {name: /other.*7 h 30/})).toBeTruthy();
+  const column = screen.getByRole("columnheader", { name: "Dont séjours du dernier relevé" });
+  const firstCount = () => column.closest("table")!.tBodies[0]!.rows[0]!.cells[(column as HTMLTableCellElement).cellIndex]!.textContent;
+  expect(firstCount()).toBe("0,5");
+  fireEvent.change(screen.getByLabelText("Trajectoire", {selector:"select"}), {target:{value:"0"}});
+  expect(firstCount()).toBe("1");
+  expect(table.getByText("Déjà sorti à la décision")).toBeTruthy();
+  fireEvent.change(screen.getByLabelText("Plan affiché"), {target:{value:"no_op"}});
+  expect(firstCount()).toBe("0");
+  expect(table.getByRole("row", {name: /study-1.*7 h 30.*87,5.*Encore présent/})).toBeTruthy();
+  expect(table.queryByText("5 h 45")).toBeNull();
+});
+
+test("legacy archives label the reference even when another plan is selected", async () => {
+  vi.spyOn(api, "archivedLatentScenarios").mockResolvedValue(example(origin.at));
+  render(<LatentForecast archiveId="legacy-stays" />);
+  fireEvent.click(await screen.findByText(/Durées de séjour .*maintien uniquement/));
+  expect(screen.getByText(/uniquement les durées du maintien/)).toBeTruthy();
+  expect(screen.getByRole("table", {name: "Séjours du maintien"})).toBeTruthy();
+  expect(screen.queryByRole("table", {name: "Séjours du plan affiché"})).toBeNull();
+  expect(screen.queryByText("Dont séjours du dernier relevé")).toBeNull();
+});

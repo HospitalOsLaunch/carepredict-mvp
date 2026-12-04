@@ -20,6 +20,7 @@ from hospitalos.latent_world.model import GraphWorld
 from hospitalos.latent_world.scenario_contract import Candidate, Readout, ScenarioRequest
 from hospitalos.latent_world.scenarios import (
     Array,
+    ScenarioTape,
     common_tape,
     cost,
     heads,
@@ -62,9 +63,7 @@ def check_stocks(beds: Array, initial: Array, path: Array) -> None:
         raise ValueError("Patient stocks, bed stocks or physical flows are inconsistent")
 
 
-def forecast(
-    req: ScenarioRequest, mode: str, plan: Candidate | None, tape: tuple[Array, ...]
-) -> Array:
+def forecast(req: ScenarioRequest, mode: str, plan: Candidate | None, tape: ScenarioTape) -> Array:
     # The historical chain can only evaluate the nursing portion of a plan.
     physical = mode not in {"legacy", "instant_matched"}
     readout = "work_only" if mode == "instant_matched" else mode

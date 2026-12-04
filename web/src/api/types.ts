@@ -402,6 +402,22 @@ export interface ShiftPlanReview extends ShiftPlanInput {
   live_record: {id: string; received_at: string} | null;
 }
 
+export interface StayForecast {
+  id: string;
+  unit_id: string;
+  elapsed_hours: number;
+  probability_still_present: number;
+  remaining_p10_p50_p90_hours: number[];
+  total_p10_p50_p90_hours: number[];
+  remaining_interval80_hours: number[];
+  exit_within_24h: number;
+  exit_within_horizon?: number;
+  present_draws?: number;
+  exit_draws_by_step?: number[];
+  /** -1 before decision, null beyond horizon, otherwise zero-based half-hour index. */
+  example_exit_steps?: Array<number | null>;
+}
+
 export interface OperationalScenarios {
   shift_plan?: ShiftPlanReview;
   hospital_id?: string;
@@ -453,6 +469,7 @@ export interface OperationalScenarios {
     executable_at_issue?: boolean;
     requires_unit_review?: boolean;
     unit_wait_effects?: Record<string, UnitWaitEffect>;
+    stay_overrides?: StayForecast[];
     departure_offers?: Array<{id:string; stay_id:string; resource:"transport" | "smr"; accept_at:string; slot_at:string}>;
     verification?: {samples:number; gain_lower_95:number; unit_wait_effects:Record<string, UnitWaitEffect>};
     benefit_unconfirmed?: boolean;
@@ -468,16 +485,9 @@ export interface OperationalScenarios {
     no_new_incident_probability: number;
     examples: number[][][][];
   }>;
-  stays: Array<{
-    id: string;
-    unit_id: string;
-    elapsed_hours: number;
-    probability_still_present: number;
-    remaining_p10_p50_p90_hours: number[];
-    total_p10_p50_p90_hours: number[];
-    remaining_interval80_hours: number[];
-    exit_within_24h: number;
-  }>;
+  /** Reference census under maintained commitments. Apply the displayed plan's overrides by id. */
+  stays: StayForecast[];
+  stay_draws?: number;
 }
 
 export interface ComputerUseExercise {
