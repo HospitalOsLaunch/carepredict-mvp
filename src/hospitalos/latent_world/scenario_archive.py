@@ -364,6 +364,11 @@ def issue(
             "method": "scenario_intervals_v1",
             "residuals": history,
             **(
+                {"resource_learning": result["resource_learning"]["model"]}
+                if "resource_learning" in result
+                else {}
+            ),
+            **(
                 {
                     "delay_learning": {
                         k: result["delay_learning"][k] for k in ("method", "slot_bins", "resources")

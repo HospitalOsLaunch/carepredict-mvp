@@ -331,3 +331,50 @@ test("shared dispatch is opt-in, exposes displaced delays and never presents a r
     shared_resources:{assets:expect.arrayContaining([expect.objectContaining({id:"T3"})])},
   }));
 });
+
+test("replays dated resource use, changes the displayed horizon and preserves history during a suspension", async () => {
+  const run = vi.spyOn(api,"replayLatentScenarios").mockImplementation(async raw => {
+    const r=example(origin.at);
+    const input=raw as {
+      shared_resources?:NonNullable<OperationalScenarios["shared_resources"]>["inventory"];
+      resource_learning?:{streams:Array<{suspensions:Array<{start_at:string;end_at:string;available_at:string}>}>};
+    };
+    if (!input.shared_resources || !input.resource_learning) return r;
+    r.shared_resources={policy:"joint-dispatch-v1",inventory:input.shared_resources};
+    r.recommendation_status="comparison_only";
+    r.stay_draws=48;
+    r.resource_learning={
+      observed_at:origin.at,latest_history_receipt:origin.at,waiting_at_inventory:1,
+      active:[{asset_id:"T1",elapsed_minutes:30,remaining_minutes:[5,25,75],extrapolates:true}],
+      suspensions:input.resource_learning.streams.flatMap(s=>s.suspensions.map(p=>({...p,stream_id:"outside"}))).slice(0,1),
+      model:{method:"occupancy-demand-v1",arrival_hours:24,service:{transport:{completed:10,right_censored:2,median_minutes:55}},
+        demand:{outside:{requests:20,exposure_hours:336,rates_utc:[]}}},
+    };
+    r.plans[0]!.dispatch={priority_unit:null,effects:[],examples:[],
+      resource_steps:r.target_times.map((_,i)=>({
+        resources:{transport:{mean_free:1,mean_usable:i/10,probability_none_usable:1-i/10,mean_releases:2,mean_starts:1}},
+        external_arrivals:0,external_waiting:1,external_wait_minutes:30,external_added_wait_minutes:0,
+      }))};
+    return r;
+  });
+  render(<LatentForecast/>);
+  await screen.findByLabelText("Plan affiché");
+  fireEvent.click(screen.getByLabelText(/Partager les transports/));
+  fireEvent.click(screen.getByLabelText(/Apprendre les occupations/));
+  const panel=await screen.findByRole("region",{name:"Disponibilité future des ressources"});
+  expect(panel.textContent).toContain("au-delà du suivi observé");
+  expect(panel.textContent).toContain("au relevé du parc · 1");
+  expect(panel.textContent).toMatch(/30\s*%/);
+  fireEvent.change(within(panel).getByRole("combobox"),{target:{value:"0"}});
+  expect(panel.textContent).toMatch(/100\s*%/);
+  const normal=run.mock.calls.at(-1)![0] as {resource_learning:{streams:Array<{history:unknown}>}};
+  fireEvent.change(screen.getByLabelText("Demandes extérieures"),{target:{value:"3"}});
+  await screen.findByText(/Nouvelles demandes suspendues/);
+  expect(run.mock.calls.at(-1)![0]).toMatchObject({
+    resource_learning:{streams:normal.resource_learning.streams.map(s=>({
+      history:s.history,suspensions:[{start_at:new Date(origin.at).toISOString(),available_at:new Date(origin.at).toISOString()}],
+    }))},
+  });
+  fireEvent.click(screen.getByLabelText(/Apprendre les occupations/));
+  await waitFor(()=>expect(run.mock.calls.at(-1)![0]).not.toHaveProperty("resource_learning"));
+});

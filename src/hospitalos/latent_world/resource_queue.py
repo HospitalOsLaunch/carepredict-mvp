@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
+from heapq import heapify, heappop, heappush
 from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import numpy as np
@@ -11,6 +12,9 @@ from numpy.typing import NDArray
 from pydantic import Field, field_validator
 
 from hospitalos.operational.contract import Closed, Identifier, instant
+
+from .resource_dynamics import Dynamics, learn_resources
+from .resource_paths import ResourcePaths, Use
 
 if TYPE_CHECKING:
     from .scenario_contract import ScenarioRequest
@@ -22,7 +26,7 @@ POLICY = "joint-dispatch-v1"
 class SharedSlot(Closed):
     earliest_at: datetime
     compatible: Annotated[tuple[Identifier, ...], Field(min_length=1, max_length=16)]
-    hold_minutes: Annotated[int, Field(strict=True, ge=1, le=525600)]
+    hold_minutes: Annotated[int, Field(strict=True, ge=1, le=525600)] | Literal["learned"]
 
     @field_validator("earliest_at")
     @classmethod
@@ -97,38 +101,22 @@ class Inventory(Closed):
 Calendar = dict[str, list[tuple[float, float]]]
 
 
-def free_at(windows: list[tuple[float, float]], at: float, duration: int) -> float:
-    for start, end in windows:
-        if at + duration <= start:
-            break
-        at = max(at, end)
-    return at
-
-
-def joint_start(
-    calendar: Calendar, released: dict[str, float], needs: list[SharedSlot], at: float
-) -> float:
-    # Find the first common feasible instant. Never hold one resource while waiting
-    # for the other. Each retry advances to the end of a finite occupied interval.
-    while True:
-        choices = [
-            min(
-                (free_at(calendar[i], max(at, released[i]), n.hold_minutes), i)
-                for i in n.compatible
-            )
-            for n in needs
-        ]
-        start = max(t for t, _ in choices)
-        if start == at:
-            return at
-        at = start
+def fits(
+    windows: list[tuple[float, float]], start: float, duration: int | Literal["learned"]
+) -> bool:
+    # Unknown service has no guaranteed upper bound. Its future draw must never
+    # decide whether a job fits before a protected commitment.
+    if duration == "learned":
+        return not windows or start >= windows[-1][1]
+    end = start + duration
+    return all(end <= left or start >= right for left, right in windows)
 
 
 def match_batch(
     ordered: list[str],
     needs: dict[str, list[SharedSlot]],
     calendar: Calendar,
-    released: dict[str, float],
+    busy: set[str],
     start: float,
 ) -> dict[str, list[str]]:
     """Admit in policy order. Reassign simultaneous flexible jobs when possible.
@@ -157,7 +145,7 @@ def match_batch(
             choices[leg] = sorted(
                 i
                 for i in slot.compatible
-                if released[i] <= start and free_at(calendar[i], start, slot.hold_minutes) == start
+                if i not in busy and fits(calendar[i], start, slot.hold_minutes)
             )
             if not place(leg, trial, set()):
                 break
@@ -173,6 +161,7 @@ class Allocation:
     exits: dict[str, Array]
     waits: dict[str, Array]
     examples: list[list[dict[str, Any]]]
+    paths: ResourcePaths | None = None
 
     def report(
         self, req: ScenarioRequest, reference: Allocation, priority: str | None
@@ -197,16 +186,38 @@ class Allocation:
                     "probability_later": float((delta > 0).mean()),
                 }
             )
-        return {"priority_unit": priority, "effects": effects, "examples": self.examples}
+        return {
+            "priority_unit": priority,
+            "effects": effects,
+            "examples": self.examples,
+            **(
+                {"resource_steps": self.paths.report(reference.paths)}
+                if self.paths and reference.paths
+                else {}
+            ),
+        }
 
 
-def allocate(req: ScenarioRequest, ready: dict[str, Array], priority: str | None) -> Allocation:
+def allocate(
+    req: ScenarioRequest,
+    ready: dict[str, Array],
+    priority: str | None,
+    dynamics: Dynamics | None = None,
+) -> Allocation:
     inventory = req.shared_resources
     assert inventory is not None
     origin = req.origin.observed_at
 
     def minute(t: datetime) -> float:
         return (t - origin).total_seconds() / 60
+
+    last_minute = minute(datetime.max.replace(tzinfo=origin.tzinfo))
+
+    def release(start: float, duration: float) -> float:
+        end = start + duration
+        if not start < end < last_minute:
+            raise ValueError("Occupation outside representable replay calendar")
+        return end
 
     protected = {
         a.id: sorted((minute(b.start_at), minute(b.end_at)) for b in a.blocks)
@@ -220,40 +231,141 @@ def allocate(req: ScenarioRequest, ready: dict[str, Array], priority: str | None
     }
     exits = {k: np.empty(req.samples) for k in needs}
     examples: list[list[dict[str, Any]]] = []
+    data = req.resource_learning
+    dynamics = dynamics or learn_resources(req)
+    paths = ResourcePaths(req, protected) if dynamics else None
+    kinds = {a.id: a.kind for a in inventory.assets}
+    templates = (
+        {
+            stream.id: [
+                SharedSlot(earliest_at=data.observed_at, compatible=ids, hold_minutes="learned")
+                for ids in stream.legs().values()
+            ]
+            for stream in data.streams
+        }
+        if data
+        else {}
+    )
+    # A protected end can unblock a job only on a compatible asset. Unknown
+    # occupations cannot use gaps, so only the final end matters on those assets.
+    relevant: set[str] = set()
+    wakeups: set[float] = set()
+    for slots in (*needs.values(), *templates.values()):
+        for slot in slots:
+            for asset in slot.compatible:
+                relevant.add(asset)
+                windows = protected[asset]
+                if slot.hold_minutes == "learned":
+                    windows = windows[-1:]
+                wakeups.update(end for _, end in windows)
     for sample in range(req.samples):
-        released = dict.fromkeys(protected, 0.0)
-        pending = set(needs)
+        jobs = needs.copy()
+        eligible = {key: float(ready[key][sample]) for key in needs}
+        external = {}
+        uses: list[Use] = []
+        waits: list[tuple[float, float, bool]] = []
+        inherited: set[str] = set()
+        first_event = minute(data.observed_at) if data else 0.0
         trace: list[dict[str, Any]] = []
+        released: dict[str, float] = {}
+        if dynamics and data:
+            for request in data.waiting:
+                key = f"@waiting/{request.id}"
+                inherited.add(key)
+                jobs[key] = templates[request.stream_id]
+                eligible[key] = minute(request.ready_at)
+                external[key] = request.stream_id
+            for arrival in dynamics.arrivals[sample]:
+                jobs[arrival.key] = templates[arrival.stream]
+                eligible[arrival.key] = arrival.minute
+                external[arrival.key] = arrival.stream
+            for active in data.active:
+                asset = active.asset_id
+                age = (data.observed_at - active.started_at).total_seconds() / 60
+                end = release(
+                    first_event,
+                    dynamics.duration(req.seed, sample, kinds[asset], "active", asset, age),
+                )
+                released[asset] = end
+                uses.append(Use(asset, minute(active.started_at), end, inherited=True))
+                if sample < 3:
+                    trace.append(
+                        {
+                            "source": "active",
+                            "asset_id": asset,
+                            "start_min": minute(active.started_at),
+                            "end_min": end,
+                        }
+                    )
+        # Only releases, arrivals and protected window ends can make a job feasible.
+        # The event clock sees future times. The dispatch policy sees only the
+        # current queue, currently busy identities and the known calendar.
+        events = list(
+            {max(first_event, t) for t in eligible.values()} | set(released.values()) | wakeups
+        )
+        heapify(events)
+        pending = set(jobs)
         while pending:
-            # Dispatch only the earliest feasible job. Priority resolves contention
-            # among feasible jobs at that instant, without anticipating later demand.
-            candidates = []
-            for key in pending:
-                t = float(ready[key][sample])
-                start = joint_start(protected, released, needs[key], t)
-                candidates.append((start, units[key] != priority, t, key))
-            start = min(candidates)[0]
-            ordered = [key for time, _, _, key in sorted(candidates) if time == start]
-            batch = match_batch(ordered, needs, protected, released, start)
-            if not batch:
-                raise RuntimeError("No feasible allocation at the computed dispatch time")
+            if not events:
+                raise RuntimeError("No release event for pending shared demand")
+            start = heappop(events)
+            while events and events[0] == start:
+                heappop(events)
+            if start < first_event:
+                continue
+            busy = {asset for asset, end in released.items() if end > start}
+            if relevant <= busy:
+                continue
+            ordered = sorted(
+                (key for key in pending if eligible[key] <= start),
+                key=lambda key: (
+                    priority is not None and units.get(key) != priority,
+                    eligible[key],
+                    key,
+                ),
+            )
+            if not ordered:
+                continue
+            batch = match_batch(ordered, jobs, protected, busy, start)
             for key, ids in batch.items():
                 pending.remove(key)
-                eligible = float(ready[key][sample])
-                exits[key][sample] = start
-                for asset, slot in zip(ids, needs[key], strict=True):
-                    end = start + slot.hold_minutes
+                if key in external:
+                    waits.append((eligible[key], start, key in inherited))
+                else:
+                    exits[key][sample] = start
+                for asset, slot in zip(ids, jobs[key], strict=True):
+                    if slot.hold_minutes == "learned":
+                        assert dynamics is not None
+                        duration = dynamics.duration(req.seed, sample, kinds[asset], "job", key)
+                    else:
+                        duration = float(slot.hold_minutes)
+                    end = release(start, duration)
                     released[asset] = end
+                    heappush(events, end)
+                    if paths:
+                        uses.append(Use(asset, start, end))
                     if sample < 3:
+                        identity = (
+                            {
+                                "source": "external",
+                                "stream_id": external[key],
+                                "request_id": key,
+                                "inherited": key in inherited,
+                            }
+                            if key in external
+                            else {"stay_id": key}
+                        )
                         trace.append(
                             {
-                                "stay_id": key,
+                                **identity,
                                 "asset_id": asset,
-                                "eligible_min": eligible,
+                                "eligible_min": eligible[key],
                                 "start_min": start,
                                 "end_min": end,
                             }
                         )
+        if paths:
+            paths.observe(uses, waits)
         if sample < 3:
             examples.append(trace)
-    return Allocation(exits, {k: exits[k] - ready[k] for k in needs}, examples)
+    return Allocation(exits, {k: exits[k] - ready[k] for k in needs}, examples, paths)
