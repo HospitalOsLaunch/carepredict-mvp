@@ -1,3 +1,4 @@
+import { sourceMode } from "./mode";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { LiveSnapshot, Plan, ShadowSummary, SourceReceipt } from "../api/types";
@@ -8,9 +9,9 @@ import { type FixtureBundle, type ScenarioFixture, loadFixtures } from "./fixtur
  * Where the cockpit reads from:
  * - "api-live": local FastAPI with a shadow LiveStore (GET /hybrid/live, POST /hybrid/shadow)
  * - "api-plan": local FastAPI without live store; demonstration requests sent to POST /hybrid/plan
- * - "fixture":  no API reachable; precomputed outputs of the same planner
+ * - "fixture":  explicit demonstration; precomputed outputs of the same planner
  */
-export type Connection = "probing" | "api-live" | "api-plan" | "fixture";
+export type Connection = "unavailable" | "probing" | "api-live" | "api-plan" | "fixture";
 
 export interface Option {
   id: string;
@@ -124,43 +125,33 @@ export function useAssessment(): Store {
   const lastByUnit = useRef<Record<string, string>>({});
   const request = useRef(0);
 
-  // Probe once: live store → plan API → bundled fixtures.
   useEffect(() => {
     let cancelled = false;
-    (async () => {
-      const fixtures = await loadFixtures();
-      if (cancelled) return;
-      setBundle(fixtures);
-      const unit = fromUrl("unit");
-      if (unit && !fromUrl("situation") && !fromUrl("scenario")) {
-        const first = fixtures.scenarios.find((s) => s.unit === unit);
-        if (first) setScenarioId(first.id);
-      }
-      if (__DEMO_ONLY__) return setConnection("fixture");
-      try {
+    async function connect() {
+      if (sourceMode === "api-live") {
         await api.health();
-      } catch {
-        if (!cancelled) setConnection("fixture");
-        return;
-      }
-      try {
         const live = await api.live();
         if (cancelled) return;
         setSnapshot(live);
         setScenarioId("live");
-        setConnection("api-live");
-      } catch (e) {
+      } else {
+        const fixtures = await loadFixtures();
         if (cancelled) return;
-        // 404: the API runs without a live store. 409: store present but not assessable.
-        if (e instanceof ApiError && e.status === 409) {
-          setError(readError(e));
-          setConnection("api-live");
-        } else setConnection("api-plan");
+        setBundle(fixtures);
+        const unit = fromUrl("unit");
+        if (unit && !fromUrl("situation") && !fromUrl("scenario")) {
+          const first = fixtures.scenarios.find((s) => s.unit === unit);
+          if (first) setScenarioId(first.id);
+        }
       }
-    })();
-    return () => {
-      cancelled = true;
-    };
+      setConnection(sourceMode);
+    }
+    void connect().catch((e: unknown) => {
+      if (cancelled) return;
+      setError(sourceMode === "api-live" ? readError(e) : "Démonstration indisponible.");
+      setConnection("unavailable");
+    });
+    return () => { cancelled = true; };
   }, []);
 
   // Plan API: evaluate every unit's default request once, for the switcher.
@@ -177,10 +168,10 @@ export function useAssessment(): Store {
 
   // Build the assessment for the selected situation.
   useEffect(() => {
-    if (!bundle || connection === "probing") return;
+    if (connection === "probing" || connection === "unavailable") return;
     const token = ++request.current;
     setError(null);
-    if (connection === "fixture") {
+    if (connection === "fixture" && bundle) {
       setAssessment(fixtureAssessment(bundle, scenarioId));
       setLoadedAt(Date.now());
       return;
@@ -192,6 +183,8 @@ export function useAssessment(): Store {
       }
       return;
     }
+    if (!bundle) return;
+    setAssessment(null);
     const s = bundle.scenarios.find((x) => x.id === scenarioId) ?? bundle.scenarios[0]!;
     setBusy(true);
     api
@@ -220,6 +213,7 @@ export function useAssessment(): Store {
     if (connection !== "api-live") return;
     const token = ++request.current;
     setBusy(true);
+    setAssessment(null);
     setError(null);
     api
       .shadow({ horizon_minutes: 480, scenarios: 32 })

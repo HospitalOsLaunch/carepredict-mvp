@@ -1,3 +1,4 @@
+vi.mock("./data/mode", () => ({ sourceMode: "fixture" }));
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { App } from "./App";
 import { journal } from "./data/journal";
@@ -8,7 +9,7 @@ beforeEach(() => {
   vi.stubGlobal("scrollTo", vi.fn());
   // jsdom has no <dialog> methods.
   HTMLDialogElement.prototype.showModal = vi.fn();
-  // No local API in tests: the cockpit must fall back to the bundled planner outputs.
+  // Explicit offline demo.
   vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new TypeError("offline")));
   window.history.replaceState(null, "", "/?situation=nominal");
   window.location.hash = "";

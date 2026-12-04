@@ -22,8 +22,14 @@ npm ci
 npm run dev                 # http://localhost:5173
 ```
 
-Sans API joignable, le cockpit bascule sur les **données de démonstration** :
-sorties du vrai planificateur sur une unité fictive (`src/fixtures`, générées).
+Par défaut, une panne de l’API interrompt l’affichage des propositions de l’unité.
+Réessayez après rétablissement du service. Pour une démonstration explicite, ouvrez
+`/?mode=demo` (sorties embarquées) ou `/?mode=plan-demo` (scénarios fictifs calculés par l’API).
+Le build autonome reste en démonstration. Les vues de simulation indépendantes conservent leur propre provenance.
+
+Le journal reste local au navigateur, limité à 1 000 entrées par mode. L’ancien journal
+`hospitalos.journal.v1` est conservé séparément et ne sera plus affiché ni exporté
+automatiquement car il peut mélanger plusieurs origines. Le bouton du Journal permet de récupérer cette archive JSON sur le poste d’origine.
 
 Avec l'API locale (depuis la racine du dépôt) :
 
@@ -35,13 +41,13 @@ PYTHONPATH=src:. python web/dev/serve_demo_api.py --ageing
 ```
 
 Vite relaie `/api/*` vers `http://127.0.0.1:8000` (`services/api/hybrid_app.py`,
-inchangé). Le cockpit détecte seul la source :
+inchangé). Le mode détermine la source :
 
-| Source | Détection | Appels |
+| Source | Sélection | Appels |
 |---|---|---|
 | API locale, unité en direct | `GET /hybrid/live` répond | `GET /hybrid/live`, `POST /hybrid/shadow` (chaque évaluation = un épisode) |
-| API locale, scénarios fictifs | `/health` répond, pas de LiveStore | `POST /hybrid/plan` avec les requêtes de démonstration |
-| Démonstration | API injoignable | aucun ; sorties précalculées |
+| API locale, scénarios fictifs | `?mode=plan-demo` | `POST /hybrid/plan` avec les requêtes de démonstration |
+| Démonstration | `?mode=demo` ou build autonome | aucun ; sorties précalculées |
 
 La démonstration couvre quatre unités fictives d'un même pôle, chacune calculée par le vrai
 planificateur : médecine polyvalente (proposition, plus trois situations), court séjour
@@ -109,6 +115,6 @@ Système visuel : `DESIGN.md`.
 
 Route `#/plan` (« Plan 24 h », touche `P`) : proposition calculée automatiquement par
 `src/hospitalos/decision_support` sur une unité fictive distincte, puis mode manuel X1/X2 sur le
-même moteur. Vite relaie `/api/decision/*` vers `web/decision/serve.py` (127.0.0.1:8765) ; sans ce
-serveur, l'écran affiche les sorties embarquées (`src/fixtures/decision.json`, générées par
+même moteur. Vite relaie `/api/decision/*` vers `web/decision/serve.py` (127.0.0.1:8765) ; seule la démonstration
+embarquée affiche les sorties embarquées (`src/fixtures/decision.json`, générées par
 `web/dev/build_decision_fixtures.py`). Voir `docs/decision_support/README_REPRISE.md`.

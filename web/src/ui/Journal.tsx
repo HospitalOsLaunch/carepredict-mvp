@@ -89,6 +89,27 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
+function LegacyArchive() {
+  const [archive] = useState(() => {
+    try { return window.localStorage.getItem("hospitalos.journal.v1"); }
+    catch { return null; }
+  });
+  if (!archive) return null;
+  function download() {
+    if (!archive) return;
+    const url = URL.createObjectURL(new Blob([archive], { type: "application/json" }));
+    const link = document.createElement("a");
+    link.download = "hospitalos-ancien-journal-origine-incertaine.json";
+    link.href = url;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+  return <aside className="notice">
+    L’ancien journal peut contenir des démonstrations. Il reste séparé de cet historique.
+    <button className="btn" onClick={download}>Télécharger l’ancien journal (JSON)</button>
+  </aside>;
+}
+
 export function Journal(props: {
   records: DecisionRecord[];
   me: Person;
@@ -181,6 +202,7 @@ export function Journal(props: {
         </h1>
         <p>Ce qui a été proposé et décidé : par qui, quand, pourquoi.</p>
         <SignedAs me={me} />
+        <LegacyArchive />
       </header>
 
       <div className={`journal${openId ? " journal--open" : ""}`}>

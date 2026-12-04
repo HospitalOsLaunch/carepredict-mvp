@@ -1,3 +1,4 @@
+import { sourceMode } from "./mode";
 import { useSyncExternalStore } from "react";
 import type { Action, Plan } from "../api/types";
 import { actionShort, actionTitle, explain } from "../domain/labels";
@@ -146,7 +147,7 @@ export function todoHint(action: Action | null): string {
 
 // ---------------------------------------------------------------- storage
 
-const KEY = "hospitalos.journal.v1";
+const KEY = `hospitalos.journal.v2.${sourceMode}`;
 const ME = "hospitalos.me.v1";
 const CAP = 1000;
 

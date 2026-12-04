@@ -40,7 +40,10 @@ PYTHONPATH=src .venv/bin/python -m hospitalos.decision_support --help
 # Cockpit (deux API locales + interface)
 PYTHONPATH=src:. .venv/bin/uvicorn services.api.hybrid_app:app --host 127.0.0.1 --port 8000 &
 PYTHONPATH=src:. .venv/bin/python web/decision/serve.py --port 8765 &
-cd web && npm ci && npm run dev     # http://localhost:5173 ; sans API, données de démonstration
+cd web && npm ci && npm run dev
+# API sans état ci-dessus : http://localhost:5173/?mode=plan-demo
+# Démo embarquée sans API : http://localhost:5173/?mode=demo
+# La racine exige une API avec LiveStore. Voir web/README.md.
 ```
 
 ## Déployer (enclave hors ligne)

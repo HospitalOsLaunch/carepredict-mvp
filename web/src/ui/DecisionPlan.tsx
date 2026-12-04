@@ -652,11 +652,12 @@ export function DecisionPlan() {
       {store.error ? (
         <div className="notice notice--error" role="alert">
           {store.error}
+          <button className="btn" onClick={() => window.location.reload()}>Réessayer</button>
         </div>
       ) : null}
       <div className="ds-grid">
         <div className="ds-col">
-          {auto ? <AutoPlan key={auto.id} store={store} onModify={openManual} /> : <div className="skeleton" aria-busy="true" aria-label="Calcul du plan" />}
+          {auto ? <AutoPlan key={auto.id} store={store} onModify={openManual} /> : store.error ? null : <div className="skeleton" aria-busy="true" aria-label="Calcul du plan" />}
           {store.events.length && store.source === "api" ? (
             <div className="demobar">
               <span className="demobar__tag">Démonstration</span>
@@ -683,13 +684,13 @@ export function DecisionPlan() {
             Verrouillez des décisions X1/X2 ; le même moteur calcule les conséquences et cherche des compléments sans
             modifier vos verrous.
           </p>
-          {!manualOpen ? (
+          {!auto ? null : !manualOpen ? (
             <button type="button" className="btn" data-testid="ds-open-manual" onClick={openManual}>
               Simuler un scénario
             </button>
           ) : store.source === "api" && store.snapshot ? (
             <ManualForm store={store} prefill={prefill} />
-          ) : (
+          ) : store.source === "fixture" ? (
             <div className="ds-examples" data-testid="ds-examples">
               <p className="note">
                 Sans l'API locale du moteur, la saisie libre n'est pas possible : voici des scénarios calculés à
@@ -701,7 +702,7 @@ export function DecisionPlan() {
                 </button>
               ))}
             </div>
-          )}
+          ) : null}
           {store.manual ? <ManualResult store={store} /> : null}
         </aside>
       </div>
