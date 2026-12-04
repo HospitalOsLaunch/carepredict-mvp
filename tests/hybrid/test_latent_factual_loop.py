@@ -382,3 +382,36 @@ def test_shared_followup_matches_inherited_and_declared_cleaning_by_exposure(
         assert extension.status_code == 200, extension.text
         assert not extension.json()["graph_updated"]
         assert extension.json()["new_half_hours"] == (0 if long_first else 8)
+
+
+def test_interrupted_learning_rolls_back_and_receipt_survives_model_outage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import sqlite3
+    from contextlib import closing
+
+    from hospitalos.latent_world import learning
+
+    req = next(shifts(2891))
+    now = req.origin.at
+    db = tmp_path / "state"
+    with TestClient(create_app(clock=lambda: now, latent_database=db)) as client:
+        fid = client.post(ENDPOINT, json=packet(req)).json()["forecast_id"]
+        label = receipt(req, fid)
+        now += timedelta(hours=4)
+        with closing(sqlite3.connect(db)) as conn:
+            conn.execute(
+                "CREATE TRIGGER interrupt BEFORE INSERT ON factual_receipts "
+                "BEGIN SELECT RAISE(ABORT, 'simulated interruption'); END"
+            )
+            failed = client.post(OUTCOME, json=label)
+            assert failed.status_code == 503 and "simulated" not in failed.text
+            for table in ("local_models", "previous_graphs", "factual_receipts", "factual_spans"):
+                assert conn.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,)
+            conn.execute("DROP TRIGGER interrupt")
+        saved = client.post(OUTCOME, json=label).json()
+        assert saved["model_version"] == 1
+        assert client.post(OUTCOME, json=label).json() == saved
+    monkeypatch.setattr(learning, "__file__", str(tmp_path / "missing.py"))
+    with TestClient(create_app(clock=lambda: now, latent_database=db)) as client:
+        assert client.get(f"{ENDPOINT}/{fid}/outcome").json() == saved

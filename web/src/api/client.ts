@@ -9,6 +9,7 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     readonly detail: string,
+    readonly retryAfter: string | null = null,
   ) {
     super(`HTTP ${status}: ${detail}`);
   }
@@ -34,13 +35,14 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000, rece
       } catch {
         /* non-JSON error body */
       }
-      throw new ApiError(response.status, detail);
+      throw new ApiError(response.status, detail, response.headers.get("Retry-After"));
     }
+    const data = await response.json() as T;
     if (receivedAt) {
       const received = response.headers.get("X-HospitalOS-Received-At");
       if (received) receivedAt(received);
     }
-    return (await response.json()) as T;
+    return data;
   } finally {
     clearTimeout(timer);
   }
@@ -85,9 +87,27 @@ export const api = {
   closeUncertainComputerUse: (forecastId: string, digest: string, operator?: string) =>
     call<ComputerUseTask>(`/hybrid/cu/tasks/${encodeURIComponent(forecastId)}/close-uncertain`,
       {method: "POST", headers: operator ? {"X-CU-Operator": operator} : {}, body: JSON.stringify({digest})}),
-  latentScenarios: (body: unknown, deliveryKey?: string, receivedAt?: (at: string) => void) =>
-    call<OperationalScenarios>("/hybrid/latent/scenarios", {method: "POST", body: JSON.stringify(body),
-      headers: deliveryKey ? {"Idempotency-Key": deliveryKey} : undefined}, undefined, receivedAt),
+  latentScenarios: async (body: unknown, deliveryKey?: string,
+    receivedAt?: (at: string, start?: {requestStarted: number; wallStarted: number}) => void) => {
+    // Freeze the packet across both attempts, even if the operator edits the form.
+    const init = {method: "POST", body: JSON.stringify(body),
+      headers: deliveryKey ? {"Idempotency-Key": deliveryKey} : undefined};
+    const send = () => {
+      const start = {requestStarted: performance.now(), wallStarted: Date.now()};
+      return call<OperationalScenarios>("/hybrid/latent/scenarios", init, 20000,
+        at => receivedAt?.(at, start));
+    };
+    try {
+      return await send();
+    } catch (error) {
+      const temporary = error instanceof ApiError
+        ? [502, 504].includes(error.status) || (error.status === 503 && error.retryAfter === "1")
+        : error instanceof TypeError || ((error instanceof DOMException || error instanceof Error) && error.name === "AbortError");
+      if (!deliveryKey || !temporary) throw error;
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      return send();
+    }
+  },
   replayLatentScenarios: (body: unknown) =>
     call<OperationalScenarios>("/hybrid/latent/scenarios/replay", { method: "POST", body: JSON.stringify(body) }),
   archivedLatentScenarios: (forecastId: string) =>

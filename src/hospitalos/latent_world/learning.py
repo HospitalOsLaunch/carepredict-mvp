@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import pickle
 import sqlite3
 from contextlib import closing
 from datetime import datetime, timedelta
@@ -22,7 +23,7 @@ from services.cu_sandbox import reference
 
 from .calibration import intervals, pressure_context, residual_history
 from .contract import ForecastRequest, Origin, path_tensors, physical, tensors
-from .model import STEPS, GraphWorld
+from .model import STEPS, GraphWorld, ModelUnavailable
 from .outcomes import ScenarioOutcome, check_grid
 from .scenario_contract import (
     Candidate,
@@ -61,12 +62,34 @@ def encode_blob(obj: Any) -> bytes:
 
 
 def decode_blob(b: bytes) -> Any:
-    return torch.load(io.BytesIO(b), map_location="cpu", weights_only=True)
+    try:
+        return torch.load(io.BytesIO(b), map_location="cpu", weights_only=True)
+    except (
+        EOFError,
+        RuntimeError,
+        ValueError,
+        IndexError,
+        KeyError,
+        pickle.UnpicklingError,
+    ) as exc:
+        raise ModelUnavailable("Unreadable model artifact") from exc
+
+
+def model_payload(blob: bytes) -> dict[str, Any]:
+    payload = decode_blob(blob)
+    if not isinstance(payload, dict) or not isinstance(payload.get("weights"), dict):
+        raise ModelUnavailable("Missing graph weights")
+    return payload
 
 
 def load_net(state: dict[str, Tensor]) -> GraphWorld:
     model = GraphWorld()
-    model.load_state_dict(state)
+    try:
+        model.load_state_dict(state)
+    except (RuntimeError, TypeError) as exc:
+        raise ModelUnavailable("Incompatible graph weights") from exc
+    if any(not torch.isfinite(w).all() for w in model.state_dict().values()):
+        raise ModelUnavailable("Non-finite graph weights")
     return model.eval()
 
 
@@ -215,13 +238,46 @@ class Realization(Closed):
         return self
 
 
-class OnlineWorld:
+def archived_result(raw: str, fid: str) -> dict[str, Any]:
+    result = json.loads(raw)
+    if not isinstance(result, dict) or result.get("forecast_id") != fid:
+        raise ModelUnavailable("Archived result does not match its forecast")
+    return result
+
+
+class WorldArchive:
+    """Read existing records without bootstrapping a model or creating a database."""
+
+    def __init__(self, path: Path):
+        self.path = path
+
+    def db(self) -> sqlite3.Connection:
+        return sqlite3.connect(self.path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
+
+    def receipt(self, fid: str) -> dict[str, Any] | None:
+        with closing(self.db()) as db:
+            row = db.execute(
+                "SELECT result FROM factual_receipts WHERE forecast_id=?", (fid,)
+            ).fetchone()
+        return archived_result(row[0], fid) if row else None
+
+
+class OnlineWorld(WorldArchive):
     """Local research store. Transactions serialize issuance and completed-outcome updates."""
 
-    def __init__(self, path: Path, checkpoint: Path):
-        self.path = path
+    def __init__(self, path: Path, checkpoint: Path, *, timeout: float = 30):
+        super().__init__(path)
+        self.timeout = timeout
         raw = checkpoint.read_bytes()
         artifact = hashlib.sha256(raw).hexdigest()
+        initial = model_payload(raw)
+        if not isinstance(initial.get("trained_until"), str):
+            raise ModelUnavailable("Missing checkpoint cutoff")
+        try:
+            instant(datetime.fromisoformat(initial["trained_until"]))
+        except ValueError as exc:
+            raise ModelUnavailable("Invalid checkpoint cutoff") from exc
+        load_net(initial["weights"])
         with closing(self.db()) as db, db:
             db.execute(
                 "CREATE TABLE IF NOT EXISTS model(id INTEGER PRIMARY KEY, artifact TEXT, "
@@ -286,16 +342,16 @@ class OnlineWorld:
                 "CREATE TABLE IF NOT EXISTS factual_scope_units(origin_key TEXT NOT NULL, "
                 "unit_id TEXT NOT NULL, family TEXT NOT NULL, PRIMARY KEY(origin_key,unit_id))"
             )
-            initial = decode_blob(raw)
             db.execute(
                 "INSERT OR IGNORE INTO model VALUES(1,?,0,?,?)",
                 (artifact, initial["trained_until"], raw),
             )
-            if db.execute("SELECT artifact FROM model").fetchone()[0] != artifact:
-                raise ValueError("Persistent database belongs to another initial checkpoint")
+            stored, data = db.execute("SELECT artifact,data FROM model WHERE id=1").fetchone()
+            if stored != artifact or hashlib.sha256(data).hexdigest() != artifact:
+                raise ModelUnavailable("Persistent database belongs to another initial checkpoint")
 
     def db(self) -> sqlite3.Connection:
-        return sqlite3.connect(self.path, timeout=30)
+        return sqlite3.connect(self.path, timeout=self.timeout)
 
     @staticmethod
     def weights(db: sqlite3.Connection, hospital_id: str) -> tuple[int, str, bytes]:
@@ -320,7 +376,7 @@ class OnlineWorld:
             version, cutoff, blob = self.weights(db, hospital_id)
         if instant(at) < datetime.fromisoformat(cutoff):
             raise ValueError("Requested origin predates the available model version")
-        return load_net(decode_blob(blob)["weights"]), version
+        return load_net(model_payload(blob)["weights"]), version
 
     def forecast(self, req: ForecastRequest, issued_at: datetime) -> dict[str, Any]:
         issued_at = instant(issued_at)
@@ -333,12 +389,11 @@ class OnlineWorld:
             db.execute("BEGIN IMMEDIATE")
             cached = db.execute("SELECT result FROM issued WHERE id=?", (fid,)).fetchone()
             if cached:
-                frozen: dict[str, Any] = json.loads(cached[0])
-                return frozen
+                return archived_result(cached[0], fid)
             version, cutoff, blob = self.weights(db, req.origin.hospital_id)
             if req.origin.at < datetime.fromisoformat(cutoff):
                 raise ValueError("New origin precedes the model's available observations")
-            payload = decode_blob(blob)
+            payload = model_payload(blob)
             net = load_net(payload["weights"])
             x, bounds = tensors(req)
             with torch.no_grad():
@@ -368,13 +423,6 @@ class OnlineWorld:
                 (fid, req.origin.at.isoformat(), family, key, json.dumps(result)),
             )
             return result
-
-    def receipt(self, fid: str) -> dict[str, Any] | None:
-        with closing(self.db()) as db:
-            row = db.execute(
-                "SELECT result FROM factual_receipts WHERE forecast_id=?", (fid,)
-            ).fetchone()
-        return json.loads(row[0]) if row else None
 
     @classmethod
     def scenario_observation(
@@ -591,8 +639,7 @@ class OnlineWorld:
             if prior:
                 if prior[0] != canonical:
                     raise ValueError("Conflicting outcome for the same forecast")
-                saved: dict[str, Any] = json.loads(prior[1])
-                return saved
+                return archived_result(prior[1], label.forecast_id)
             direct = db.execute(
                 "SELECT request,receipt,family,result FROM issued WHERE id=?", (label.forecast_id,)
             ).fetchone()
@@ -608,7 +655,7 @@ class OnlineWorld:
                     raise ValueError("Executed trajectory belongs to another origin")
                 if direct[1] == canonical:  # Receipt created before the general factual ledger.
                     return {"model_version": self.weights(db, origin.hospital_id)[0]}
-                frozen = json.loads(direct[3])
+                frozen = archived_result(direct[3], label.forecast_id)
                 issued_at = datetime.fromisoformat(frozen["issued_at"])
                 controls = OperationalControls(moves=label.executed.action)
                 moves = controls.moves
@@ -624,7 +671,7 @@ class OnlineWorld:
                 ).fetchone()
                 if sc is None:
                     raise ValueError("Unknown forecast identifier")
-                archive = json.loads(sc[1])
+                archive = archived_result(sc[1], label.forecast_id)
                 effective = json.loads(sc[0])
                 shift = effective.get("shift_plan")
                 if shift is not None and "planned_unit_id" not in shift:
@@ -735,8 +782,8 @@ class OnlineWorld:
         bounds: tuple[int, ...],
         y: Tensor,
     ) -> None:
-        payload = decode_blob(blob)
-        initial = decode_blob(db.execute("SELECT data FROM model WHERE id=1").fetchone()[0])
+        payload = model_payload(blob)
+        initial = model_payload(db.execute("SELECT data FROM model WHERE id=1").fetchone()[0])
         net = load_net(payload["weights"])
         opt = torch.optim.Adam(net.parameters(), lr=0.0004)
         if "optimizer" in payload:

@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
-from collections.abc import Callable
+import sqlite3
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
@@ -14,7 +17,12 @@ from pydantic import ValidationError
 
 from hospitalos.latent_world import learning
 from hospitalos.latent_world.contract import ForecastRequest
-from hospitalos.latent_world.learning import OnlineWorld, Realization
+from hospitalos.latent_world.learning import (
+    OnlineWorld,
+    Realization,
+    WorldArchive,
+)
+from hospitalos.latent_world.model import ModelUnavailable
 from hospitalos.latent_world.outcomes import ScenarioOutcome
 from hospitalos.latent_world.scenario_archive import (
     RetryConflict,
@@ -29,38 +37,63 @@ from services.api.computer_use_routes import register_computer_use_routes
 from services.cu_sandbox.reference import SqliteReference
 
 
+@contextmanager
+def model_errors() -> Iterator[None]:
+    try:
+        yield
+    except RetryConflict as error:
+        raise HTTPException(409, str(error)) from error
+    except ValidationError as error:
+        raise HTTPException(
+            422, error.errors(include_context=False, include_input=False, include_url=False)
+        ) from error
+    except sqlite3.Error as error:
+        code = getattr(error, "sqlite_errorcode", 0) & 255
+        if code in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+            raise HTTPException(
+                503, "Registre H4 occupé. Réessayez le même envoi.", headers={"Retry-After": "1"}
+            ) from error
+        raise HTTPException(
+            503, "Registre H4 indisponible. Vérifiez le stockage du site."
+        ) from error
+    except (ModelUnavailable, OSError, json.JSONDecodeError, UnicodeError) as error:
+        raise HTTPException(
+            503, "World Model indisponible. Vérifiez les fichiers du modèle et le registre du site."
+        ) from error
+    except ValueError as error:
+        raise HTTPException(422, str(error)) from error
+
+
 def register_latent_routes(
     app: FastAPI,
     clock: Callable[[], datetime],
     database: Path | None,
     computer_use_database: Path | None = None,
 ) -> None:
+    configured = os.getenv("HOSPITALOS_LATENT_DB")
+    root = Path(os.getenv("XDG_STATE_HOME", str(Path.home() / ".local" / "state")))
+    db = database or (
+        Path(configured) if configured else root / "hospitalos" / "latent-research.sqlite"
+    )
+    archive = WorldArchive(db)
+
     @lru_cache(maxsize=1)
     def world() -> OnlineWorld:
-        if database is None:
-            configured = os.getenv("HOSPITALOS_LATENT_DB")
-            root = Path(os.getenv("XDG_STATE_HOME", str(Path.home() / ".local" / "state")))
-            db = Path(configured) if configured else root / "hospitalos" / "latent-research.sqlite"
-        else:
-            db = database
         db.parent.mkdir(parents=True, exist_ok=True)
         checkpoint = Path(learning.__file__).with_name("synthetic_initial.pt")
         if not checkpoint.is_file() or not checkpoint.with_name("flow_stay_weights.json").is_file():
-            raise HTTPException(
-                status_code=503,
-                detail=(
-                    "Prepare the synthetic checkpoint locally with "
-                    "python -m scripts.evaluate_latent_world --prepare-cockpit"
-                ),
-            )
-        return OnlineWorld(db, checkpoint)
+            raise ModelUnavailable("Missing model files")
+        return OnlineWorld(db, checkpoint, timeout=3)
+
+    def operational_archive(forecast_id: str) -> dict[str, Any] | None:
+        # Keep the operational publication path dependent on the configured model.
+        with model_errors():
+            return get_issue(world(), forecast_id)
 
     @app.post("/hybrid/latent/forecast")
     def forecast(request: ForecastRequest) -> dict[str, Any]:
-        try:
+        with model_errors():
             return world().forecast(request, clock())
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
 
     @app.post("/hybrid/latent/scenarios")
     def scenarios(
@@ -71,27 +104,18 @@ def register_latent_routes(
         received = instant(clock())
         # A retry gets a fresh time reference while its archived JSON remains immutable.
         response.headers["X-HospitalOS-Received-At"] = received.isoformat()
-        try:
-            local = world()
+        with model_errors():
+            response.headers["Cache-Control"] = "no-store"
             if idempotency_key is not None:
-                cached = previous_delivery(local, body, idempotency_key)
+                cached = previous_delivery(archive, body, idempotency_key)
                 if cached is not None:
                     return cached
             request, anchor = receive_request(body, received)
-            return issue(local, request, body, anchor, "live", received, idempotency_key, clock)
-        except RetryConflict as error:
-            raise HTTPException(status_code=409, detail=str(error)) from error
-        except ValidationError as error:
-            raise HTTPException(
-                status_code=422,
-                detail=error.errors(include_context=False, include_input=False, include_url=False),
-            ) from error
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
+            return issue(world(), request, body, anchor, "live", received, idempotency_key, clock)
 
     @app.post("/hybrid/latent/scenarios/replay")
     def replay(request: ScenarioRequest) -> dict[str, Any]:
-        try:
+        with model_errors():
             return issue(
                 world(),
                 request,
@@ -104,32 +128,30 @@ def register_latent_routes(
                 None,
                 clock,
             )
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
 
     @app.get("/hybrid/latent/scenarios/{forecast_id}")
     def read_scenario(forecast_id: str) -> dict[str, Any]:
-        archived = get_issue(world(), forecast_id)
+        with model_errors():
+            archived = get_issue(archive, forecast_id) if db.exists() else None
         if archived is None:
             raise HTTPException(status_code=404, detail="Unknown scenario forecast")
         return archived
 
     @app.get("/hybrid/latent/scenarios/{forecast_id}/outcome")
     def read_receipt(forecast_id: str) -> dict[str, Any] | None:
-        return world().receipt(forecast_id)
+        with model_errors():
+            return archive.receipt(forecast_id) if db.exists() else None
 
     @app.post("/hybrid/latent/outcome")
     def receive(request: Realization | ScenarioOutcome) -> dict[str, Any]:
-        try:
+        with model_errors():
             return world().ingest(request, clock())
-        except ValueError as error:
-            raise HTTPException(status_code=422, detail=str(error)) from error
 
     if computer_use_database is not None:
         register_computer_use_routes(
             app,
             clock,
             computer_use_database,
-            lambda forecast_id: get_issue(world(), forecast_id),
+            operational_archive,
             SqliteReference(lambda: world().path),
         )
