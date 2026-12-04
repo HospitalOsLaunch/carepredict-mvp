@@ -11,6 +11,10 @@ STEPS = HOURS * 2
 UNITS = (1.0, 1.0, 30.0)
 
 
+class ModelUnavailable(ValueError):
+    """Stored model material cannot be used for a new prediction."""
+
+
 class GraphWorld(nn.Module):
     def __init__(self, *, messages: bool = True, actions: bool = True, width: int = 20):
         super().__init__()

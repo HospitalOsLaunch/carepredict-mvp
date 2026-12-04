@@ -16,9 +16,19 @@ from hospitalos.operational.contract import instant
 from services.cu_sandbox import reference
 
 from .calibration import residual_history
-from .learning import OnlineWorld, decode_blob, encode_blob, load_net, scenario_channel
+from .learning import (
+    OnlineWorld,
+    WorldArchive,
+    archived_result,
+    decode_blob,
+    encode_blob,
+    load_net,
+    model_payload,
+    scenario_channel,
+)
+from .model import ModelUnavailable
 from .scenario_contract import OperationalControls, ScenarioRequest
-from .scenarios import explore, heads, select_plans, validate_scenario_heads
+from .scenarios import check_coefficients, explore, heads, select_plans, validate_scenario_heads
 from .shift_plan import shift_status
 
 
@@ -39,6 +49,16 @@ def bundle_id(graph_sha256: str, heads_sha256: str, calibration_sha256: str) -> 
     return _sha(_json([graph_sha256, heads_sha256, calibration_sha256]).encode())
 
 
+def _store_artifact(db: sqlite3.Connection, sha: str, blob: bytes) -> None:
+    inserted = db.execute("INSERT OR IGNORE INTO scenario_artifacts VALUES(?,?)", (sha, blob))
+    if not inserted.rowcount:
+        existing = db.execute(
+            "SELECT content FROM scenario_artifacts WHERE sha=?", (sha,)
+        ).fetchone()
+        if existing is None or existing[0] != blob:
+            raise ModelUnavailable("Archived artifact does not match its digest")
+
+
 def register_heads(
     world: OnlineWorld,
     hospital_id: str,
@@ -49,6 +69,7 @@ def register_heads(
     available_at: datetime,
 ) -> str:
     """Publish fitted coefficients for one local graph and scenario channel."""
+    check_coefficients(coefficients)
     trained, available = instant(trained_until), instant(available_at)
     if not channel or not (
         instant(datetime.fromisoformat(coefficients["available_from"])) <= available
@@ -68,12 +89,13 @@ def register_heads(
         if previous is not None:
             if previous != (trained.isoformat(), fingerprint):
                 raise ValueError("Conflicting coefficients at the same publication time")
+            _store_artifact(db, fingerprint, content)
             return fingerprint
         _, graph_at, state = world.weights(db, hospital_id)
-        current_sha = _sha(encode_blob(decode_blob(state)["weights"]))
+        current_sha = _sha(encode_blob(model_payload(state)["weights"]))
         if graph_sha256 != current_sha or trained < datetime.fromisoformat(graph_at):
             raise ValueError("Fitted heads require the declared graph at training time")
-        db.execute("INSERT OR IGNORE INTO scenario_artifacts VALUES(?,?)", (fingerprint, content))
+        _store_artifact(db, fingerprint, content)
         db.execute(
             "INSERT OR IGNORE INTO scenario_head_versions VALUES(?,?,?,?,?,?)",
             (*key, trained.isoformat(), fingerprint),
@@ -122,10 +144,10 @@ def receive_request(body: dict[str, Any], received: datetime) -> tuple[ScenarioR
     return req.model_copy(update={"context": context}), anchor
 
 
-def get_issue(world: OnlineWorld, fid: str) -> dict[str, Any] | None:
+def get_issue(world: WorldArchive, fid: str) -> dict[str, Any] | None:
     with closing(world.db()) as db:
         row = db.execute("SELECT result FROM scenario_issues WHERE id = ?", (fid,)).fetchone()
-    return json.loads(row[0]) if row else None
+    return archived_result(row[0], fid) if row else None
 
 
 def _source_json(source: dict[str, Any]) -> str:
@@ -156,18 +178,25 @@ def _cached(db: sqlite3.Connection, fid: str, packet_hash: str) -> dict[str, Any
         return None
     if row[0] != packet_hash:
         raise RetryConflict("Idempotency key already belongs to a different packet")
-    saved: dict[str, Any] | None = json.loads(row[1]) if row[1] is not None else None
-    return saved
+    return archived_result(row[1], fid) if row[1] is not None else None
 
 
-def previous_delivery(world: OnlineWorld, body: dict[str, Any], key: str) -> dict[str, Any] | None:
+def previous_delivery(world: WorldArchive, body: dict[str, Any], key: str) -> dict[str, Any] | None:
     if not 1 <= len(key) <= 160:
         raise ValueError("Idempotency-Key must contain 1 to 160 characters")
     origin = body.get("origin")
     if not isinstance(origin, dict) or not isinstance(origin.get("hospital_id"), str):
         return None
+    if not world.path.exists():
+        return None
     fid = _sha(_json(["live", origin["hospital_id"], ["retry", key]]).encode())
     with closing(world.db()) as db:
+        # A concurrent first request may still be creating the schema. issue()
+        # checks the key again after initialization and inside the commit transaction.
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='scenario_pending_keys'"
+        ).fetchone():
+            return None
         return _cached(db, fid, _sha(_source_json(body).encode()))
 
 
@@ -258,7 +287,7 @@ def issue(
             version, trained_at, model_bytes = prior
             weight_map = decode_blob(model_bytes)
         else:
-            weight_map = decode_blob(state)["weights"]
+            weight_map = model_payload(state)["weights"]
             model_bytes = encode_blob(weight_map)
         model_hash = _sha(model_bytes)
         fitted = None
@@ -279,8 +308,9 @@ def issue(
     else:
         horizon, published, head_hash, head_bytes = fitted
         if head_bytes is None or _sha(head_bytes) != head_hash:
-            raise ValueError("Registered coefficients do not match their archived artifact")
+            raise ModelUnavailable("Registered coefficients do not match their archived artifact")
         coefficients = json.loads(head_bytes)
+        check_coefficients(coefficients)
         provenance = {
             "heads_reference_graph_sha256": model_hash,
             "heads_trained_until": horizon,
@@ -338,7 +368,7 @@ def issue(
             (head_hash, head_bytes),
             (calibration_hash, calibration_bytes),
         ):
-            db.execute("INSERT OR IGNORE INTO scenario_artifacts VALUES(?,?)", (sha, blob))
+            _store_artifact(db, sha, blob)
         ready_at = instant(clock())
         if ready_at < received:
             raise ValueError("Server clock regressed during scenario calculation")

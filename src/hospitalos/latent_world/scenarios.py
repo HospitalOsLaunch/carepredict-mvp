@@ -18,7 +18,7 @@ from scipy.stats import binom, poisson  # type: ignore[import-untyped]
 from .action_flow import ActionFlowPaths
 from .calibration import intervals
 from .contract import Move, path_tensors, physical
-from .model import STEPS, GraphWorld
+from .model import STEPS, GraphWorld, ModelUnavailable
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
 from .shift_plan import delayed_transport, review_evidence, shift_evidence
 from .turnover import TurnoverPaths
@@ -27,11 +27,29 @@ Array = NDArray[np.float64]
 RESOURCES = ("waiting", "beds", "nursing_backlog")
 
 
+def check_coefficients(weights: dict[str, Any]) -> None:
+    # Validate the shared H4 inputs before caching, so replacing a bad file suffices.
+    try:
+        if datetime.fromisoformat(weights["available_from"]).utcoffset() is None:
+            raise ValueError("Missing time zone")
+        for key, size in (("arrivals", 5), ("stay", 4), ("admit", 4), ("work", 7)):
+            values = np.asarray(weights[key])
+            if values.shape != (size,) or not np.isfinite(values).all():
+                raise ValueError(key)
+        noise = weights["noise"]
+        if not isinstance(noise, (int, float)) or not np.isfinite(noise) or noise < 0:
+            raise ValueError("noise")
+        json.dumps(weights, allow_nan=False)
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise ModelUnavailable("Invalid H4 coefficients") from exc
+
+
 @lru_cache(maxsize=1)
 def heads() -> dict[str, Any]:
     result: dict[str, Any] = json.loads(
         Path(__file__).with_name("flow_stay_weights.json").read_text()
     )
+    check_coefficients(result)
     return result
 
 
