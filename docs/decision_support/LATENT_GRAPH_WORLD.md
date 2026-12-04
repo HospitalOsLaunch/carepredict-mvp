@@ -9,6 +9,8 @@ L’[adaptation locale MAIN-H4-11](LATENT_REGIME_ADAPTATION.md) teste l’arrêt
 
 Le [rejeu en cours de garde MAIN-H4-12](LATENT_INTRASHIFT.md) actualise la correction par demi-heure et compare les plans en pondérant sept hypothèses. Cette expérience reste hors ligne.
 
+La [sélection adaptative et la calibration des risques MAIN-H4-13](LATENT_ADAPTIVE_SELECTION.md) comparent trois experts et leurs mélanges sur des sites distincts. Le classement et le filtre de revue ne franchissent pas les critères proposés. Aucune activation.
+
 Un prototype de recherche raccordé à l’API et à l’onglet « Dynamique apprise » du cockpit local. Quatre heures de prévision, trois grandeurs par unité : file de patients, lits occupés, minutes de soins infirmiers en attente. Les valeurs sont des espérances, une occupation fractionnaire est donc possible. Les poids initiaux et les résultats proviennent entièrement de données synthétiques.
 
 Le [rejeu des délais restants](LATENT_RESIDUAL_DELAYS.md) ajoute en option des durées apprises pour le transport, l’aval SMR et le bionettoyage.
