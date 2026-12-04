@@ -573,9 +573,9 @@ def explore(
     mode = validate_scenario_heads(req, weights)
     tape = common_tape(req, weights)
     shift = req.shift_plan
-    # The shift contract fixes all nursing moves. Changing cleaning, a transport slot
-    # or the Monte Carlo seed cannot change GraphWorld's inputs.
-    latent = _flow_latent(req, model, (), mode) if shift else None
+    # Reuse the exact reference trajectory when GraphWorld inputs are unchanged.
+    # Repeated floating-point inference can otherwise perturb paired comparisons.
+    latent = _flow_latent(req, model, (), mode)
     reference = (
         shift.priority(shift.planned_unit_id, req.origin.at)
         if shift and shift.planned_unit_id
@@ -715,7 +715,16 @@ def explore(
         accepted = departure_actions.get(pid, ())
         affected = {offer_stays[key].id: offer_stays[key] for key in accepted}
         arr = (
-            simulate(req, model, moves, weights, tape, priority, accepted, latent=latent)
+            simulate(
+                req,
+                model,
+                moves,
+                weights,
+                tape,
+                priority,
+                accepted,
+                latent=None if moves else latent,
+            )
             if pid != "no_op" and (moves or priority or accepted)
             else baseline
         )
@@ -821,12 +830,11 @@ def explore(
                 check_tape,
                 cleaning_actions.get(name),
                 departure_actions.get(name, ()),
-                latent=latent,
+                latent=None if controls[name] else latent,
             )
             delta_check = wait_by_unit(audit, candidate[bridge:], initial_check) - check_wait
             _verify_wait_effects(run, audit, delta_check)
         if shift:
-            assert latent is not None
             review = _review_verified_shift(
                 req, model, weights, latent, candidates[0], tape, audit, check_tape
             )
