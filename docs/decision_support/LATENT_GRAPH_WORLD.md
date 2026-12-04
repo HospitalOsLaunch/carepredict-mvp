@@ -15,7 +15,7 @@ La [détection des ruptures et la recherche de combinaisons MAIN-H4-14](LATENT_R
 
 La [planification robuste et la révision à 30 minutes MAIN-H4-15](LATENT_ROBUST_REPLANNING.md) comparent quatre politiques dans trois régimes. Les révisions préservent les engagements. Le gain dans le régime le moins favorable reste à démontrer. Le rejeu demeure hors ligne.
 
-La [reprise sur observations et la recalibration MAIN-H4-16](LATENT_FLEXIBLE_REPLANNING.md) permettent de comparer des renforts de durée et d’intensité variables et de réviser les risques à chaque échéance. Le catalogue élargi augmente les choix admissibles à H4 sur trois sites. La politique recalibrée échoue aux critères proposés et reste hors ligne.
+La [reprise sur observations et la recalibration MAIN-H4-16](SHIFT16_REVISION.md) permettent de comparer des renforts de durée et d’intensité variables et de réviser les risques à chaque échéance. Le catalogue élargi augmente les choix admissibles à H4 sur trois sites. La politique recalibrée échoue aux critères proposés et reste hors ligne.
 
 Un prototype de recherche raccordé à l’API et à l’onglet « Dynamique apprise » du cockpit local. Quatre heures de prévision, trois grandeurs par unité : file de patients, lits occupés, minutes de soins infirmiers en attente. Les valeurs sont des espérances, une occupation fractionnaire est donc possible. Les poids initiaux et les résultats proviennent entièrement de données synthétiques.
 

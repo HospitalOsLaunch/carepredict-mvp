@@ -1,5 +1,7 @@
 # MAIN-H4-16 · Interventions flexibles, reprise sur observations et recalibration
 
+> **Version historique.** Les mesures et l’exemple ci-dessous concernent f21f0e8. Consulter le [rejeu corrigé du 5 décembre](SHIFT16_REVISION.md) pour les résultats de la version actuelle.
+
 **HospitalOS · 4 décembre 2026 · Recherche synthétique hors ligne · G2 NO-GO**
 
 Les trois mécanismes fonctionnent en rejeu. La politique complète échoue aux critères proposés à H4 et H8. Le catalogue élargi offre davantage de choix à quelques établissements. La resimulation change certaines décisions. La recalibration réduit fortement les interventions à H8 sans améliorer conjointement les deux prévisions de risque.

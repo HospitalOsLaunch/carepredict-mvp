@@ -178,7 +178,7 @@ def restore(folder: Path, name: str) -> tuple[GraphWorld, dict[str, Any], Resour
         raise ValueError("Invalid message parameters")
     net.load_state_dict({**net.state_dict(), **payload["adapter"]})
     net.bind(weights)
-    return base, weights, net.eval()
+    return net.base, weights, net.eval()
 
 
 def fit(folder: Path, previous: Path, output: Path) -> None:

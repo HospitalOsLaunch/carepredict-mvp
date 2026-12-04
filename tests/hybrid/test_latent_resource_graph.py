@@ -230,3 +230,26 @@ def test_reliability_includes_endpoints_and_weights_sites() -> None:
     assert result["mean_absolute_bin_gap"] == pytest.approx(0.15)
     with pytest.raises(ValueError):
         reliability(p, freq + 1, weights)
+
+
+def test_adapter_owns_frozen_snapshot_and_rejects_unbound_intervals() -> None:
+    from hospitalos.latent_world.scenarios import explore
+
+    base = GraphWorld().train()
+    param = next(base.parameters())
+    original = param.detach().clone()
+    net = ResourceGraph(base).eval()
+    assert base.training and param.requires_grad
+    assert not any(p.requires_grad for p in net.base.parameters())
+    with torch.no_grad():
+        param.add_(1)
+    torch.testing.assert_close(next(net.base.parameters()), original)
+    req = request(9300).model_copy(update={"samples": 8, "flow_readout": "full_state"})
+    weights = heads()
+    net.bind(weights)
+    errors = [np.zeros((req.steps, len(req.origin.wards), 3)) for _ in range(16)]
+    with pytest.raises(ValueError, match="external residuals"):
+        explore(req, net.base, 0, weights, resource_graph=net, residuals=errors)
+    result = explore(req, net.base, 0, weights, resource_graph=net)
+    assert result["interval_source"] == "scenario_draws"
+    assert not any(result["plans"][0]["calibration_origins_by_lead"])

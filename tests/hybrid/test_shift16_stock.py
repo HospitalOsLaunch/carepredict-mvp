@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from hospitalos.latent_world.model import GraphWorld
-from hospitalos.latent_world.scenarios import heads
+from hospitalos.latent_world.scenarios import common_tape, heads
 from hospitalos.latent_world.turnover import TurnoverPaths
 from scripts.latent_residual_fit import Policy
 from scripts.latent_resource_training_data import Plan
@@ -103,3 +103,64 @@ def test_conditional_only_tape_avoids_unneeded_origin_calendar(stock: Stocks) ->
     x, y, _ = stock.restart(plans, prefix, runner.tape)
     np.testing.assert_array_equal(a, x)
     np.testing.assert_array_equal(b, y)
+
+
+def test_known_release_is_a_lower_bound_for_reassignment() -> None:
+    from datetime import timedelta
+
+    from hospitalos.latent_world.scenario_contract import ScenarioRequest
+
+    raw = request(SMOKE).model_dump()
+    at = raw["origin"]["at"]
+    t = raw["bed_turnover"]
+    active, waiting = t["jobs"][0], t["jobs"][3]
+    active.update(started_at=at, expected_ready_at=at + timedelta(minutes=29))
+    t.update(teams=1, jobs=[active, waiting])
+    t["service_minutes"][waiting["unit_id"]] = 40.0
+    req = ScenarioRequest.model_validate(raw)
+    stock = Stocks(Replay(req, Policy(GraphWorld(), heads())))
+    w = (-1, 0.0, 0.0)
+    prefix = np.zeros((1, 3, 8))
+    u = stock.units.index(waiting["unit_id"])
+    prefix[0, u, 6] = 1
+    state = stock._reconstruct(prefix, w)
+    assert state == ((), ((69.0, u),))
+    state, counts = stock._transition(state, w, 1, 0, 0, 0)
+    assert counts[u] == 1
+    assert stock._transition(state, w, 2, 0, 0, 0)[1][u] == 0
+
+    active["expected_ready_at"] = at + timedelta(minutes=45)
+    req = ScenarioRequest.model_validate(raw)
+    stock = Stocks(Replay(req, Policy(GraphWorld(), heads())))
+    with pytest.raises(ValueError, match="known team release"):
+        stock._reconstruct(prefix, w)
+    prefix[0, stock.units.index(active["unit_id"]), 6] = 1
+    prefix[0, u, 6] = 0
+    with pytest.raises(ValueError, match="No team"):
+        stock._reconstruct(prefix, w)
+
+
+def test_every_consistent_prefix_recovers_the_exact_calendar(stock: Stocks) -> None:
+    rng = np.random.default_rng(720)
+    for w in ((-1, 0.0, 0.0), (2, 30.0, 120.0)):
+        prefix = np.zeros((16, 3, 8))
+        state = stock.initial
+        for h in range(16):
+            exits = rng.binomial(2, 0.18, 3).tolist()
+            state, blocked = stock._transition(state, w, h, *exits)
+            prefix[h, :, 5] = exits
+            prefix[h, :, 6] = blocked
+            assert stock._reconstruct(prefix[: h + 1], w) == state
+
+
+def test_restart_continuity_across_development_origins() -> None:
+    from scripts.shift16_world import TEST
+
+    w = (-1, 0.0, 0.0)
+    for site in TEST:
+        req = request(site)
+        stock = Stocks.from_tape(req, Policy(GraphWorld(), heads()), common_tape(req, heads()))
+        state, blocked = stock._transition(stock.initial, w, 0, 0, 0, 0)
+        prefix = np.zeros((1, 3, 8))
+        prefix[0, :, 6] = blocked
+        assert stock._reconstruct(prefix, w) == state

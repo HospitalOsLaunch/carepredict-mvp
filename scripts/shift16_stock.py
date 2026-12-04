@@ -117,34 +117,58 @@ class Stocks:
         units = [u for _, u in wait + busy]
         return (tuple(wait), tuple(sorted(busy))), (units.count(0), units.count(1), units.count(2))
 
-    def _reconstruct(self, prefix: Array, w: Window) -> Queue:
-        """Reconcile FIFO jobs against each observed dirty count.
+    def _reconcile(self, state: Queue, row: Array, stop: float) -> Queue:
+        """A count innovation reveals completions, but not their order or times.
 
-        Inferred exits arrive midway through their interval. Within each ward
-        consume active jobs first, then oldest waiting jobs. Infer starts on
-        free teams at the midpoint. Keep initial known ETAs. A job still dirty
-        past its inferred finish gets one residual minute, not a new service.
+        Preserve known release times. Attribute observed completions to active
+        jobs first, then FIFO. Give no service credit to unobserved starts until
+        the receipt boundary. This conservative imputation can delay a forecast.
         """
-        wait, busy = map(list, self.initial)
+        wait, busy = map(list, state)
+        # Only the initial calendar contains externally dated engagements.
+        protected = [job for job in self.initial[1] if job[0] > stop]
+        for job in protected:
+            busy.remove(job)
+        completed_waiting = False
+        for u in range(3):
+            wait.extend([(stop, u)] * int(row[u, 5]))
+            remaining = int(row[u, 6]) - sum(v == u for _, v in protected)
+            if remaining < 0:
+                raise ValueError("Observed completion precedes a known team release")
+            completed = sum(v == u for _, v in wait + busy) - remaining
+            if completed < 0:
+                raise ValueError("More dirty beds than prior stock and exits")
+            for jobs in (busy, wait):
+                for job in jobs.copy():
+                    if completed and job[1] == u:
+                        jobs.remove(job)
+                        completed -= 1
+                        completed_waiting |= jobs is wait
+
+        if completed_waiting:
+            if sum(t >= stop for t, _ in self.initial[1]) >= self.teams:
+                raise ValueError("No team could have completed a waiting job")
+            # A waiting completion proves at least one team was free. If all
+            # are still assigned, one *inferred* start was wrong. Return that
+            # job to the queue, ahead of the newly reported exits.
+            if len(protected) + len(busy) == self.teams:
+                _, u = busy.pop()
+                wait.append((stop - 30, u))
+                wait.sort()
+        active = protected + [(max(t, stop + 1), u) for t, u in busy]
+        return tuple(wait), tuple(sorted(active))
+
+    def _reconstruct(self, prefix: Array, w: Window) -> Queue:
+        """Replay the same dated event clock as the forecast, one receipt at a time."""
+        state = self.initial
         for h, row in enumerate(prefix):
-            stop = float((h + 1) * 30)
-            mid = stop - 15
-            for u in range(3):
-                wait.extend([(mid, u)] * int(row[u, 5]))
-                n = sum(v == u for _, v in wait + busy) - int(row[u, 6])
-                if n < 0:
-                    raise ValueError("More dirty beds than prior stock and exits")
-                for jobs in (busy, wait):
-                    for job in jobs.copy():
-                        if n and job[1] == u:
-                            jobs.remove(job)
-                            n -= 1
-            while wait and len(busy) < self.teams:
-                _, u = wait.pop(_pick(wait, self._priority(w, mid)))
-                busy.append((mid + self.duration[u], u))
-            busy.sort()
-        now = 30.0 * len(prefix)
-        return tuple(wait), tuple(sorted((max(t, now + 1), u) for t, u in busy))
+            exits = row[:, 5]
+            expected, counts = self._step(state, w, h, int(exits[0]), int(exits[1]), int(exits[2]))
+            if np.array_equal(counts, row[:, 6]):
+                state = expected
+            else:
+                state = self._reconcile(state, row, float((h + 1) * 30))
+        return state
 
     def _cleaner(self, plans: list[Plan], prefix: Array) -> Callable[[int, Array], Array]:
         windows = [self._window(p.cleaning) for p in plans]

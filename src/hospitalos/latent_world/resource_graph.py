@@ -7,6 +7,7 @@ logits are auxiliary predictions, never permission to allocate an asset.
 from __future__ import annotations
 
 import json
+from copy import deepcopy
 from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 
@@ -230,7 +231,9 @@ class ResourceGraph(nn.Module):
 
     def __init__(self, base: GraphWorld, *, topology_only: bool = False):
         super().__init__()
-        self.base = base.requires_grad_(False)
+        # Freezing and switching the adapter to eval must never mutate a
+        # caller-owned graph that may still be updating its local weights.
+        self.base = deepcopy(base).requires_grad_(False)
         self.topology_only = topology_only
         self._heads: str | None = None
         width = base.encoder.hidden_size

@@ -242,3 +242,7 @@ cmp "$out/viewer.html" "$run/viewer.html"
 ```
 
 Pour reconstruire les futurs de contrôle, lancer `python -m scripts.intrashift_data --output "$out/data"` et utiliser ce chemin lors de l’évaluation et du contrôle. Les empreintes dépendent des fichiers et de leur sérialisation. Les résultats de MAIN-H4-11 gardent leur propre manifeste. La prise en charge des observations partielles modifie l’empreinte du code partagé. Pour retrouver exactement les empreintes historiques, utiliser le commit de l’étape correspondante.
+
+### Contrôle des lits au raccord des observations
+
+Le journal `intrashift-prefix-v2` vérifie par unité que les lits à nettoyer ne dépassent jamais le stock précédent augmenté des sorties. Il faut réimporter les observations historiques dans cette version avant de réutiliser les estimations. Les anciens scores restent isolés. Si une observation en attente empêche de compléter une séquence, `append_many(..., correct_pending=True)` autorise sa correction avec une réception strictement ultérieure. Le journal garde la version antérieure et refuse de modifier une observation déjà utilisée.
