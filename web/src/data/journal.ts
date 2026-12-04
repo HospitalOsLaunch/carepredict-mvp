@@ -175,7 +175,8 @@ const watch = (l: Listener) => { listeners.add(l); return () => { listeners.dele
 
 export function afterSave(fn: () => void) {
   if (!shared || sync === "ready") fn();
-  else if (sync === "saving") acknowledged = fn;
+  // Only the synchronous action that staged this batch can claim its acknowledgement.
+  else if (sync === "saving" && staged) acknowledged = fn;
 }
 
 async function exchange(site: string, body?: string) {
@@ -348,6 +349,10 @@ function update(id: string, change: (r: DecisionRecord) => DecisionRecord | null
 }
 
 export const journal = {
+  get saving() {
+    return shared && sync === "saving";
+  },
+
   get storageOk() {
     return storageOk;
   },

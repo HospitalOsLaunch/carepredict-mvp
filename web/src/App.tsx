@@ -108,7 +108,7 @@ function useShortcuts(
 ) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
+      if (journal.saving || e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented) return;
       const t = e.target instanceof HTMLElement ? e.target : null;
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
       if (t?.closest('[role="listbox"], dialog[open], [data-cu-player]')) return;
@@ -359,7 +359,7 @@ export function App() {
           </button>
         </form>
       </dialog>
-      <Toast toast={toast} onDone={clearToast} />
+      <Toast toast={shared && sync !== "ready" ? null : toast} onDone={clearToast} />
     </div>
   );
 }
