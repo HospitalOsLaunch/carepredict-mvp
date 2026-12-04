@@ -163,3 +163,23 @@ def test_actions_recommend_route_contract() -> None:
     assert payload["opportunity"]["services_at_risk"] == 1
     assert payload["recommendations"]
     assert payload["recommendations"][0]["status"] == "proposed"
+
+
+def test_recommendations_are_scoped_to_hospital_and_forecast_instant() -> None:
+    from datetime import timedelta, timezone
+
+    engine = RecommendationEngine(
+        forecast_service=FakeForecastService(),
+        feature_fetcher=FakeFetcher(),
+        threshold_provider=StaticThresholdProvider(1600.0),
+    )
+
+    def ids(site: str, at: datetime) -> set[str]:
+        result = engine.recommend(facility_id=site, services=["urg-001"], origin=at, horizon_h=6)
+        return {item.id for item in result.recommendations}
+
+    at = datetime(2025, 7, 8, tzinfo=UTC)
+    first = ids("a", at)
+    assert first and first == ids("a", at.astimezone(timezone(timedelta(hours=2))))
+    assert first.isdisjoint(ids("b", at))
+    assert first.isdisjoint(ids("a", at + timedelta(hours=1)))

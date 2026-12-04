@@ -8,6 +8,7 @@ for a later gate: an optimizer can plug in here without changing ``engine.py``.
 from __future__ import annotations
 
 import hashlib
+import json
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -37,6 +38,8 @@ class ForecastContext:
     hours_above_threshold: int
     total_excess_siips: float
     forecast: tuple[ForecastPoint, ...]
+    hospital_id: str = ""
+    origin_utc: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -80,9 +83,17 @@ class RuleBasedScorer:
         raw_score = abs(projected_impact) * candidate.feasibility / max(candidate.cost, 1e-6)
         normalized = max(0.0, min(1.0, raw_score / max(ctx.threshold * 0.08, 1.0)))
         severity = severity_from_context(ctx)
-        stable_hash = hashlib.sha1(
-            f"{ctx.service_id}:{candidate.lever}:{ctx.peak_step}:{ctx.horizon_h}".encode()
-        ).hexdigest()[:10]
+        identity = [
+            ctx.hospital_id,
+            ctx.origin_utc,
+            ctx.service_id,
+            candidate.lever,
+            ctx.peak_step,
+            ctx.horizon_h,
+        ]
+        stable_hash = hashlib.sha256(
+            json.dumps(identity, separators=(",", ":")).encode()
+        ).hexdigest()
         return ScoredAction(
             id=f"rec_{stable_hash}",
             service_id=ctx.service_id,

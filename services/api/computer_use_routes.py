@@ -19,6 +19,7 @@ from services.cu_sandbox import decisions, pressure, replay
 from services.cu_sandbox.ledger import Ledger, Refused
 from services.cu_sandbox.reference import Reference, Unavailable
 from services.cu_sandbox.workflows import CASES, CLEANING, MODEL, layout
+from services.site_storage import SiteStorage
 
 PRIVATE = {
     "Cache-Control": "private, no-store",
@@ -52,12 +53,21 @@ class DeskControl(BaseModel):
     target: str = Field(min_length=1, max_length=32)
 
 
+def register_workshop_site(app: FastAPI, site: SiteStorage) -> None:
+    @app.get("/hybrid/cu/site")
+    def workshop_site() -> dict[str, str]:
+        return {"hospital_id": site.hospital, "scope": "synthetic_desk_only"}
+
+
 def create_workshop_app() -> FastAPI:
     """Local opt-in for the four synthetic jobs; no H4 archive, credentials or hospital API."""
-    database = os.environ.get("HOSPITALOS_CU_DB")
+    site = SiteStorage.optional()
+    database = str(site.database("exercise-ledger")) if site else os.environ.get("HOSPITALOS_CU_DB")
     if not database:
         raise RuntimeError("HOSPITALOS_CU_DB doit désigner une base dédiée au bac à sable.")
     app = FastAPI(title="HospitalOS · Atelier synthétique")
+    if site is not None:
+        register_workshop_site(app, site)
     register_computer_use_routes(app, lambda: datetime.now(UTC), Path(database), lambda _: None)
     return app
 
