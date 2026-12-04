@@ -9,6 +9,7 @@ from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi.testclient import TestClient
 
 from scripts.latent_flow_benchmark import make_requests, meter
@@ -170,3 +171,117 @@ def test_pilot_loan_keeps_its_appointment_and_expires_before_receipt(tmp_path: P
                 assert result["elapsed_candidate_ids"] == [proposal.id]
                 assert set(plans) == {"no_op"}
             assert client.get(f"{endpoint}/{result['forecast_id']}").json() == result
+
+
+def test_archive_and_same_delivery_survive_restart_without_weights(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hospitalos.latent_world import learning
+
+    req = make_requests(181, 1, 87)[0]
+    body = req.model_dump(mode="json")
+    now = req.origin.at
+    db = tmp_path / "archive #1.sqlite"
+    url = "/hybrid/latent/scenarios"
+    key = {"Idempotency-Key": "same"}
+    with TestClient(create_app(clock=lambda: now, latent_database=db)) as client:
+        assert client.get(url + "/unknown").status_code == 404
+        assert not db.exists()
+        saved = client.post(url, json=body, headers=key).json()
+    real = learning.__file__
+    monkeypatch.setattr(learning, "__file__", str(tmp_path / "missing.py"))
+    with TestClient(create_app(clock=lambda: now, latent_database=db)) as client:
+        now += timedelta(hours=5)
+        assert client.get(url + "/" + saved["forecast_id"]).json() == saved
+        retry = client.post(url, json=body, headers=key)
+        assert retry.json() == saved
+        assert retry.headers["X-HospitalOS-Received-At"] == now.isoformat()
+        assert client.post(url, json={**body, "samples": 999}, headers=key).status_code == 409
+        now = req.origin.at
+        new = {"Idempotency-Key": "new"}
+        failed = client.post(url, json=body, headers=new)
+        assert failed.status_code == 503 and "Retry-After" not in failed.headers
+        assert str(tmp_path) not in failed.text
+        monkeypatch.setattr(learning, "__file__", real)
+        assert client.post(url, json=body, headers=new).status_code == 200
+
+
+def test_busy_database_and_damaged_artifact_never_publish_partial_forecast(tmp_path: Path) -> None:
+    from contextlib import closing
+
+    req = make_requests(181, 1, 87)[0]
+    body = req.model_dump(mode="json")
+    db = tmp_path / "state"
+    url = "/hybrid/latent/scenarios"
+    key = {"Idempotency-Key": "retry"}
+    with TestClient(create_app(clock=lambda: req.origin.at, latent_database=db)) as client:
+        first = client.post(url, json=body).json()
+        with closing(sqlite3.connect(db)) as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            busy = client.post(url, json=body, headers=key)
+            assert busy.status_code == 503 and busy.headers["Retry-After"] == "1"
+            conn.rollback()
+            sha = first["graph_sha256"]
+            blob = conn.execute(
+                "SELECT content FROM scenario_artifacts WHERE sha=?", (sha,)
+            ).fetchone()[0]
+            conn.execute("UPDATE scenario_artifacts SET content=X'00' WHERE sha=?", (sha,))
+            conn.commit()
+            damaged = client.post(url, json=body, headers=key)
+            assert damaged.status_code == 503 and "Retry-After" not in damaged.headers
+            assert conn.execute("SELECT count(*) FROM scenario_issues").fetchone() == (1,)
+            assert client.get(url + "/" + first["forecast_id"]).json() == first
+            conn.execute("UPDATE scenario_artifacts SET content=? WHERE sha=?", (blob, sha))
+            conn.commit()
+            repaired = client.post(url, json=body, headers=key)
+            assert repaired.status_code == 200
+            assert client.post(url, json=body, headers=key).json() == repaired.json()
+            assert conn.execute("SELECT count(*) FROM scenario_issues").fetchone() == (2,)
+
+
+def test_broken_checkpoint_and_coefficients_recover_without_restarting(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from hospitalos.latent_world import learning, scenarios
+
+    req = make_requests(181, 1, 87)[0]
+    body = req.model_dump(mode="json")
+    url = "/hybrid/latent/scenarios"
+    original = Path(learning.__file__).parent
+    checkpoint = tmp_path / "synthetic_initial.pt"
+    coefficients = tmp_path / "flow_stay_weights.json"
+    checkpoint.write_bytes(b"")
+    coefficients.write_text("{}")
+    monkeypatch.setattr(learning, "__file__", str(tmp_path / "learning.py"))
+    monkeypatch.setattr(scenarios, "__file__", str(tmp_path / "scenarios.py"))
+    scenarios.heads.cache_clear()
+    try:
+        with TestClient(
+            create_app(clock=lambda: req.origin.at, latent_database=tmp_path / "db")
+        ) as client:
+            assert client.post(url, json=body).status_code == 503
+            checkpoint.write_bytes((original / checkpoint.name).read_bytes())
+            assert client.post(url, json=body).status_code == 503
+            coefficients.write_bytes((original / coefficients.name).read_bytes())
+            assert client.post(url, json=body).status_code == 200
+    finally:
+        scenarios.heads.cache_clear()
+
+
+def test_mismatched_archived_result_is_neither_served_nor_recomputed(tmp_path: Path) -> None:
+    from contextlib import closing
+
+    req = make_requests(181, 1, 87)[0]
+    body = req.model_dump(mode="json")
+    url = "/hybrid/latent/scenarios"
+    key = {"Idempotency-Key": "stable"}
+    db = tmp_path / "state"
+    with TestClient(create_app(clock=lambda: req.origin.at, latent_database=db)) as client:
+        saved = client.post(url, json=body, headers=key).json()
+        wrong = json.dumps({**saved, "forecast_id": "different"})
+        with closing(sqlite3.connect(db)) as conn:
+            conn.execute("UPDATE scenario_issues SET result=?", (wrong,))
+            conn.commit()
+            assert client.get(url + "/" + saved["forecast_id"]).status_code == 503
+            assert client.post(url, json=body, headers=key).status_code == 503
+            assert conn.execute("SELECT result FROM scenario_issues").fetchall() == [(wrong,)]

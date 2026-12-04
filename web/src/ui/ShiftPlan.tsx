@@ -203,8 +203,8 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
         let receiptClock: ReceiptClock | undefined;
         const requestStarted = performance.now();
         const wallStarted = Date.now();
-        const response = live ? await api.latentScenarios(body, delivery.current!.key, at => {
-          if (isTimestamp(at)) receiptClock = {serverTime: Date.parse(at), requestStarted, wallStarted};
+        const response = live ? await api.latentScenarios(body, delivery.current!.key, (at, start) => {
+          if (isTimestamp(at)) receiptClock = {serverTime: Date.parse(at), ...(start ?? {requestStarted, wallStarted})};
         }) : await api.replayLatentScenarios(body);
         if (!response.shift_plan) throw new Error("Cette version de l’API ne prend pas en charge le plan de garde.");
         const task = live && sandbox
@@ -222,6 +222,7 @@ function ShiftEditor({ packet, synthetic }: { packet: Packet; synthetic: boolean
         : e instanceof ApiError && e.status === 409 ? "Un plan initial est déjà consigné pour ces unités et ce créneau."
         : e instanceof ApiError && e.status === 422 && e.detail.includes("shift window has already started") ? "Le créneau a déjà commencé. Le plan consigné reste la référence."
         : e instanceof ApiError && e.status === 422 ? "Point lits refusé. Vérifiez les horaires, les deux unités et la disponibilité des informations."
+        : e instanceof ApiError && e.status === 503 ? e.detail
         : e instanceof ApiError || e instanceof TypeError ? "La comparaison nécessite l’API locale du world model et ses poids synthétiques."
         : e instanceof Error ? e.message : "La comparaison n’a pas abouti.");
     } finally { setBusy(false); }
