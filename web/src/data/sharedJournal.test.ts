@@ -25,9 +25,17 @@ it.each([200, 409])("only presents an acknowledged write as saved (%i)", async s
   await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
   expect(result.current.records).toEqual([]);
   expect(confirmed).not.toHaveBeenCalled();
+  expect(journal.saving).toBe(true);
+  const ignored = vi.fn();
+  act(() => {
+    journal.act(record.id, "note", record.proposedAt, { note: "ignored while saving" });
+    afterSave(ignored);
+  });
   expect(JSON.parse(request.mock.calls[1]![1].body)).toMatchObject({ hospital, revision: 0, put: [record] });
   finish(Response.json({ hospital, revision: 1, records: [record] }, { status }));
   await waitFor(() => expect(result.current.state).toBe(status === 200 ? "ready" : "failed"));
+  expect(ignored).not.toHaveBeenCalled();
+  expect(journal.saving).toBe(false);
   expect(confirmed).toHaveBeenCalledTimes(status === 200 ? 1 : 0);
   expect(result.current.records).toEqual(status === 200 ? [record] : []);
   expect(localStorage.getItem("hospitalos.journal.v2.api-live")).toBeNull();
