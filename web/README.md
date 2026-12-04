@@ -143,3 +143,5 @@ puis Vite dans un autre terminal avec `cd web && npm run dev`. Avec Playwright P
 Chromium installés, exécuter `python web/dev/check_shared_journal.py` depuis la racine.
 Le test valide une proposition fictive puis vérifie sa présence dans une deuxième session,
 avant et après rechargement. La variable facultative `CHROMIUM_PATH` désigne le navigateur.
+
+Pour exécuter deux cockpits indépendants, consulter [Isolation des établissements](../docs/SITE_ISOLATION.md).

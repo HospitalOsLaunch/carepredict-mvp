@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
-from datetime import datetime, timedelta
+from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime, timedelta
 
 from services.api.dependencies.feature_window_fetcher import TimescaleFeatureWindowFetcher
 from services.api.recommend.drivers import recommendation_explanation
@@ -62,6 +62,9 @@ class RecommendationEngine:
         horizon_h: int,
     ) -> RecommendationResult:
         """Return ranked recommendations for at-risk services."""
+        if not facility_id or origin.utcoffset() is None:
+            raise ValueError("Expected a facility and a timezone-aware forecast origin")
+        origin_utc = origin.astimezone(UTC).isoformat()
         scored: list[tuple[ScoredAction, ForecastContext]] = []
         contexts: list[ForecastContext] = []
         for service_id in services:
@@ -87,6 +90,7 @@ class RecommendationEngine:
                 threshold=threshold,
                 raw_forecast=raw_forecast,
             )
+            ctx = replace(ctx, hospital_id=facility_id, origin_utc=origin_utc)
             if ctx.hours_above_threshold <= 0:
                 continue
             contexts.append(ctx)

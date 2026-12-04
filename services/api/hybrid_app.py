@@ -14,18 +14,32 @@ from datetime import UTC, datetime
 from pathlib import Path
 from sqlite3 import OperationalError
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
 
 from hospitalos.hybrid.live_models import LiveSnapshot, PlanningOptions, ShadowEpisode
 from hospitalos.hybrid.live_store import LiveStore
 from hospitalos.hybrid.planning import Plan, PlanRequest, plan
 from hospitalos.operational.dynamics_service import DynamicsRequest, DynamicsResult, assess_dynamics
 from hospitalos.operational.observation_journal import ClockRegression, ObservationJournal
+from services.api.computer_use_routes import register_workshop_site
 from services.api.decision_journal import register_journal
 from services.api.dynamics_observation import register_observation_routes
 from services.api.latent_routes import register_latent_routes
 from services.api.observation_feed import ObservationFeed
 from services.api.observation_monitor import register_monitor
+from services.site_storage import SiteStorage
+
+
+def check_site(value: object, hospital: str) -> None:
+    """Check nested origins, observations and outcomes before any archive lookup."""
+    if isinstance(value, dict):
+        if "hospital_id" in value and value["hospital_id"] != hospital:
+            raise HTTPException(409, "Observation belongs to another hospital")
+        for child in value.values():
+            check_site(child, hospital)
+    elif isinstance(value, list):
+        for child in value:
+            check_site(child, hospital)
 
 
 def create_app(
@@ -35,6 +49,7 @@ def create_app(
     observation_journal: ObservationJournal | None = None,
     observation_inbox: Path | None = None,
     close_observation_journal: bool = False,
+    site_root: Path | None = None,
     decision_database: Path | None = None,
     latent_database: Path | None = None,
     computer_use_database: Path | None = None,
@@ -43,6 +58,35 @@ def create_app(
         raise ValueError("The local API only accepts a shadow-mode store")
     if observation_inbox is not None and observation_journal is None:
         raise ValueError("Observation intake needs a persistent journal")
+    site: SiteStorage | None = None
+    if site_root is not None:
+        if live is None:
+            raise ValueError("A site instance requires a LiveStore")
+        if any(
+            value is not None
+            for value in (
+                observation_journal,
+                observation_inbox,
+                decision_database,
+                latent_database,
+                computer_use_database,
+            )
+        ):
+            raise ValueError("Site instances derive all stores from site_root")
+        site = SiteStorage.open(site_root, live.policy.hospital_id)
+        decision_database = site.database("decisions")
+        latent_database = site.database("world")
+        observation_journal = ObservationJournal(site.database("observations"))
+        close_observation_journal = True
+
+    async def site_boundary(request: Request) -> None:
+        if site is not None and request.method == "POST" and await request.body():
+            try:
+                body = await request.json()
+            except (ValueError, UnicodeError) as exc:
+                raise HTTPException(422, "Expected JSON") from exc
+            check_site(body, site.hospital)
+
     feed = (
         ObservationFeed(observation_inbox, observation_journal)
         if observation_inbox is not None and observation_journal is not None
@@ -65,7 +109,10 @@ def create_app(
                     observation_journal.close()
 
     app = FastAPI(
-        title="HospitalOS Hybrid MVP - local prototype", version="0.2.0", lifespan=lifespan
+        title="HospitalOS Hybrid MVP - local prototype",
+        version="0.2.0",
+        lifespan=lifespan,
+        dependencies=[Depends(site_boundary)] if site else [],
     )
     if live is not None:
         configured = os.environ.get("HOSPITALOS_DECISION_DB")
@@ -102,7 +149,10 @@ def create_app(
 
     @app.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok", "mode": "local_prototype_no_external_execution"}
+        result = {"status": "ok", "mode": "local_prototype_no_external_execution"}
+        if site is not None:
+            result["hospital_id"] = site.hospital
+        return result
 
     if live is not None:
 
@@ -140,6 +190,14 @@ def create_observation_app() -> FastAPI:
 
 def create_computer_use_app() -> FastAPI:
     """ASGI factory for the isolated synthetic desk; never use a hospital connector."""
+    site = SiteStorage.optional()
+    if site is not None:
+        workshop = create_app(
+            latent_database=site.database("exercise-world"),
+            computer_use_database=site.database("exercise-ledger"),
+        )
+        register_workshop_site(workshop, site)
+        return workshop
     database = os.environ.get("HOSPITALOS_CU_DB")
     if not database or database == ":memory:":
         raise ValueError("HOSPITALOS_CU_DB must name a persistent SQLite file")

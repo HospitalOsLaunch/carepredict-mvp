@@ -24,6 +24,7 @@ from services.cu_sandbox.ledger import Ledger
 from services.cu_sandbox.navigation import prepare as prepare_navigation
 from services.cu_sandbox.replay import image_ok
 from services.cu_sandbox.workflows import CASES, CLEANING, TARGETS, layout
+from services.site_storage import SiteStorage
 
 # Fail closed if the recordable DOM stops being the fixed synthetic desk.
 SURFACE = """(el, spec) => {
@@ -61,6 +62,15 @@ class PlaywrightDesk:
         self.playwright: Any = None
         self.browser: Any = None
         self.page: Any = None
+
+    def check_site(self, hospital: str) -> None:
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+        with opener.open(self.base_url + "/hybrid/cu/site", timeout=5) as response:
+            if json.loads(response.read()) != {
+                "hospital_id": hospital,
+                "scope": "synthetic_desk_only",
+            }:
+                raise ValueError("Le poste synthétique ne correspond pas à cet établissement.")
 
     def _bind(self, episode: str, token: str) -> None:
         self.desk_url = f"{self.base_url}/hybrid/cu/desk/{quote(episode, safe='')}"
@@ -196,10 +206,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--once", action="store_true", help="Process one approved episode")
     args = parser.parse_args()
-    database = os.environ.get("HOSPITALOS_CU_DB")
+    site = SiteStorage.optional()
+    database = str(site.database("exercise-ledger")) if site else os.environ.get("HOSPITALOS_CU_DB")
     base_url = os.environ.get("HOSPITALOS_CU_BASE_URL")
     if not database or not base_url:
-        raise SystemExit("HOSPITALOS_CU_DB and HOSPITALOS_CU_BASE_URL are required")
+        raise SystemExit("Configure a site or HOSPITALOS_CU_DB, and HOSPITALOS_CU_BASE_URL")
     from datetime import UTC, datetime
 
     ledger = Ledger(Path(database), lambda: datetime.now(UTC))
@@ -208,6 +219,8 @@ def main() -> None:
     episodes = ledger.approved()
     if not episodes:
         return
+    if site is not None:
+        PlaywrightDesk(base_url).check_site(site.hospital)
     for episode in episodes:
         # Receipt recovery must work even during a model outage. The atomic claim in execute
         # independently checks the current phase and disallows writing on a readback lease.

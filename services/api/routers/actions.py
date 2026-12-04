@@ -225,34 +225,34 @@ class ActionStore:
                     cur.execute(
                         """
                         UPDATE actions.recommendations
-                        SET hospital_id = %s,
-                            service_id = %s,
-                            lever = %s,
-                            severity = %s,
+                        SET severity = %s,
                             score = %s,
                             projected_impact_siips = %s,
                             updated_at = now()
-                        WHERE recommendation_id = %s
+                        WHERE recommendation_id = %s AND hospital_id = %s
+                          AND service_id = %s AND lever = %s
                         """,
                         (
-                            hospital_id,
-                            recommendation.service_id,
-                            recommendation.lever,
                             recommendation.severity,
                             recommendation.score,
                             recommendation.projected_impact_siips,
                             recommendation.id,
+                            hospital_id,
+                            recommendation.service_id,
+                            recommendation.lever,
                         ),
                     )
+                    if cur.rowcount != 1:
+                        raise ValueError("Recommendation identity conflict")
             if not recommendations:
                 return {}
             cur.execute(
                 """
                 SELECT recommendation_id, status
                 FROM actions.recommendations
-                WHERE recommendation_id = ANY(%s)
+                WHERE hospital_id = %s AND recommendation_id = ANY(%s)
                 """,
-                ([recommendation.id for recommendation in recommendations],),
+                (hospital_id, [recommendation.id for recommendation in recommendations]),
             )
             return {str(row[0]): row[1] for row in cur.fetchall()}
 
