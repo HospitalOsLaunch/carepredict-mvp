@@ -97,8 +97,9 @@ def simulate_site(
     dose: float | None = None,
     drift: bool = False,
     nodes: int = 4,
+    paired_arrivals: bool = False,
 ) -> Batch:
-    """A change of intervention reuses the same initial state and all future noise."""
+    """Use paired_arrivals for action contrasts with common exogenous innovations."""
     r = np.random.default_rng([12289, site, stream])
     layout = np.random.default_rng([7951, site])
     beds = np.tile(layout.integers(9, 18, nodes), (episodes, 1)).astype(float)
@@ -149,7 +150,14 @@ def simulate_site(
                 + (0.33 if drift else 0)
             )
         )
-        arrivals = r.poisson(mean)
+        if paired_arrivals:
+            # Native Poisson sampling consumes a rate-dependent number of random
+            # bits. Invert one shared uniform per cell, even after paths diverge.
+            from scipy.stats import poisson  # type: ignore[import-untyped]
+
+            arrivals = poisson.ppf(r.uniform(1e-12, 1.0, mean.shape), mean)
+        else:
+            arrivals = r.poisson(mean)
         staff = nurses if t < 0 else nurses + inherited[:, t] + actions[:, t]
         # Completions and admissions draw from separate exogenous uniform tapes;
         # random number consumption is independent of the chosen action.

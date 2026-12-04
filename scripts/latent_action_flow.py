@@ -99,8 +99,12 @@ def objective(
     )
 
 
-def fit_action_heads(graph: GraphWorld, fitted: dict[str, Any]) -> dict[str, Any]:
+def fit_action_heads(
+    graph: GraphWorld, fitted: dict[str, Any], *, extra: tuple[Tensor, ...] | None = None
+) -> dict[str, Any]:
     data = training_data(graph)
+    if extra is not None:
+        data = tuple(torch.cat((a, b)) for a, b in zip(data, extra, strict=True))
     base = fitted["turnover_readouts"]["no_latent"]
     params = (
         torch.tensor(base["admit"], dtype=torch.float32),

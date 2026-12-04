@@ -158,6 +158,8 @@ def meter(
     seed: int,
     cleaning_census: Callable[[int, Array], Array] | None = None,
     departure_offer_ids: tuple[str, ...] = (),
+    *,
+    realized_hours: dict[str, float] | None = None,
 ) -> tuple[Array, Array]:
     """One independent future at half-hour resolution. Every arm consumes the same random tape."""
     from scipy.stats import binom  # type: ignore[import-untyped]
@@ -187,10 +189,18 @@ def meter(
     old_exit = np.zeros_like(arrivals)
     residual = []
     bookings = {b.stay_id: b for b in req.departure_bookings}
+    if realized_hours is not None and (
+        set(realized_hours) != set(bookings)
+        or departure_offer_ids
+        or any(not np.isfinite(t) or t < 0 for t in realized_hours.values())
+    ):
+        raise ValueError("Require one realized departure per booking and no competing offer")
     for s in req.stays:
         age = (req.origin.at - s.admitted_at).total_seconds() / 3600
         t = float(quantile(s.planned, s.complex_discharge_at_admission, age, rng.random(1))[0])
-        if s.id in bookings:
+        if realized_hours is not None and s.id in realized_hours:
+            t = realized_hours[s.id]
+        elif s.id in bookings:
             b = bookings[s.id]
             if b.pending_slots() or b.shared_slots():
                 raise ValueError("This benchmark requires dedicated departure slots")
