@@ -11,6 +11,8 @@ Le [rejeu en cours de garde MAIN-H4-12](LATENT_INTRASHIFT.md) actualise la corre
 
 La [sélection adaptative et la calibration des risques MAIN-H4-13](LATENT_ADAPTIVE_SELECTION.md) comparent trois experts et leurs mélanges sur des sites distincts. Le classement et le filtre de revue ne franchissent pas les critères proposés. Aucune activation.
 
+La [détection des ruptures et la recherche de combinaisons MAIN-H4-14](LATENT_REGIME_COMBINATIONS.md) distinguent une dérive des admissions et un retard des observations. Le rejeu compare des priorités conjointes de transport et de bionettoyage avec les réaffectations infirmières proposées. Il conserve le maintien et toutes les alertes.
+
 Un prototype de recherche raccordé à l’API et à l’onglet « Dynamique apprise » du cockpit local. Quatre heures de prévision, trois grandeurs par unité : file de patients, lits occupés, minutes de soins infirmiers en attente. Les valeurs sont des espérances, une occupation fractionnaire est donc possible. Les poids initiaux et les résultats proviennent entièrement de données synthétiques.
 
 Le [rejeu des délais restants](LATENT_RESIDUAL_DELAYS.md) ajoute en option des durées apprises pour le transport, l’aval SMR et le bionettoyage.

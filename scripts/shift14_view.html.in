@@ -1,0 +1,521 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HospitalOS · Changements de régime et plans combinés · MAIN-H4-14</title>
+<style>
+:root{--ink:#122f40;--sub:#516777;--border:#d5e0e6;--teal:#006d62;--water:#e4f4ef;--navy:#112e42;--paper:#f3f7f8;--rust:#933b19;--sand:#fff0e6;--blue:#42658b}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.53 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header>div,main,footer{max-width:1172px;margin:auto;padding:0 26px}
+header{padding:26px 0 28px;background:var(--navy);color:white}
+header p{max-width:81ch;color:#d2e5ed}
+.kicker{font-size:.75rem;font-weight:760;text-transform:uppercase;letter-spacing:.11em;color:var(--teal)}
+header .kicker{color:#9fe6da}
+h1,h2,h3{letter-spacing:-.025em;line-height:1.2;margin:.44em 0}
+h1{font-size:clamp(1.72rem,3.7vw,2.7rem)}
+h2{font-size:clamp(1.33rem,2.5vw,1.72rem)}
+h3{font-size:1.08rem;margin-top:1.45em}
+p{margin:.36em 0 .8em}
+.line,nav,.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.line{justify-content:space-between}
+nav{gap:18px;margin-top:20px}
+a{color:var(--teal);font-size:.9rem;text-underline-offset:4px}
+nav a{color:#e4f7ff}
+section{background:white;border:1px solid var(--border);border-radius:15px;padding:24px;margin:19px 0}
+section[id]{scroll-margin:12px}
+#filters{padding:17px 24px}
+label{display:grid;gap:5px;font-weight:670;font-size:.88rem;min-width:0}
+button,select{font:inherit;color:var(--ink);border:1px solid #95aeb9;border-radius:8px;background:white;min-height:44px;max-width:100%;padding:9px 12px;cursor:pointer}
+button:hover,select:hover{background:#eff6f6}
+button:disabled{cursor:default;opacity:.6}
+button[aria-pressed=true]{background:var(--water);border-color:var(--teal);color:#004d43}
+:focus-visible{outline:3px solid #d18518;outline-offset:3px}
+.note,small,footer{color:var(--sub);font-size:.88rem}
+.filters-note{margin:.6em 0 0}
+.tag{display:inline-block;font-weight:720;font-size:.79rem;line-height:1.4;color:#294e6c;background:#eaf1f7;padding:4px 8px;border-radius:6px}
+.warn{color:var(--rust);background:var(--sand)}
+.good{color:#005c4f;background:var(--water)}
+.cards,.timeline,.split{display:grid;gap:12px;margin:17px 0;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
+.card,.panel{padding:15px;background:#f1f6f7;border-radius:10px;min-width:0}
+.card{font-size:.94rem}
+.card b{display:block;font-size:1.59rem;line-height:1.23;margin:5px 0}
+.panel h3{margin:0 0 9px}
+.panel p:last-child{margin-bottom:0}
+.callout{border-left:4px solid var(--teal);background:#edf8f5;padding:13px 16px;margin:14px 0}
+.hold{background:var(--sand);border-color:var(--rust)}
+.scroller{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;white-space:nowrap;font-size:.92rem}
+td,th{text-align:right;padding:11px;border-bottom:1px solid var(--border)}
+th{font-size:.83rem;color:var(--sub);vertical-align:bottom}
+td:first-child,th:first-child{text-align:left}
+.current{background:#eef8f6}
+.bar{display:inline-flex;vertical-align:middle;width:78px;height:7px;background:#e0eaec;overflow:hidden;border-radius:3px;margin-right:7px}
+.bar i{background:var(--blue)}
+.bar .accent{background:var(--teal)}
+.barvalue{display:inline-block;min-width:60px;text-align:right}
+details{margin:16px 0 0}
+summary{font-weight:670;color:var(--teal);cursor:pointer}
+.timeline{grid-template-columns:repeat(3,minmax(0,1fr))}
+.timeline button{text-align:left;padding:15px}
+.timeline .tag{margin:6px 0}
+.timeline small{display:block}
+#plan{width:100%;text-overflow:ellipsis}
+#planLabel{margin:16px 0}
+.shortcuts{display:flex;gap:7px;flex-wrap:wrap;margin:12px 0}
+.shortcuts button{font-size:.88rem}
+.legend{display:flex;align-items:center;gap:15px;flex-wrap:wrap;font-size:.86rem}
+.legend i{display:inline-block;width:11px;height:11px;margin-right:5px;border-radius:2px}
+.difference{display:grid;grid-template-columns:45px minmax(0,1fr) 92px;align-items:center;gap:11px 10px}
+.difference .unit{align-self:center}
+.axis{position:relative;height:28px;background:linear-gradient(to right,transparent calc(50% - .5px),#80929e calc(50% - .5px),#80929e calc(50% + .5px),transparent calc(50% + .5px))}
+.axis i{display:block;height:10px;position:absolute;border-radius:2px;top:2px}
+.axis i+ i{top:16px}
+.comparator{background:var(--blue)}
+.chosen{background:var(--teal)}
+.values{text-align:right;font-size:.86rem;line-height:1.1}
+.values span{display:block}
+.values span+span{color:var(--teal);font-weight:680}
+footer{padding-bottom:35px;overflow-wrap:anywhere}
+code{font-size:.93em;overflow-wrap:anywhere}
+@media(max-width:680px){
+ header>div,main,footer{padding-left:13px;padding-right:13px}
+ header{padding:18px 0}
+ section,#filters{padding:15px;margin:14px 0}
+ .controls label{flex:1 1 100%;grid-template-columns:minmax(0,1fr)}
+ select{width:100%;min-width:0}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .card{padding:11px;font-size:.85rem;overflow-wrap:anywhere}
+ .card b{font-size:1.25rem}
+ .split,.timeline{grid-template-columns:minmax(0,1fr);gap:8px}
+ .timeline button{padding:10px}
+ .timeline .tag{margin:3px 0 3px 7px}
+ .bar{width:44px}
+ td,th{padding:9px}
+ .difference{grid-template-columns:33px minmax(0,1fr) 66px;gap:8px}
+ .panel{overflow-wrap:anywhere;padding:12px}
+ nav{gap:11px}
+}
+@media print{body{background:white}nav,.shortcuts,.back{display:none}.scroller{overflow:visible}td,th{font-size:8pt;padding:4px}.card,.panel,table{break-inside:avoid}.bar{display:none}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="line"><span class="kicker">HospitalOS &nbsp; / &nbsp; World Models Research Lab &nbsp; / &nbsp; MAIN-H4-14</span><span class="tag warn">G2 · NO-GO</span></div>
+<h1>Changements de régime et plans combinés</h1>
+<p>Quand faut-il suspendre une prévision ? Peut-on réduire l’attente d’une unité tout en compensant la charge reportée sur les autres ? Cette expérience compare quatre situations dans les mêmes établissements synthétiques. Le maintien reste sélectionné partout.</p>
+<nav aria-label="Sections"><a href="#verdict">Verdict</a><a href="#monitor">Détection</a><a href="#plans">Combinaisons</a><a href="#case">Rejouer une décision</a><a href="#method">Méthode</a></nav>
+</div></header>
+<main>
+<noscript>Activez JavaScript pour consulter les résultats intégrés à ce fichier.</noscript>
+<section id="filters" aria-label="Paramètres du rapport">
+<div class="controls">
+<label>Horizon<select id="h"><option value="H4">4 heures · simulateur physique</option><option value="H8">8 heures · correction linéaire locale</option></select></label>
+<label>Situation à explorer<select id="condition"></select></label>
+</div>
+<p id="scope" class="note filters-note"></p>
+</section>
+<section id="verdict">
+<div class="kicker">01 &nbsp; / &nbsp; Critères fixés avant le test</div>
+<h2>Quelles conclusions peut-on tirer ?</h2>
+<p id="verdictScope"></p>
+<div id="headlines" class="cards"></div>
+<div class="split"><div id="detectVerdict" class="panel"></div><div id="planVerdict" class="panel"></div></div>
+<details><summary>Vérifier chaque critère</summary>
+<p class="note">Les intervalles entre crochets sont descriptifs à 95 %. Ils reposent sur 10 000 rééchantillonnages appariés des établissements. Les tirages sans dénominateur sont exclus pour la proportion concernée.</p>
+<div class="scroller"><table><thead><tr><th>Critère exploratoire</th><th>Mesure</th><th>Résultat</th></tr></thead><tbody id="gates"></tbody></table></div>
+</details>
+</section>
+<section id="monitor">
+<div class="line"><span class="kicker">02 &nbsp; / &nbsp; Surveillance</span><a class="back" href="#filters">Changer la situation ou l’horizon</a></div>
+<h2>Le détecteur réagit-il au bon signal ?</h2>
+<p>Une rupture modifie la dynamique des admissions. Une panne retarde les observations détaillées. Les stocks agrégés restent observables. Le système distingue ces deux signaux et suspend aussi l’examen si les observations disponibles sont insuffisantes.</p>
+<div class="scroller"><table><thead><tr><th>Situation simulée</th><th>Sites avec signal de rupture<br>à 12 h 30 ou 15 h 30</th><th>Données trop anciennes<br>à 12 h 30</th><th>Suspension<br>à 15 h 30</th></tr></thead><tbody id="detection"></tbody></table></div>
+<p class="note">Chaque ligne reprend les mêmes 24 sites. À 10 h UTC, aucun retour ne permet encore d’observer la rupture qui suit. Le rapport ne compte donc pas cet instant dans le test de détection.</p>
+<h3 id="relTitle"></h3>
+<p>Pour vérifier les alertes après coup, on juge la prévision fragile si l’intervalle d’attente à 80 % du maintien couvre moins de 60 % des futurs témoins, ou si l’erreur moyenne sur le risque de forte perte locale atteint 15 points pour les actions simples.</p>
+<div class="scroller"><table><thead><tr><th>Règle de suspension</th><th>Suspensions</th><th>Sensibilité</th><th>Spécificité</th><th>Précision des alertes</th></tr></thead><tbody id="reliability"></tbody></table></div>
+<p class="note">La sensibilité mesure la part des prévisions fragiles suspendues. La spécificité mesure la part des autres prévisions conservées. La précision indique combien de suspensions correspondent à une prévision fragile.</p>
+<div class="scroller"><table><thead><tr><th>Décisions après 10 h</th><th>Nombre</th><th>Fragiles</th><th>Couverture</th><th>Erreur d’attente</th><th>Erreur de risque</th><th>Brier du risque</th></tr></thead><tbody id="kept"></tbody></table></div>
+<p class="note">Le risque correspond à une hausse de plus de 60 minutes-patients dans au moins une unité face au maintien. L’erreur d’attente est l’écart absolu moyen entre la prévision sous maintien et les futurs témoins. L’erreur de risque est une différence absolue moyenne en points de pourcentage. Un score de Brier plus faible est préférable. Un tiret indique une mesure sans dénominateur.</p>
+</section>
+<section id="direction" hidden>
+<div class="kicker">Analyse exploratoire &nbsp; / &nbsp; Détection seule</div>
+<h2>Que gagne-t-on en recherchant une inversion précise ?</h2>
+<p>Le faible nombre de ruptures détectées dans le test initial a motivé une deuxième analyse. Le détecteur directionnel compare les admissions sous la correction habituelle et sous son opposé. Il combine les modèles linéaire et par graphe, sans connaître le moment ni l’intensité réels de la rupture.</p>
+<div id="directionCards" class="cards"></div>
+<p>Les 48 nouveaux sites sont réservés à cette comparaison. Chaque ligne indique les alertes de chaque détecteur pris isolément, à 12 h 30 ou à 15 h 30, avec les délais de remontée ordinaires. Ces mesures sont communes aux deux horizons et indépendantes de la situation affichée ailleurs.</p>
+<div class="scroller"><table><thead><tr><th>Groupe et détecteur</th><th>Ruptures repérées</th><th>Fausses alertes en régime stable</th></tr></thead><tbody id="directionTable"></tbody></table></div>
+<p class="note">Le témoin privilégié connaît la loi exacte du simulateur, l’intensité et l’instant possible de l’inversion. Ces informations sont indisponibles en pratique. Ses résultats servent à situer la difficulté du problème.</p>
+<div id="samePrefix" class="callout"></div>
+<p>Le signal directionnel peut être ajouté aux motifs de suspension en rejeu exploratoire. Les taux ci-dessus ne mesurent pas cette règle combinée. Les décisions et les critères du test principal restent inchangés. Les nouveaux sites n’évaluent ni la fiabilité des probabilités ni le bénéfice des plans.</p>
+</section>
+<section id="plans">
+<div class="line"><span class="kicker">03 &nbsp; / &nbsp; Transport, bionettoyage et personnel</span><a class="back" href="#filters">Changer la situation ou l’horizon</a></div>
+<h2>Combiner les actions améliore-t-il le compromis ?</h2>
+<p id="planScope"></p>
+<div class="scroller"><table><thead><tr><th>Menu et surveillance</th><th>Pour revue</th><th>Combinaisons<br>retenues</th><th>Gain moyen</th><th>Regret</th><th>Succès si retenu</th><th>Forte perte<br>si retenu</th><th>Alerte initiale<br>si retenu</th></tr></thead><tbody id="strategies"></tbody></table></div>
+<p class="note">Gain et regret incluent les abstentions, en attribuant le maintien aux décisions sans proposition. Le gain mesure l’attente évitée face au maintien. Le regret mesure le surcroît face au meilleur plan moyen de tout le menu, estimé sur les mêmes futurs. Plus le regret est faible, mieux le plan se classe.</p>
+<div id="trade" class="callout"></div>
+<div class="scroller"><table><thead><tr><th>Effet des combinaisons</th><th>Écart de taux de revue</th><th>Gain supplémentaire</th><th>Intervalle à 95 % du gain</th><th>Compensations</th></tr></thead><tbody id="contrasts"></tbody></table></div>
+<p class="note">Le dénominateur des compensations est le nombre de combinaisons retenues. Une compensation exige que le plan combiné conserve un gain global positif et réduise la plus forte hausse moyenne locale face au meilleur choix simple prévu, maintien inclus. Ce diagnostic utilise les futurs témoins. Les intervalles rééchantillonnent les sites appariés.</p>
+<h3>Que trouve une recherche ciblée de compensation ?</h3>
+<p>On recherche séparément les combinaisons qui prévoient une baisse totale et une plus faible hausse maximale par unité que le meilleur choix simple. On privilégie la plus petite hausse locale. Cette analyse complémentaire conserve le classement principal et les suspensions.</p>
+<div id="targeted" class="cards"></div>
+<details><summary>Contrôler les actions redondantes et la calibration</summary><p id="aliases"></p></details>
+<div id="replication" hidden>
+<h3>Vérification sur 64 nouveaux futurs par plan</h3>
+<p>Les décisions, les seuils et les sites restent identiques. Ce contrôle complémentaire mesure la sensibilité au hasard des trajectoires.</p>
+<div class="scroller"><table><thead><tr><th>Indicateur</th><th>32 futurs initiaux</th><th>64 nouveaux futurs</th></tr></thead><tbody id="fresh"></tbody></table></div>
+</div>
+</section>
+<section id="case">
+<div class="line"><span class="kicker">04 &nbsp; / &nbsp; Rejeu synthétique</span><a class="back" href="#filters">Changer l’horizon</a></div>
+<h2>Suivre une décision, unité par unité</h2>
+<div class="controls"><label>Site synthétique<select id="site"></select></label><label>Situation<select id="caseCondition"></select></label><button id="nextCombo">Voir une combinaison retenue</button><button id="nextTarget">Parcourir les compensations prévues</button></div>
+<div class="timeline" id="timeline" aria-label="Instant de décision en UTC"></div>
+<div id="monitorCase" class="callout"></div>
+<details><summary>Comparer ce site au même instant dans les quatre situations</summary>
+<div class="scroller"><table><thead><tr><th>Situation</th><th>Âge des données</th><th>Signal de rupture</th><th>Suspension</th><th>Fragilité constatée après coup</th></tr></thead><tbody id="paired"></tbody></table></div>
+</details>
+<div class="split"><div id="proposal" class="panel"></div><div id="diagnosis" class="panel"></div></div>
+<div id="targetCase" class="callout"></div>
+<label id="planLabel">Plan à examiner, classé par attente totale prévue<select id="plan"></select></label>
+<div id="shortcuts" class="shortcuts"></div>
+<h3 id="planTitle"></h3>
+<p id="alert"></p>
+<div class="legend"><span><i class="comparator"></i>Meilleur choix simple prévu</span><span><i class="chosen"></i>Plan examiné</span></div>
+<p class="note">Chaque barre mesure la variation d’attente face au maintien. À gauche, l’attente diminue. À droite, elle augmente. Les deux graphiques partagent la même échelle en minutes-patients.</p>
+<div class="split">
+<div class="panel"><h3>Prévision à la décision</h3><div class="difference" id="predicted"></div></div>
+<div class="panel"><h3>Moyenne des futurs témoins</h3><div class="difference" id="actual"></div></div>
+</div>
+<p id="compensation"></p>
+<div class="scroller"><table><thead><tr><th>Attente moyenne prévue</th><th>Maintien</th><th>Plan examiné</th><th>Variation</th><th>Variation témoin</th><th>Alerte d’origine</th></tr></thead><tbody id="wards"></tbody></table></div>
+<details id="interactions"><summary>Quel est l’effet propre de la combinaison ?</summary>
+<p>Pour chaque action prise isolément, on mesure le gain d’attente face au maintien. L’écart entre le gain du plan combiné et la somme de ces gains indique comment les actions interagissent dans la simulation. Un écart positif signifie que la combinaison évite davantage d’attente que cette somme.</p>
+<div class="scroller"><table><thead><tr><th>Gain global en minutes-patients</th><th>Prévision</th><th>Futurs témoins</th></tr></thead><tbody id="parts"></tbody></table></div>
+</details>
+<h3>Probabilités et fréquences des témoins</h3>
+<div id="riskNote" class="callout"></div>
+<button id="reveal" aria-controls="riskPanel" aria-expanded="false" hidden>Afficher les probabilités suspendues pour audit</button>
+<div id="riskPanel" class="scroller"><table><thead><tr><th>Événement face au maintien</th><th>Prévision brute</th><th>Après calibration</th><th>Fréquence témoin</th></tr></thead><tbody id="probabilities"></tbody></table></div>
+<p class="note">Le succès conjoint exige une baisse stricte de l’attente totale sans forte perte locale. La calibration ne supprime aucune alerte d’origine. Les seuils de recherche ne constituent aucune autorisation d’intervention.</p>
+</section>
+<section id="method">
+<div class="kicker">05 &nbsp; / &nbsp; Portée</div>
+<h2>Lire les résultats</h2>
+<p>Le rejeu s’ouvre, lorsqu’il en existe une, sur la première combinaison proposée en régime stable à quatre heures, en privilégiant un cas sans suspension. Ce choix illustre le fonctionnement du rapport. Toutes les situations sont accessibles dans les menus.</p>
+<p>Vingt-quatre sites distincts servent à calibrer le détecteur et les risques. Les 24 autres servent au test. Chaque site de test apparaît dans quatre conditions appariées et à trois instants de la même garde synthétique. Ces observations répétées ne sont pas des établissements indépendants.</p>
+<p>Le détecteur compare la qualité récente des corrections d’admission, linéaire et par graphe, à leur historique local. Il examine plusieurs fenêtres de deux à huit demi-heures. Le seuil de rupture est fixé sur les maxima des sites de calibration. Un signal de rupture, un historique insuffisant ou des observations utilisables vieilles de plus de 90 minutes peuvent chacun suspendre la revue.</p>
+<p>Les actions simples restent disponibles dans le menu élargi. Une combinaison est simulée conjointement avec les mêmes aléas que le maintien. Ses effets peuvent différer de la somme des effets de chaque action. Une minute-patient correspond à une minute d’attente pour une personne.</p>
+<p>Les résultats décrivent des comparaisons conditionnelles à l’état observé. Les actions simulées ne sont pas exécutées ni réinjectées dans les observations suivantes. Les effets sur des parcours hospitaliers réels restent inconnus.</p>
+</section>
+</main>
+<footer>Développement synthétique · G1 non figé · G2 NO-GO · Le maintien reste sélectionné (<code>no_op</code>).<br>Empreinte SHA-256 du fichier de scores &nbsp; <code id="digest"></code></footer>
+<script id="data" type="application/json">__SHIFT14_PAYLOAD__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), data=JSON.parse($('data').textContent), result=data.results;
+const conditions={stable:'Régime stable',shift:'Rupture seule',delay:'Retards seuls',both:'Rupture et retards'};
+const hours={4:'10 h',9:'12 h 30',15:'15 h 30'}, ticks=[4,9,15];
+const reasons={cold_start:'aucun historique utilisable',stale_evidence:'observations trop anciennes',insufficient_history:'historique insuffisant',insufficient_recent:'trop peu de retours récents',admission_drift:'signal de rupture des admissions'};
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const fmt=(v,n=1)=>v==null?'—':v.toLocaleString('fr-FR',{minimumFractionDigits:n,maximumFractionDigits:n});
+const pct=(v,n=1)=>v==null?'—':fmt(100*v,n)+' %';
+const sign=(v,n=1)=>(v>0?'+':'')+fmt(v,n);
+const points=v=>v==null?'—':sign(100*v)+' pts';
+const ci=v=>'['+v.map(x=>sign(x)).join(' à ')+']';
+const sum=x=>x.reduce((a,b)=>a+b,0);
+const change=(a,b)=>a.map((x,i)=>x-b[i]);
+const harm=x=>Math.max(0,...x);
+const tr=(cells,cls='')=>'<tr class="'+cls+'">'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>';
+const tag=(text,cls='')=>'<span class="tag '+cls+'">'+esc(text)+'</span>';
+const card=(title,num,note)=>'<div class="card">'+title+'<b>'+num+'</b><small>'+note+'</small></div>';
+const met=v=>tag(v?'Atteint':'Non atteint',v?'good':'warn');
+const count=(x,n)=>x+' / '+n;
+const bar=(v,accent=false)=>v==null?'—':'<span class="bar"><i class="'+(accent?'accent':'')+'" style="width:'+100*v+'%"></i></span><span class="barvalue">'+pct(v)+'</span>';
+const status=m=>m.withhold?tag('Examen suspendu','warn'):tag('Examen possible','good');
+const byKey=new Map(data.rows.map(r=>[[r.site,r.condition,r.tick].join('/'),r]));
+let h,condition,site,tick=9,row,block,plan;
+function options(id,values,value){
+  $(id).replaceChildren(...values.map(([key,label])=>new Option(label,key)));
+  $(id).value=String(value);
+}
+function title(r,k){
+  return k==='no_op'?'Maintien':r.actions[k].map(a=>r.labels[a]||a).join(' + ');
+}
+function sectionSummary(id,label,checks){
+  const n=checks.filter(c=>c[2]).length, ok=n===checks.length;
+  $(id).innerHTML='<h3>'+label+'</h3>'+tag(n+' sur '+checks.length+' critères atteints',ok?'good':'warn')+
+    '<p>'+(ok?'Tous les critères exploratoires sont atteints à cet horizon.':'Critères manqués · '+checks.filter(c=>!c[2]).map(c=>c[3]).join(', ')+'.')+'</p>';
+}
+function verdict(){
+  const g=result.checks, d=result.detection, r=result.reliability.pooled[h].withhold;
+  const a=result.plans.stable[h], b=a.combined, q=a.contrasts.before;
+  $('verdictScope').textContent='À '+h+', la détection est évaluée sur les conditions prévues par le protocole. La fiabilité regroupe le régime stable et la rupture seule après 10 h. Les combinaisons sont évaluées en régime stable aux trois instants, avant suspension. Ces critères restent fixes quand vous changez de situation.';
+  $('headlines').innerHTML=card('Ruptures repérées',count(d.shift.drift_sites,d.shift.sites),'sites signalés après le changement')+
+    card('Prévisions fragiles repérées',pct(r.sensitivity),'avec '+pct(r.specificity)+' de spécificité')+
+    card('Cas proposés pour revue',count(b.kept,b.n),a.single.kept+' avec les seules actions simples')+
+    card('Gain du menu élargi',sign(q.gain.difference),'minutes-patients évitées en plus par décision');
+  const interval=key=>{
+    const x=result.primary_intervals[h][key], v=x.site_bootstrap95;
+    return v?' · ['+v.map(x=>pct(x)).join(' à ')+']':'';
+  };
+  const detection=[
+    ['Au moins 60 % des ruptures repérées',pct(d.shift.drift_by_15),g.drift_detection,'détection des ruptures'],
+    ['Au plus 10 % de fausses alertes de rupture en régime stable',pct(d.stable.drift_by_15),g.stable_false_drift,'fausses alertes'],
+    ['Au moins 80 % des retards signalés à 12 h 30',pct(d.delay.stale_at_9),g.delay_detection,'détection des retards'],
+    ['Sensibilité aux prévisions fragiles ≥ 50 %',pct(r.sensitivity)+interval('sensitivity'),g[h].sensitivity,'sensibilité'],
+    ['Spécificité ≥ 75 %',pct(r.specificity)+interval('specificity'),g[h].specificity,'spécificité']
+  ];
+  const plans=[
+    ['Hausse du taux de revue ≥ 5 points',points(q.rate.difference),g[h].review_increase,'taux de revue'],
+    ['Gain supplémentaire et borne basse à 95 % strictement positifs',sign(q.gain.difference)+' · '+ci(q.gain.site_bootstrap95),g[h].gain_improvement,'gain supplémentaire'],
+    ['Succès conjoint parmi les cas retenus ≥ 65 %',pct(b.success)+interval('success'),g[h].success,'succès conjoint'],
+    ['Forte perte locale parmi les cas retenus ≤ 20 %',pct(b.loss60)+interval('loss60'),g[h].loss60,'perte locale']
+  ];
+  sectionSummary('detectVerdict','Détection et fiabilité',detection);
+  sectionSummary('planVerdict','Plans combinés',plans);
+  $('gates').innerHTML=[...detection,...plans].map(([k,v,ok])=>tr([k,v,met(ok)])).join('');
+}
+function monitor(){
+  $('detection').innerHTML=Object.entries(conditions).map(([c,label])=>{
+    const d=result.detection[c];
+    return tr([label,bar(d.drift_by_15),bar(d.stale_at_9),bar(d.by_tick['15'].withhold,true)],condition===c?'current':'');
+  }).join('');
+  const r=result.reliability[condition][h];
+  $('relTitle').textContent='Fiabilité des prévisions · '+conditions[condition]+' · '+h;
+  $('reliability').innerHTML=[['stale','Ancienneté seule'],['withhold','Surveillance complète']].map(([k,label])=>{
+    const v=r[k];
+    return tr([label,count(v.withheld.n,v.n),pct(v.sensitivity),pct(v.specificity),pct(v.precision)],k==='withhold'?'current':'');
+  }).join('');
+  $('kept').innerHTML=[['kept','Conservées'],['withheld','Suspendues']].map(([k,label])=>{
+    const q=r.withhold[k];
+    return tr([label,q.n,pct(q.unreliable_rate),pct(q.coverage),fmt(q.wait_mae),q.loss_mae==null?'—':fmt(100*q.loss_mae)+' pts',fmt(q.brier_loss60,4)]);
+  }).join('');
+}
+function plans(){
+  const p=result.plans[condition][h], b=p.combined_guarded;
+  $('planScope').textContent=conditions[condition]+' · '+h+' · '+p.single.n+' décisions. Le menu élargi conserve les actions simples et ajoute les combinaisons. Avec surveillance, toute suspension annule la proposition de revue. Même en présence d’une proposition, aucune action n’est déclenchée.';
+  const strategies={single:'Simple',combined:'Élargi',single_guarded:'Simple avec surveillance',combined_guarded:'Élargi avec surveillance'};
+  $('strategies').innerHTML=Object.entries(strategies).map(([k,label])=>{
+    const v=p[k];
+    return tr([label,count(v.kept,v.n),v.combos,sign(v.gain),fmt(v.regret),pct(v.success),pct(v.loss60),pct(v.flagged_rate)],k==='combined_guarded'?'current':'');
+  }).join('');
+  $('trade').innerHTML='<b>Menu élargi avec surveillance</b> · '+(b.kept?
+    'Sur les '+b.kept+' cas proposés, le risque moyen annoncé de forte perte locale est de '+pct(b.predicted_loss60)+'. Sa fréquence dans les futurs témoins atteint '+pct(b.loss60)+'.':
+    'Aucun cas n’est proposé pour revue. La fréquence de perte parmi les cas retenus reste indéfinie.')+
+    ' Les témoins montrent au moins une combinaison compensatrice dans '+pct(p.opportunity.any_compensation)+' des situations, avant sélection.';
+  $('contrasts').innerHTML=[['before','Sans surveillance',p.combined],['after','Avec surveillance',b]].map(([k,label,v])=>{
+    const c=p.contrasts[k];
+    return tr([label,points(c.rate.difference),sign(c.gain.difference),ci(c.gain.site_bootstrap95),v.combos?count(v.compensated,v.combos)+' combinaisons':'—']);
+  }).join('');
+  const q=result.compensation[condition][h];
+  $('targeted').innerHTML=card('Compensation prévue',count(q.possible,q.n),'au moins une combinaison candidate')+
+    card('Seuils de risque satisfaits',count(q.eligible,q.n),'avant suspension')+
+    card('Compensation confirmée',q.eligible?count(q.confirmed,q.eligible):'—','sur la première alternative admissible, avant suspension')+
+    card('Confirmée après surveillance',q.after_hold?count(q.confirmed_after_hold,q.after_hold):'—',q.after_hold+' alternatives restent examinables');
+  $('aliases').textContent='Sur '+fmt(q.joint_options,0)+' combinaisons examinées, '+fmt(q.aliases,0)+
+    ' reproduisent exactement les attentes d’une action simple sur les tirages prévus. Elles héritent de ses probabilités et sont écartées de la recherche ciblée. Cette équivalence peut disparaître sur d’autres futurs. En appliquant la calibration des actions simples à tout le menu, '+
+    q.common_changed+' choix changent avant surveillance. Ce témoin retient '+q.common_kept+' propositions, dont '+q.common_combos+
+    ' combinaisons, pour un gain moyen de '+sign(q.common_gain)+' minutes-patients par décision.';
+  if(data.fresh){
+    $('replication').hidden=false;
+    const values=[result,data.fresh].map(report=>{
+      const c=report.plans[condition][h], m=report.reliability[condition][h].withhold;
+      const q=report.compensation[condition][h];
+      return [pct(m.sensitivity),pct(m.specificity),sign(c.contrasts.before.gain.difference),pct(c.combined.success),pct(c.combined.loss60),
+        sign(c.contrasts.after.gain.difference),pct(c.combined_guarded.success),pct(c.combined_guarded.loss60),q.after_hold?count(q.confirmed_after_hold,q.after_hold):'—'];
+    });
+    const labels=['Sensibilité aux prévisions fragiles','Spécificité','Gain supplémentaire sans surveillance','Succès si retenu · élargi sans surveillance',
+      'Forte perte si retenu · élargi sans surveillance','Gain supplémentaire avec surveillance','Succès si retenu · élargi avec surveillance','Forte perte si retenu · élargi avec surveillance','Compensations ciblées confirmées après surveillance'];
+    $('fresh').innerHTML=labels.map((label,i)=>tr([label,values[0][i],values[1][i]])).join('');
+  }
+}
+function at(t){return byKey.get([site,condition,t].join('/'))}
+function hasCombo(r){return r.actions[r.horizons[h].screen.combined].length>1}
+function bestExample(){
+  const matches=data.rows.filter(r=>r.condition===condition&&hasCombo(r));
+  return matches.find(r=>!r.monitor.withhold)||matches[0];
+}
+function buttons(){
+  const items=[['no_op','Maintien'],[block.metrics.best_single,'Meilleur choix simple']];
+  if(block.screen.combined!=='no_op') items.push([block.screen.combined,'Proposition avant surveillance']);
+  const candidate=block.compensation.alternative||block.compensation.candidates[0];
+  if(candidate) items.push([candidate,'Compensation ciblée']);
+  for(const k of row.actions[plan]) if(k!==plan) items.push([k,row.labels[k]||k]);
+  $('shortcuts').innerHTML=items.map(([k,label])=>'<button type="button" data-plan="'+esc(k)+'" aria-pressed="'+(k===plan)+'">'+esc(label)+'</button>').join('');
+}
+function origin(){
+  row=at(tick);
+  block=row.horizons[h];
+  $('site').value=String(site);
+  $('timeline').innerHTML=ticks.map(t=>{
+    const m=at(t).monitor;
+    return '<button type="button" data-tick="'+t+'" aria-pressed="'+(t===tick)+'"><b>'+hours[t]+' UTC</b> '+status(m)+
+      '<small>'+(m.drift?'Signal de rupture':'Aucun signal de rupture')+' · âge des données '+fmt(m.age_minutes,0)+' min</small></button>';
+  }).join('');
+  const m=row.monitor, r=block.metrics.reliability, p=block.screen;
+  $('monitorCase').className='callout'+(m.withhold?' hold':'');
+  $('monitorCase').innerHTML=status(m)+' '+(m.withhold?m.reasons.map(k=>esc(reasons[k]||k)).join(', '):'Aucun motif de suspension détecté.')+
+    '<br>Score de rupture '+fmt(m.score,2)+' · seuil '+fmt(m.threshold,2)+' · observations en attente '+fmt(m.pending,0)+'.'+
+    (m.window?'<br>Écart le plus marqué sur '+fmt(m.window*30,0)+' min pour la correction '+(m.expert==='graph'?'par graphe':'linéaire')+'.':'')+
+    (tick===4?' Les quatre situations partagent encore les mêmes observations à cet instant.':'');
+  $('paired').innerHTML=Object.entries(conditions).map(([c,label])=>{
+    const q=byKey.get([site,c,tick].join('/')), mon=q.monitor;
+    return tr([label,fmt(mon.age_minutes,0)+' min',mon.drift?'Oui':'Non',mon.withhold?'Oui':'Non',
+      q.horizons[h].metrics.reliability.unreliable?'Oui':'Non'],c===condition?'current':'');
+  }).join('');
+  const proposal=p.combined!=='no_op';
+  $('proposal').innerHTML='<h3>Revue simulée du classement principal</h3><p>Avant surveillance, menu simple · '+(p.single==='no_op'?'aucun plan':esc(title(row,p.single)))+
+    '<br>Avant surveillance, menu élargi · '+(!proposal?'aucun plan':esc(title(row,p.combined)))+
+    '</p><p><b>'+(m.withhold?'La surveillance suspend la revue. Les estimations ci-dessous servent uniquement au diagnostic.':proposal?'Le plan proposé passerait en revue humaine.':'Aucune proposition du menu élargi.')+'</b> Le maintien reste sélectionné.</p>';
+  $('diagnosis').innerHTML='<h3>Vérification après coup</h3>'+tag(r.unreliable?'Prévision fragile':'Aucun critère de fragilité atteint',r.unreliable?'warn':'')+
+    '<p>Couverture de l’attente du maintien · '+pct(r.coverage)+'<br>Erreur moyenne de risque local · '+fmt(100*r.loss_mae)+' points</p><small>Les témoins sont indisponibles à la décision.</small>';
+  const f=block.forecast, costs=f.predicted_by_unit.map(sum);
+  const order=f.plans.map((k,i)=>i).sort((i,j)=>costs[i]-costs[j]);
+  plan=proposal?p.combined:f.plans[order[0]];
+  options('plan',order.map((i,rank)=>[f.plans[i],(rank+1)+' · '+title(row,f.plans[i])+' · '+fmt(costs[i],0)]),plan);
+  const target=block.compensation, alt=target.alternative, first=alt||target.candidates[0];
+  $('targetCase').textContent=!first?'Aucune combinaison ne satisfait le critère prévu de compensation dans cette situation.':
+    'Recherche ciblée · '+title(row,first)+'. '+(alt?'Cette alternative satisfait les seuils de risque avant surveillance.':'Aucune candidate ne satisfait les seuils de risque. La première est affichable pour diagnostic.')+
+    (m.withhold?' La suspension reste en vigueur.':' Le classement principal reste inchangé.');
+  $('nextTarget').disabled=!data.rows.some(r=>r.condition===condition&&r.horizons[h].compensation.candidates.length);
+  const matches=data.rows.filter(r=>r.condition===condition&&hasCombo(r));
+  $('nextCombo').disabled=!matches.length;
+  $('nextCombo').textContent=matches.length?'Parcourir les combinaisons proposées avant surveillance ('+matches.length+')':'Aucune combinaison proposée avant surveillance';
+  detail();
+}
+function bars(base,examined,limit){
+  return block.forecast.unit_ids.map((unit,i)=>{
+    const line=(v,cls)=>'<i class="'+cls+'" style="width:'+50*Math.abs(v)/limit+'%;left:'+(50+50*Math.min(0,v)/limit)+'%"></i>';
+    return '<b class="unit">'+esc(unit)+'</b><div class="axis" aria-hidden="true">'+line(base[i],'comparator')+line(examined[i],'chosen')+'</div>'+
+      '<div class="values"><span>'+sign(base[i],0)+'</span><span>'+sign(examined[i],0)+'</span></div>';
+  }).join('');
+}
+function detail(){
+  $('plan').value=plan;
+  buttons();
+  const f=block.forecast, cal=block.calibrated, control=block.control, j=f.plans.indexOf(plan), ref=block.metrics.best_single, k=f.plans.indexOf(ref);
+  const pred=f.predicted_by_unit, actual=control.by_unit;
+  const p=change(pred[j],pred[0]), a=change(actual[j],actual[0]), ps=change(pred[k],pred[0]), as=change(actual[k],actual[0]);
+  const limit=Math.max(1,...[...p,...a,...ps,...as].map(Math.abs));
+  $('planTitle').textContent=title(row,plan);
+  $('alert').innerHTML=(f.flagged[j]?tag('Alerte d’origine conservée','warn'):tag('Sans alerte d’origine'))+' Meilleur choix simple prévu · '+esc(title(row,ref))+'.';
+  if(block.aliases[plan]) $('alert').append(' Les attentes simulées coïncident avec « '+title(row,block.aliases[plan])+' ». Cette combinaison reprend la même calibration.');
+  $('predicted').innerHTML=bars(ps,p,limit);
+  $('actual').innerHTML=bars(as,a,limit);
+  const compensation=row.actions[plan].length>1&&sum(actual[j])<sum(actual[0])&&harm(a)<harm(as);
+  $('compensation').innerHTML=(row.actions[plan].length>1?tag(compensation?'Compensation dans les témoins':'Critère de compensation non atteint',compensation?'good':'')+' ':'')+
+    'Dans les témoins, le gain global du plan examiné atteint '+sign(-sum(a))+' minutes-patients. La plus forte hausse locale moyenne vaut '+fmt(harm(a))+
+    ', contre '+fmt(harm(as))+' pour le meilleur choix simple prévu.';
+  $('wards').innerHTML=f.unit_ids.map((u,i)=>tr([esc(u),fmt(pred[0][i]),fmt(pred[j][i]),sign(p[i]),sign(a[i]),f.flagged_by_unit[j][i]?tag('Oui','warn'):'Non'])).join('')+
+    tr(['Total',fmt(sum(pred[0])),fmt(sum(pred[j])),sign(sum(p)),sign(sum(a)),'—'],'current');
+  const constituents=row.actions[plan];
+  $('interactions').hidden=constituents.length<2;
+  if(constituents.length>1){
+    const gain=(matrix,i)=>sum(matrix[0])-sum(matrix[i]);
+    const parts=constituents.map(k=>f.plans.indexOf(k));
+    const additive=matrix=>sum(parts.map(i=>gain(matrix,i)));
+    const matrices=[pred,actual];
+    $('parts').innerHTML=parts.map(i=>tr([esc(title(row,f.plans[i])),...matrices.map(m=>sign(gain(m,i)))])).join('')+
+      tr(['Somme des gains isolés',...matrices.map(m=>sign(additive(m)))])+
+      tr(['Gain du plan combiné',...matrices.map(m=>sign(gain(m,j)))])+
+      tr(['Écart',...matrices.map(m=>sign(gain(m,j)-additive(m)))],'current');
+  }
+  $('riskNote').className='callout'+(row.monitor.withhold?' hold':'');
+  $('riskNote').textContent=row.monitor.withhold?'Probabilités suspendues à cet instant. Les estimations sont conservées pour l’audit rétrospectif. Elles seraient masquées lors de la décision.':
+    'Le filtre de revue exige un gain moyen prévu positif, au moins 65 % de succès conjoint et au plus 20 % de risque de forte perte locale.';
+  if(!row.monitor.withhold && j){
+    const unmet=[];
+    if(sum(pred[j])>=sum(pred[0])) unmet.push('absence de gain moyen positif');
+    if(cal.p_success[j]<.65) unmet.push('succès conjoint insuffisant');
+    if(cal.p_loss60[j]>.20) unmet.push('risque local trop élevé');
+    $('riskNote').append(unmet.length?' Ce plan échoue au filtre pour les motifs suivants · '+unmet.join(', ')+'.':' Ce plan satisfait ces trois conditions.');
+  }
+  $('reveal').hidden=!row.monitor.withhold;
+  $('riskPanel').hidden=row.monitor.withhold;
+  $('reveal').setAttribute('aria-expanded','false');
+  $('reveal').textContent='Afficher les probabilités suspendues pour audit';
+  const labels={p_success:'Succès conjoint',p_gain:'Baisse de l’attente totale',p_loss60:'Forte perte dans au moins une unité'};
+  $('probabilities').innerHTML=Object.entries(labels).map(([key,label])=>tr([label,...[f,cal,control].map(v=>pct(v[key][j]))])).join('')+
+    f.unit_ids.map((u,i)=>tr(['Hausse de l’attente en '+esc(u),...[f,cal,control].map(v=>pct(v.p_worse[j][i]))])).join('');
+}
+function refresh(resetSite){
+  h=$('h').value;
+  condition=$('condition').value;
+  $('caseCondition').value=condition;
+  $('scope').textContent=conditions[condition]+' · '+h+' · 24 sites, trois instants par site et 32 futurs témoins par plan. Le changement de situation actualise aussi le rejeu.';
+  if(resetSite){
+    const example=bestExample();
+    site=example?example.site:data.sites[0];
+    tick=example?example.tick:9;
+  }
+  verdict();monitor();plans();origin();
+}
+if(data.direction){
+  $('direction').hidden=false;
+  const link=document.createElement('a');
+  link.href='#direction';link.textContent='Inversion du régime';
+  document.querySelector('nav a[href="#monitor"]').after(link);
+  const d=data.direction.independent,a=d.alerts,n=d.sites;
+  $('directionCards').innerHTML=card('Détecteur initial',count(a.original.shift,n),'ruptures repérées sur les nouveaux sites')+
+    card('Détecteur directionnel',count(a.directional.shift,n),pct(a.directional.shift/n)+' des ruptures repérées')+
+    card('Fausses alertes directionnelles',count(a.directional.stable,n),'sur les mêmes sites en régime stable');
+  const names={original:'Initial',directional:'Directionnel',privileged:'Témoin privilégié'};
+  const rate=(k,n)=>count(k,n)+' &nbsp; '+bar(k/n,true);
+  $('directionTable').innerHTML=['independent','original'].map(key=>{
+    const p=data.direction[key];
+    return Object.entries(names).map(([m,label])=>tr([(key==='independent'?'Nouveaux sites':'Sites initiaux')+' · '+label,
+      rate(p.alerts[m].shift,p.sites),rate(p.alerts[m].stable,p.sites)],m==='directional'?'current':'')).join('');
+  }).join('');
+  const same=d.indistinguishable;
+  $('samePrefix').textContent='À 10 h, les observations détaillées utilisables sont identiques dans les deux régimes pour '+same['4']+
+    ' des '+n+' nouveaux sites. Elles restent identiques pour '+same['9']+' sites à 12 h 30 et '+same['15']+
+    ' à 15 h 30. Un détecteur qui dépend uniquement de ces observations ne peut alors distinguer les deux régimes.';
+}
+options('condition',Object.entries(conditions),'stable');
+options('caseCondition',Object.entries(conditions),'stable');
+options('site',data.sites.map(s=>[s,'Site '+s]),data.sites[0]);
+$('digest').textContent=data.digest;
+$('reveal').onclick=()=>{
+  const show=$('riskPanel').hidden;
+  $('riskPanel').hidden=!show;
+  $('reveal').setAttribute('aria-expanded',String(show));
+  $('reveal').textContent=show?'Masquer les probabilités suspendues':'Afficher les probabilités suspendues pour audit';
+};
+$('h').onchange=()=>refresh(false);
+$('condition').onchange=()=>refresh(false);
+$('caseCondition').onchange=()=>{$('condition').value=$('caseCondition').value;refresh(false)};
+$('site').onchange=()=>{site=Number($('site').value);origin()};
+$('timeline').onclick=e=>{
+  const b=e.target.closest('[data-tick]');
+  if(b){tick=Number(b.dataset.tick);origin();$('timeline').querySelector('[aria-pressed=true]').focus({preventScroll:true})}
+};
+$('plan').onchange=()=>{plan=$('plan').value;detail()};
+$('shortcuts').onclick=e=>{
+  const b=e.target.closest('[data-plan]');
+  if(b){plan=b.dataset.plan;detail();$('shortcuts').querySelector('[aria-pressed=true]')?.focus({preventScroll:true})}
+};
+$('nextTarget').onclick=()=>{
+  const matches=data.rows.filter(r=>r.condition===condition&&r.horizons[h].compensation.candidates.length)
+    .sort((a,b)=>Number(!!b.horizons[h].compensation.alternative)-Number(!!a.horizons[h].compensation.alternative));
+  if(!matches.length) return;
+  const r=matches[(matches.indexOf(row)+1)%matches.length];
+  site=r.site;tick=r.tick;origin();
+  plan=block.compensation.alternative||block.compensation.candidates[0];
+  detail();
+  $('planTitle').scrollIntoView({block:'center'});
+};
+$('nextCombo').onclick=()=>{
+  const matches=data.rows.filter(r=>r.condition===condition&&hasCombo(r));
+  const i=matches.indexOf(row);
+  if(matches.length){const r=matches[(i+1)%matches.length];site=r.site;tick=r.tick;origin()}
+};
+refresh(true);
+</script>
+</body>
+</html>
