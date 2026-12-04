@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Literal
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
 
 from hospitalos.hybrid.models import Action
@@ -138,17 +138,30 @@ def register_journal(
             "records": [json.loads(row[0]) for row in rows],
         }
 
+    def identity(request: Request) -> dict[str, object]:
+        person = getattr(request.state, "person", None)
+        return (
+            {"person": person.model_dump(), "canDecide": request.state.can_decide} if person else {}
+        )
+
     @app.get("/hybrid/decisions")
-    def snapshot(response: Response, since: int | None = None) -> dict[str, object]:
+    def snapshot(
+        request: Request, response: Response, since: int | None = None
+    ) -> dict[str, object]:
         response.headers["Cache-Control"] = "no-store"
         with closing(sqlite3.connect(path)) as db:
             db.execute("BEGIN")
             if since == version(db):
-                return {"hospital": hospital, "revision": since}
-            return read(db)
+                return {"hospital": hospital, "revision": since, **identity(request)}
+            return {**read(db), **identity(request)}
 
     @app.post("/hybrid/decisions")
-    def apply(change: Change) -> dict[str, object]:
+    def apply(change: Change, request: Request) -> dict[str, object]:
+        person = getattr(request.state, "person", None)
+        if person is not None:
+            if change.actor != person:
+                raise HTTPException(403, "Identité différente du compte connecté")
+            change.actor = person
         require(change.hospital == hospital)
         ids = [r.id for r in change.put] + change.remove
         require(bool(ids) and len(ids) == len(set(ids)))
@@ -161,7 +174,7 @@ def register_journal(
             ).fetchone()
             if previous:
                 require(previous[0] == payload)
-                return read(db)
+                return {**read(db), **identity(request)}
             require(change.revision == version(db))
             now = clock()
 
@@ -201,4 +214,4 @@ def register_journal(
                     payload,
                 ),
             )
-            return read(db)
+            return {**read(db), **identity(request)}

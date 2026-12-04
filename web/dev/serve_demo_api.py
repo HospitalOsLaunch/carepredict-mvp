@@ -30,6 +30,7 @@ def main() -> None:
     parser.add_argument("--ageing", action="store_true", help="let the clock run from 08:30")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--journal", type=Path)
+    parser.add_argument("--synthetic-site-demo", action="store_true")
     parser.add_argument("--site")
     parser.add_argument("--site-root", type=Path)
     args = parser.parse_args()
@@ -57,7 +58,9 @@ def main() -> None:
         return AT + timedelta(seconds=30 + elapsed)
 
     app = (
-        create_app(store, clock, site_root=args.site_root)
+        create_app(
+            store, clock, site_root=args.site_root, synthetic_site_demo=args.synthetic_site_demo
+        )
         if args.site_root
         else create_app(
             store, clock, decision_database=args.journal or Path.home() / ".hospitalos-demo.sqlite"

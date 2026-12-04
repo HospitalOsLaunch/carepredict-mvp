@@ -67,6 +67,8 @@ export function Proposal({ a, unit, now, busy, awaitingEvaluation, onEvaluate, o
   const { records } = useJournal();
   const current = traced ? (records.find((r) => r.id === traced.id) ?? traced) : null;
 
+  if (journal.readOnly) return <p>Lecture seule · <a href="#/journal">Consulter les décisions</a></p>;
+
   if (awaitingEvaluation || (!plan && a.gateReasons.length === 0)) {
     return (
       <section className="panel proposal proposal--quiet" aria-labelledby="proposal-title">
@@ -750,7 +752,7 @@ export function InProgress({
       !(r.planId === excludePlan && r.rank === 0) &&
       statusOf(r, now) === "validated",
   );
-  if (!todo.length) return null;
+  if (!todo.length || journal.readOnly) return null;
   return (
     <section className="inprogress" aria-labelledby="inprogress-title">
       <h2 className="inprogress__title" id="inprogress-title">
