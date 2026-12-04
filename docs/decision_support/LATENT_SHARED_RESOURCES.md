@@ -2,7 +2,7 @@
 
 **MAIN-H4-07 · Comparaison expérimentale en rejeu H4/H8. G2 reste NO-GO.**
 
-Dans **Dynamique apprise**, cocher **Partager les transports et les places en SMR entre unités**. Choisir la capacité puis un plan de priorité. Le cockpit affiche les sorties attendues à l’horizon, le temps cumulé avant affectation, la variation des délais de sortie et le risque de retard de chaque unité. Déplier les affectations pour lire les horaires et les engagements protégés du futur choisi.
+Pour le mode à durées fixes décrit ici, dans **Dynamique apprise**, cocher **Partager les transports et les places en SMR entre unités**. Choisir la capacité puis un plan de priorité. Le cockpit affiche les sorties attendues à l’horizon, le temps cumulé avant affectation, la variation des délais de sortie et le risque de retard de chaque unité. Déplier les affectations pour lire les horaires et les engagements protégés du futur choisi.
 
 ## Ce que montre la garde fictive
 
@@ -67,7 +67,7 @@ Le rejeu renvoie `recommendation_status=comparison_only` et garde le maintien co
 
 Ce premier mécanisme impose les capacités dans le simulateur. Les poids de GraphWorld restent inchangés. Les durées d’occupation des ressources sont déclarées. Le moteur peut combiner une demande partagée avec un délai appris sur l’autre prérequis. Il ne réapprend pas la file dans un délai global. Les demandes concurrentes sont celles du relevé. Les libérations tardives supposent l’absence de nouvelles demandes non déclarées.
 
-Les étapes suivantes sont l’apprentissage des durées d’occupation à partir des prises et restitutions, la qualification des arrivées concurrentes et la comparaison avec un graphe hétérogène. Le partage entre établissements reste hors périmètre.
+Un [mode facultatif apprend les durées d’occupation et les arrivées concurrentes](LATENT_RESOURCE_DYNAMICS.md). La qualification et la comparaison avec un graphe hétérogène restent à réaliser. Le partage entre établissements reste hors périmètre.
 
 ## Reproduction
 

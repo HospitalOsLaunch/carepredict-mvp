@@ -19,6 +19,7 @@ from hospitalos.operational.contract import Closed, Identifier, instant
 from .contract import Minute, Move, Nonneg, Origin, Positive
 from .model import STEPS
 from .residual_delays import DelayLearning, PendingSlot
+from .resource_dynamics import ResourceLearning
 from .resource_queue import Inventory, SharedSlot
 
 Probability = Annotated[float, Field(strict=True, ge=0, le=1, allow_inf_nan=False)]
@@ -341,6 +342,7 @@ class ScenarioRequest(Closed):
     shift_plan: ShiftPlan | None = None
     delay_learning: DelayLearning | None = None
     shared_resources: Inventory | None = None
+    resource_learning: ResourceLearning | None = None
 
     @model_serializer(mode="wrap")
     def serialize(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
@@ -350,6 +352,8 @@ class ScenarioRequest(Closed):
             values.pop("delay_learning", None)
         if self.shared_resources is None:
             values.pop("shared_resources", None)
+        if self.resource_learning is None:
+            values.pop("resource_learning", None)
         return values
 
     @property
@@ -437,6 +441,14 @@ class ScenarioRequest(Closed):
             self.shared_resources.check(self)
         elif any(b.shared_slots() for b in self.departure_bookings):
             raise ValueError("Shared requests require a physical inventory")
+        if self.resource_learning:
+            self.resource_learning.check(self)
+        elif any(
+            slot.hold_minutes == "learned"
+            for b in self.departure_bookings
+            for _, slot in b.shared_slots()
+        ):
+            raise ValueError("Learned occupations require resource history")
         if self.delay_learning:
             self.delay_learning.check(self)
         if (

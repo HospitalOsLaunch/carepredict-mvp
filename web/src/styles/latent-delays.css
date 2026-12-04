@@ -27,3 +27,11 @@
   font-variant-numeric: tabular-nums;
 }
 .delay-panel summary { cursor: pointer; }
+.resource-forecast {
+  border-block: 1px solid var(--line);
+  display: grid;
+  gap: var(--s3);
+  padding-block: var(--s4);
+  min-width: 0;
+}
+.resource-forecast select { max-width: 100%; }

@@ -3,7 +3,8 @@ import { journal } from "../data/journal";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import { clock, clockPlus } from "../domain/view";
-import { sharedExample } from "../fixtures/latent-shared";
+import { ResourceForecast } from "./ResourceForecast";
+import { sharedExample, resourceExample } from "../fixtures/latent-shared";
 import { delayExample } from "../fixtures/latent-delays";
 import type { LearnedDelays, FactualReceipt, OperationalScenarios, StayForecast } from "../api/types";
 import origin from "../fixtures/latent-origin.json";
@@ -72,6 +73,9 @@ function SyntheticShift() {
   const [weather, setWeather] = useState(0);
   const [activity, setActivity] = useState(0);
   const [horizon, setHorizon] = useState(4);
+  const [dynamic, setDynamic] = useState(false);
+  const [demand, setDemand] = useState(1);
+  const [busyAge, setBusyAge] = useState(30);
   const [shared, setShared] = useState(false);
   const [teams, setTeams] = useState(1);
   const [beds, setBeds] = useState(2);
@@ -119,7 +123,8 @@ function SyntheticShift() {
         id: resource, resource, available_at: decision, accept_at: atMinute(255), slot_at: atMinute(300),
       })),
     }] : [];
-    const pool = shared ? sharedExample(decision, teams, beds) : null;
+    const learnedPool = shared && dynamic ? resourceExample(decision, teams, beds, demand, busyAge) : null;
+    const pool = learnedPool ?? (shared ? sharedExample(decision, teams, beds) : null);
     const example = learnDelays ? delayExample(cleaning, elapsed, decision) : null;
     const timer = setTimeout(() => {
       void api.replayLatentScenarios({
@@ -127,6 +132,7 @@ function SyntheticShift() {
         horizon_hours: horizon, bed_turnover: example ? example.turnover : cleaning ? bedTurnover : null,
         ...(example && {delay_learning: example.learning}),
         ...(pool && {shared_resources: pool.inventory}),
+        ...(learnedPool && {resource_learning: learnedPool.learning}),
         planning_policy: verified ? "verified_short_actions" : "standard",
         departure_bookings: [...departureBookings, ...(example ? [example.booking] : []), ...(pool?.bookings ?? [])],
         flow_readout: readout === "default" ? null : readout,
@@ -138,14 +144,24 @@ function SyntheticShift() {
       );
     }, 100);
     return () => { active = false; clearTimeout(timer); };
-  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout, cleanUnit, verified, departure, learnDelays, elapsed, shared, teams, beds]);
+  }, [delay, dose, duration, gathering, weather, activity, horizon, cleaning, readout, cleanUnit, verified, departure, learnDelays, elapsed, shared, teams, beds, dynamic, demand, busyAge]);
 
   return <>
     <p>Garde synthétique · {origin.wards.length} unités · {operations.samples} futurs simulés par plan · heures de Paris</p>
     <div className="delay-controls">
       <label><input type="checkbox" checked={shared} onChange={e => setShared(e.target.checked)} /> Partager les transports et les places en SMR entre unités</label>
       {shared && <>
-        <p>Trois séjours attendent les mêmes ressources. Les équipes sont déjà réservées pendant la première heure. Chaque départ mobilise ensuite une équipe pendant une heure et une place pendant 24 heures.</p>
+        <label><input type="checkbox" checked={dynamic} onChange={e => setDynamic(e.target.checked)} /> Apprendre les occupations et les nouvelles demandes</label>
+        {dynamic ? <>
+          <p>Dans cette garde fictive, T1 est en mission et SMR1 est occupée depuis 12 heures. Les autres équipes éventuelles sont réservées pendant la première heure. Trois séjours du relevé partagent ces ressources avec des demandes extérieures aux unités suivies.</p>
+          <label>Temps déjà passé en mission par T1 <select value={busyAge} onChange={e => setBusyAge(Number(e.target.value))}>
+            {[10,30,90,150].map(m => <option key={m} value={m}>{m} min</option>)}
+          </select></label>
+          <label>Demandes extérieures <select value={demand} onChange={e => setDemand(Number(e.target.value))}>
+            <option value={0}>Sans nouvelles demandes</option><option value={1}>Historique fictif habituel</option><option value={2}>Historique fictif chargé</option>
+            <option value={3}>Suspension annoncée pendant 24 h</option>
+          </select></label>
+        </> : <p>Trois séjours attendent les mêmes ressources. Les équipes sont déjà réservées pendant la première heure. Chaque départ mobilise ensuite une équipe pendant une heure et une place pendant 24 heures.</p>}
         <label>Équipes de transport <select value={teams} onChange={e => setTeams(Number(e.target.value))}>{[1,2,3].map(n => <option key={n}>{n}</option>)}</select></label>
         <label>Places en SMR <select value={beds} onChange={e => setBeds(Number(e.target.value))}>{[1,2,3].map(n => <option key={n}>{n}</option>)}</select></label>
       </>}
@@ -160,7 +176,7 @@ function SyntheticShift() {
       </select></label>
     </>}
     </div>
-    <label><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} /> Comparer aussi les actions courtes avec une seconde simulation indépendante</label>
+    <label><input type="checkbox" checked={verified} onChange={e => setVerified(e.target.checked)} /> Comparer aussi les actions courtes{shared ? " (comparaison seule, sans seconde simulation)" : " avec une seconde simulation indépendante"}</label>
     {horizon === 8 && <label>Sortie avec créneaux dédiés <select value={departure} onChange={e => setDeparture(e.target.value)}>
       <option value="">Aucune</option><option value="transport">Le transport retarde la sortie</option>
       <option value="smr">La place en SMR retarde la sortie</option>
@@ -308,6 +324,8 @@ function DispatchPanel({result, plan, sample}: {
   const assets = result.shared_resources.inventory.assets;
   const total = dispatch.effects.reduce((sum,e) => sum + e.added_minutes, 0);
   const time = (m:number) => dateTime.format(minutesAfter(result.observed_at,m));
+  const trace = dispatch.examples[Math.max(0,sample)] ?? [];
+  const requests = [...new Set(trace.flatMap(x => x.request_id ? [x.request_id] : []))];
   return <section className="delay-panel" aria-label="Concurrence entre unités">
     <h2>Effet sur les sorties des unités en concurrence</h2>
     <p>Transport · {assets.filter(a => a.kind==="transport").length} au total. Capacité SMR · {assets.filter(a => a.kind==="smr").length}.
@@ -321,10 +339,13 @@ function DispatchPanel({result, plan, sample}: {
       <p>{pct.format(e.probability_later)} de risque de retard cumulé</p>
       <p>{num.format(e.mean_wait_minutes)} min d’attente moyenne cumulée avant affectation</p>
     </article>)}</div>
-    <p><b>Variation totale · {signed.format(total)} patients·min</b></p>
-    <details><summary>Affectations du futur {Math.max(0,sample)+1} et engagements protégés</summary>
+    <p><b>Variation totale pour les séjours du relevé · {signed.format(total)} patients·min</b></p>
+    {result.resource_learning && dispatch.resource_steps && <ResourceForecast
+      model={result.resource_learning} steps={dispatch.resource_steps} times={result.target_times} samples={result.stay_draws}/>}
+    <details><summary>Affectations du futur {Math.max(0,sample)+1} et engagements protégés · horaires à la minute</summary>
       <ul>{assets.flatMap(a => a.blocks.map(b => <li key={a.id+b.start_at}>{a.id} · {b.reason==="confirmed"?"réservation confirmée":"indisponible"} du {dateTime.format(new Date(b.start_at))} au {dateTime.format(new Date(b.end_at))}</li>))}
-      {dispatch.examples[Math.max(0,sample)]?.map(x => <li key={x.stay_id+x.asset_id}>{x.asset_id} · {x.stay_id} du {time(x.start_min)} au {time(x.end_min)}</li>)}</ul>
+      {trace.map((x,i) => <li key={i}>{x.asset_id} · {x.source==="active" ? "occupation déjà en cours" :
+        x.source==="external" ? `demande extérieure ${x.inherited ? "déjà en attente " : ""}(${x.stream_id}, n° ${requests.indexOf(x.request_id!)+1})` : x.stay_id} du {time(x.start_min)} au {time(x.end_min)}</li>)}</ul>
     </details>
   </section>;
 }

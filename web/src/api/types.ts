@@ -433,7 +433,30 @@ export interface LearnedDelays {
   }>;
 }
 
+export interface ResourceLearning {
+  waiting_at_inventory: number;
+  suspensions: Array<{stream_id:string;start_at:string;end_at:string;available_at:string}>;
+  observed_at: string;
+  latest_history_receipt: string;
+  active: Array<{asset_id:string; elapsed_minutes:number; remaining_minutes:number[]; extrapolates:boolean}>;
+  model: {
+    method:string; arrival_hours:number;
+    service:Record<string,{completed:number; right_censored:number; median_minutes:number}>;
+    demand:Record<string,{exposure_hours:number; requests:number; rates_utc:number[]}>;
+  };
+}
+
+export interface ResourceStep {
+  resources:Record<string,{mean_free:number; mean_usable:number; probability_none_usable:number;
+    mean_releases:number; mean_starts:number}>;
+  external_arrivals:number;
+  external_waiting:number;
+  external_wait_minutes:number;
+  external_added_wait_minutes:number;
+}
+
 export interface OperationalScenarios {
+  resource_learning?: ResourceLearning;
   shared_resources?: {policy:string; inventory:{assets:Array<{
     id:string; kind:"transport"|"smr"; blocks:Array<{start_at:string;end_at:string;reason:string}>;
   }>}};
@@ -492,7 +515,9 @@ export interface OperationalScenarios {
     dispatch?: {
       priority_unit:string|null;
       effects:Array<{unit_id:string;requests:number;expected_exits:number;reference_exits:number;mean_wait_minutes:number;added_minutes:number;probability_later:number}>;
-      examples:Array<Array<{stay_id:string;asset_id:string;eligible_min:number;start_min:number;end_min:number}>>;
+      resource_steps?: ResourceStep[];
+      examples:Array<Array<{stay_id?:string;source?:"external"|"active";stream_id?:string;request_id?:string;inherited?:boolean;
+        asset_id:string;eligible_min?:number;start_min:number;end_min:number}>>;
     };
     departure_offers?: Array<{id:string; stay_id:string; resource:"transport" | "smr"; accept_at:string; slot_at:string}>;
     verification?: {samples:number; gain_lower_95:number; unit_wait_effects:Record<string, UnitWaitEffect>};

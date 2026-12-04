@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 
 from .residual_delays import DelayModel, PendingLaw, learn
 from .residual_delays import remaining_quantile as remaining_quantile
+from .resource_dynamics import Dynamics, learn_resources
 from .resource_queue import Allocation, allocate
 from .scenario_contract import DepartureBooking, ScenarioRequest, Stay
 
@@ -110,6 +111,7 @@ class CensusDraws:
     fixed_steps: dict[str, Steps]
     handoffs: dict[str, Array]
     delays: DelayModel | None = None
+    dynamics: Dynamics | None = None
 
     def ready_minutes(
         self, req: ScenarioRequest, booking: DepartureBooking, accepted: tuple[str, ...]
@@ -129,7 +131,7 @@ class CensusDraws:
             for b in req.departure_bookings
             if b.shared_slots()
         }
-        return allocate(req, ready, priority)
+        return allocate(req, ready, priority, self.dynamics)
 
     def booked_steps(
         self,
@@ -181,7 +183,7 @@ def draw_census(
         delay = remaining_quantile(age, *stay_parameters(s, coeff), draw)
         fixed[s.id] = np.searchsorted(grid, delay * 60, side="right")
         add_exits(counts, fixed[s.id], units[s.unit_id])
-    return CensusDraws(grid, counts, fixed, handoffs, learn(req))
+    return CensusDraws(grid, counts, fixed, handoffs, learn(req), learn_resources(req))
 
 
 def sampled_exits(steps: Steps, bridge: int, horizon: int) -> dict[str, Any]:
