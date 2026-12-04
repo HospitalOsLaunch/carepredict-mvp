@@ -28,6 +28,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--ageing", action="store_true", help="let the clock run from 08:30")
     parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument("--journal", type=Path, default=Path.home() / ".hospitalos-demo.sqlite")
     args = parser.parse_args()
     store = LiveStore(live_policy())
     store.ingest(live_batch(), AT)
@@ -37,7 +38,9 @@ def main() -> None:
         elapsed = time.monotonic() - started if args.ageing else 0
         return AT + timedelta(seconds=30 + elapsed)
 
-    uvicorn.run(create_app(store, clock), host="127.0.0.1", port=args.port)
+    uvicorn.run(
+        create_app(store, clock, decision_database=args.journal), host="127.0.0.1", port=args.port
+    )
 
 
 if __name__ == "__main__":

@@ -89,9 +89,9 @@ async function copyText(text: string): Promise<boolean> {
   }
 }
 
-function LegacyArchive() {
+function LegacyArchive({ storageKey = "hospitalos.journal.v1" }: { storageKey?: string }) {
   const [archive] = useState(() => {
-    try { return window.localStorage.getItem("hospitalos.journal.v1"); }
+    try { return window.localStorage.getItem(storageKey); }
     catch { return null; }
   });
   if (!archive) return null;
@@ -180,8 +180,7 @@ export function Journal(props: {
     ) : (
       <section className="panel jdetail" aria-label="Décision introuvable">
         <Empty illu="cloud" title="Cette décision n'est pas dans ce journal.">
-          Elle a peut-être été prise sur un autre poste : dans ce prototype, le journal reste sur le poste où
-          il a été écrit.{" "}
+          Vérifiez le mode et l’établissement sélectionnés.{" "}
           <a className="link" href="#/journal">
             Revenir au journal
           </a>
@@ -203,6 +202,7 @@ export function Journal(props: {
         <p>Ce qui a été proposé et décidé : par qui, quand, pourquoi.</p>
         <SignedAs me={me} />
         <LegacyArchive />
+        <LegacyArchive storageKey="hospitalos.journal.v2.api-live" />
       </header>
 
       <div className={`journal${openId ? " journal--open" : ""}`}>
@@ -632,7 +632,7 @@ function Handover({
             />
           </label>
         ) : null}
-        <p className="note">Prototype : journal gardé sur ce poste.</p>
+        <p className="note">Prototype · identité déclarée sur ce poste.</p>
       </div>
     </section>
   );
