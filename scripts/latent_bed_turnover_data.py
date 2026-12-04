@@ -248,10 +248,20 @@ def fit_turnover_heads(
     cases: Iterable[TurnoverCase] | None = None,
     modes: tuple[Readout, ...] = READOUTS,
 ) -> dict[str, Any]:
+    rows = turnover_fit_cases() if cases is None else cases
+    return fit_paths(
+        ((req, moves, path, latent_path(model, req, moves)) for req, moves, path in rows), modes
+    )
+
+
+def fit_paths(
+    cases: Iterable[tuple[ScenarioRequest, tuple[Move, ...], Array, Array]],
+    modes: tuple[Readout, ...],
+) -> dict[str, Any]:
+    """Fit the same physical readouts to ordinary or plan-conditioned graph paths."""
     admit_rows: list[Array] = []
     work_rows: list[Array] = []
-    for req, moves, path in turnover_fit_cases() if cases is None else cases:
-        forecast = latent_path(model, req, moves)
+    for req, moves, path, forecast in cases:
         staff = available_staff(req, moves)
         beds = np.array([w.beds for w in req.origin.wards], dtype=float)
         prev = initial_state(req)

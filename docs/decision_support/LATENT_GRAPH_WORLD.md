@@ -1,6 +1,7 @@
 # HospitalOS · Première dynamique latente à actions continues
 
 Le [pré-entraînement intégré MAIN-H4-08](LATENT_INTEGRATED_PRETRAINING.md) permet de construire et comparer un candidat synthétique hors ligne.
+Le [graphe à ressources partagées MAIN-H4-09](LATENT_RESOURCE_GRAPH.md) teste hors ligne ce que les files et les engagements apportent aux décisions à H4 et H8.
 
 Un prototype de recherche raccordé à l’API et à l’onglet « Dynamique apprise » du cockpit local. Quatre heures de prévision, trois grandeurs par unité : file de patients, lits occupés, minutes de soins infirmiers en attente. Les valeurs sont des espérances, une occupation fractionnaire est donc possible. Les poids initiaux et les résultats proviennent entièrement de données synthétiques.
 
