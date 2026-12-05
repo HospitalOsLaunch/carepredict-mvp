@@ -27,6 +27,7 @@ from .resource_graph import VERSION as GRAPH_RESOURCE_VERSION
 from .resource_graph import ResourceGraph
 from .resource_graph import encode as resource_inputs
 from .resource_queue import POLICY, Allocation
+from .risk_bounds import bulletin_risk
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
 from .shift_plan import delayed_transport, review_evidence, shift_evidence
 from .turnover import TurnoverPaths
@@ -438,20 +439,43 @@ def cost(req: ScenarioRequest, path: Array, initial: Array | None = None) -> Arr
     return np.asarray(wait_by_unit(req, path, initial).sum(axis=-1))
 
 
-def unit_wait_effects(req: ScenarioRequest, delta: Array) -> dict[str, dict[str, Any]]:
-    effects = {}
+def unit_wait_effects(
+    req: ScenarioRequest,
+    delta: Array,
+    *,
+    risk_comparisons: int | None = None,
+    same_plan: bool = False,
+) -> dict[str, dict[str, Any]]:
+    """Only the read-only comparison opts into simultaneous risk diagnostics."""
+    if risk_comparisons is not None and (
+        delta.shape != (req.samples, len(req.origin.wards))
+        or not np.isfinite(delta).all()
+        or (same_plan and np.any(delta != 0))
+    ):
+        raise ValueError("Invalid paired comparison draws")
+    effects: dict[str, dict[str, Any]] = {}
     for i, ward in enumerate(req.origin.wards):
         limits = req.thresholds[ward.id]
         samples = delta[:, i]
         mean = float(samples.mean())
-        exceedance = float((samples > limits.max_added_wait_patient_minutes).mean())
+        count = int(np.count_nonzero(samples > limits.max_added_wait_patient_minutes))
+        exceedance = count / len(samples)
+        mean_above = mean > limits.max_added_wait_patient_minutes
         effects[ward.id] = {
             "expected_added_patient_minutes": mean,
             "probability_worse": float((samples > 0).mean()),
             "probability_above_limit": exceedance,
-            "requires_review": mean > limits.max_added_wait_patient_minutes
-            or exceedance > limits.max_wait_exceedance_probability,
+            "requires_review": mean_above or exceedance > limits.max_wait_exceedance_probability,
         }
+        if risk_comparisons is not None:
+            effects[ward.id]["risk"] = bulletin_risk(
+                count,
+                len(samples),
+                comparisons=risk_comparisons,
+                tolerance=limits.max_wait_exceedance_probability,
+                same_plan=same_plan,
+                mean_above_limit=mean_above,
+            )
     return effects
 
 

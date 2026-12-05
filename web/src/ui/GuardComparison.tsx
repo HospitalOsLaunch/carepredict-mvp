@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type { Comparison, Option } from "../api/guard";
+import { localRisk, riskLabels, type RiskState } from "../domain/guardRisk";
 import "../styles/guard.css";
 
 const time = new Intl.DateTimeFormat("fr-FR", {
@@ -104,32 +105,118 @@ function Signal({ data, name }: { data: Comparison; name: Name }) {
   );
 }
 
+// The API compares unrounded values. Never round a positive probability to zero.
+const probability = (p: number) =>
+  p > 0 && p < 0.0001
+    ? "< 0,01 %"
+    : p.toLocaleString("fr-FR", { style: "percent", maximumFractionDigits: 2 });
+const riskFilters: RiskState[] = ["within", "uncertain", "exceeded", "unknown"];
+
+function RiskByUnit({
+  data,
+  risk,
+  name,
+}: {
+  data: Comparison;
+  risk: ReturnType<typeof localRisk>;
+  name: Name;
+}) {
+  if (risk.state === "reference")
+    return (
+      <p className="gc-reference">
+        Le maintien est comparé à lui-même. L’écart est donc nul dans chaque unité, même si la file peut
+        augmenter.
+      </p>
+    );
+  const scope = data.risk_scope;
+  return (
+    <details className="gc-risk" open>
+      <summary>Risque par unité face au maintien</summary>
+      {scope && risk.units.some((u) => u.bound) ? (
+        <p>
+          La borne haute estime jusqu’où pourrait aller le risque de dépassement dans le modèle.
+          Elle couvre les {scope.comparisons} comparaisons de ce bulletin avant filtrage avec un niveau de
+          confiance de {pct(scope.confidence_level)}. Elle ne porte pas sur la moyenne.
+        </p>
+      ) : (
+        <p>
+          Borne indisponible pour ce bulletin. Seules les fréquences observées sont affichées.
+          {data.risk_unavailable === "reused_verification_seed" &&
+            " Les mêmes tirages ont déjà servi au choix initial."}
+        </p>
+      )}
+      {risk.units.map(({ unit, effect, bound, meanHigh, frequencyHigh, within }) => (
+        <div className="gc-risk-unit" key={unit.id}>
+          <div className="gc-row">
+            <strong>{name(unit.id)}</strong>
+            <span className={frequencyHigh || meanHigh ? "gc-cost" : undefined}>
+              {frequencyHigh
+                ? "Fréquence au-dessus du seuil"
+                : !bound
+                  ? "Borne indisponible"
+                  : within
+                    ? "Borne dans la limite"
+                    : "Précision insuffisante"}
+            </span>
+          </div>
+          <p>
+            {unit.limit === 0 ? "Hausse de l’attente" : `Hausse de plus de ${unit.limit.toLocaleString("fr-FR")} min`} ·{" "}
+            <strong>
+              {bound && `${bound.exceedances} sur ${bound.samples} (`}
+              {probability(effect.probability_above_limit)}
+              {bound && ")"}
+            </strong>
+          </p>
+          <p>
+            {bound && (
+              <>
+                Borne haute <strong>{probability(bound.upper_probability_bound)}</strong> ·{" "}
+              </>
+            )}
+            Risque toléré {probability(unit.probability)}
+          </p>
+          <p>
+            Écart moyen {signed(effect.expected_added_patient_minutes)} min
+            {meanHigh && <strong className="gc-cost"> · Moyenne au-dessus de la limite</strong>}
+          </p>
+        </div>
+      ))}
+      {risk.units.some((u) => u.unit.probability === 0) && (
+        <p>Même sans dépassement observé, un nombre fini de simulations ne peut pas établir un risque nul.</p>
+      )}
+      <p>Ces estimations ne garantissent ni le résultat réel ni le risque cumulé sur la garde.</p>
+    </details>
+  );
+}
+
 function Board({ data, demo }: { data: Comparison; demo: boolean }) {
   const name: Name = (id) => (demo ? (previewNames.get(id) ?? id) : id);
   const [showFilters, setShowFilters] = useState(false);
   const [chosen, choose] = useState<number | null>(null);
   const [filter, setFilter] = useState("all");
+  const [riskFilter, setRiskFilter] = useState("");
   const [protect, setProtect] = useState("");
   const [reference, setReference] = useState<"base" | "engine">("base");
   const rows = data.options.map((p) => {
     const lines = actions(p, name, data.decision_at);
     const title =
       p.id === 0 ? "Maintenir le plan" : lines.map((a) => a.label).join(" + ") || "Sans intervention";
-    const review = data.units.filter((u) => p.base.units[u.id]!.requires_review);
-    return { p, lines, title, review, effect: p[reference] };
+    return { p, lines, title, risk: localRisk(data, p), effect: p[reference] };
   });
   const engine = rows.find((r) => r.p.id === data.engine)!;
-  const eligible = rows.filter(
-    (r) => !protect || r.p.base.units[protect]!.expected_added_patient_minutes <= 0,
-  );
+  const matchesWard = (r: typeof engine, id: string) =>
+    !id || r.p.base.units[id]!.expected_added_patient_minutes <= 0;
+  const matchesRisk = (r: typeof engine) => !riskFilter || r.risk.state === riskFilter;
   const filters = [
     { id: "all", label: "Tous", test: () => true },
     { id: "combined", label: "Combinés", test: (r: typeof engine) => r.lines.length > 1 && r.p.id !== 0 },
-    { id: "local", label: "Dans les seuils", test: (r: typeof engine) => !r.review.length },
   ];
-  const visible = eligible.filter(filters.find((f) => f.id === filter)!.test);
+  // Keep active filters in force. Offer only combinations with at least one result.
+  const byType = rows.filter(filters.find((f) => f.id === filter)!.test);
+  const matches = byType.filter((r) => matchesWard(r, protect));
+  const visible = matches.filter(matchesRisk);
   const selected = visible.find((r) => r.p.id === chosen) ?? visible[0]!;
-  const { effect, lines, review, p } = selected;
+  const { effect, lines, risk, p } = selected;
   const max = Math.max(
     1,
     ...data.units.map((u) => Math.abs(effect.units[u.id]!.expected_added_patient_minutes)),
@@ -151,7 +238,7 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
               aria-controls="gc-filters"
               onClick={() => setShowFilters(!showFilters)}
             >
-              Filtres{protect || filter !== "all" ? " actifs" : ""}
+              Filtres{protect || riskFilter || filter !== "all" ? " actifs" : ""}
             </button>
             <span>
               {visible.length} sur {rows.length}
@@ -163,7 +250,7 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
                 <button
                   key={f.id}
                   aria-pressed={filter === f.id}
-                  disabled={!eligible.some(f.test)}
+                  disabled={!rows.some((r) => f.test(r) && matchesWard(r, protect) && matchesRisk(r))}
                   onClick={() => {
                     setFilter(f.id);
                     choose(null);
@@ -174,18 +261,42 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
               ))}
             </div>
             <label className="gc-protect">
+              Risque par rapport au maintien
+              <select
+                value={riskFilter}
+                onChange={(e) => {
+                  setRiskFilter(e.target.value);
+                  choose(null);
+                }}
+              >
+                <option value="">Toutes les options</option>
+                {riskFilters.map((state) => {
+                  const count = matches.filter((r) => r.risk.state === state).length;
+                  if (!count && state === "unknown") return null;
+                  return (
+                    <option key={state} value={state} disabled={!count}>
+                      {riskLabels[state]} ({count})
+                    </option>
+                  );
+                })}
+              </select>
+            </label>
+            <label className="gc-protect">
               Éviter une hausse moyenne par rapport au maintien
               <select
                 value={protect}
                 onChange={(e) => {
                   setProtect(e.target.value);
-                  setFilter("all");
                   choose(null);
                 }}
               >
                 <option value="">Toutes les options</option>
                 {data.units.map((u) => (
-                  <option key={u.id} value={u.id}>
+                  <option
+                    key={u.id}
+                    value={u.id}
+                    disabled={!byType.some((r) => matchesRisk(r) && matchesWard(r, u.id))}
+                  >
                     Sans hausse moyenne en {name(u.id)}
                   </option>
                 ))}
@@ -197,8 +308,7 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
             <select value={p.id} onChange={(e) => choose(Number(e.target.value))}>
               {visible.map((r) => (
                 <option key={r.p.id} value={r.p.id}>
-                  {label(r)} · {r.lines.map((a) => a.detail).join(" / ")}
-                  {r.review.length ? " · à vérifier" : ""}
+                  {[label(r), ...r.lines.map((a) => a.detail), riskLabels[r.risk.state]].join(" · ")}
                 </option>
               ))}
             </select>
@@ -211,7 +321,9 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
                   <strong className={tone(r.effect.minutes)}>{signed(r.effect.minutes)} min</strong>
                 </span>
                 <small>{r.lines.map((a) => a.detail).join(" · ") || "Engagements conservés"}</small>
-                {r.review.length > 0 && <small className="gc-cost">Seuil local à vérifier</small>}
+                <small className={r.risk.state === "exceeded" ? "gc-cost" : undefined}>
+                  {riskLabels[r.risk.state]}
+                </small>
               </button>
             ))}
           </div>
@@ -223,8 +335,12 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
         <section className="gc-card" aria-label="Effets du plan">
           <div className="gc-row">
             <span className="gc-kicker">Attente cumulée · {data.hours} h</span>
-            <span className={"gc-tag " + (review.length ? "gc-warn" : "")}>
-              {review.length ? "Seuil local à vérifier" : "Dans les seuils simulés"}
+            <span
+              className={"gc-tag " + (["within", "reference"].includes(risk.state) ? "" : "gc-warn")}
+              role="status"
+            >
+              {riskLabels[risk.state]}
+              {reference === "engine" && " · face au maintien"}
             </span>
           </div>
           <strong className="gc-mobile gc-title">{selected.title}</strong>
@@ -255,8 +371,14 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
           )}
           {delta !== 0 && (
             <p>
-              Attente totale en hausse dans <strong>{pct(effect.worse)}</strong> des {data.samples}{" "}
-              simulations de vérification.
+              {effect.worse === 0 ? (
+                <>Aucune hausse de l’attente totale observée sur {data.samples} simulations.</>
+              ) : (
+                <>
+                  Attente totale en hausse dans <strong>{pct(effect.worse)}</strong> des {data.samples}{" "}
+                  simulations de vérification.
+                </>
+              )}
             </p>
           )}
           {p.estimate < 0 && p.base.minutes >= 0 && (
@@ -293,6 +415,7 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
               );
             })}
           </div>
+          <RiskByUnit key={p.id} data={data} risk={risk} name={name} />
           <div className="gc-actions">
             <h3>
               {p.id === 0 ? "Plan maintenu" : lines.length > 1 ? "Actions combinées" : "Action simulée"}
@@ -305,30 +428,6 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
               </div>
             ))}
           </div>
-          <details className="gc-risk" open={review.length > 0} key={p.id}>
-            <summary>
-              {review.length
-                ? "À vérifier · " + review.map((u) => name(u.id)).join(", ")
-                : "Incertitude et seuils par unité"}
-            </summary>
-            <p>
-              Dans {pct(effect.worse)} des simulations, l’attente totale augmente par rapport {against}. Les
-              90 % centraux des écarts vont de {signed(effect.interval[0]!)} à {signed(effect.interval[1]!)}{" "}
-              min.
-            </p>
-            <p>
-              Les seuils locaux se mesurent toujours par rapport au maintien. Une moyenne ou une fréquence de
-              dépassement trop élevée appelle une vérification.
-            </p>
-            {data.units.map((u) => (
-              <p key={u.id}>
-                <strong>{name(u.id)}</strong> · {signed(p.base.units[u.id]!.expected_added_patient_minutes)}{" "}
-                min en moyenne · dépassement de {number(u.limit)} min dans{" "}
-                {pct(p.base.units[u.id]!.probability_above_limit)} des cas (tolérance {pct(u.probability)})
-                {p.base.units[u.id]!.requires_review && " · à vérifier"}
-              </p>
-            ))}
-          </details>
         </section>
       </div>
       <section className="gc-engine">
@@ -345,6 +444,7 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
           onClick={() => {
             setFilter("all");
             setProtect("");
+            setRiskFilter("");
             choose(data.engine);
             document.querySelector<HTMLElement>(".gc-menu")?.scrollIntoView?.({ block: "start" });
           }}
@@ -359,9 +459,27 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
           heures. Les arrondis par unité peuvent différer du total.
         </p>
         <p>
+          Pour ce plan, l’attente totale augmente dans {pct(effect.worse)} des simulations par rapport{" "}
+          {against}. Les 90 % centraux des écarts vont de {signed(effect.interval[0]!)} à{" "}
+          {signed(effect.interval[1]!)} min.
+        </p>
+        <p>
+          Les filtres de risque comparent chaque option au maintien, qui sert uniquement de référence.
+          Une moyenne ou une fréquence au-dessus de la limite dans une seule unité suffit à signaler un
+          dépassement. Sinon, toutes les bornes doivent respecter les tolérances pour que le plan figure
+          parmi les options dans les limites. Le calcul utilise les valeurs avant arrondi.
+        </p>
+        {data.risk_scope && !data.risk_unavailable && (
+          <p>
+            Les bornes unilatérales de Clopper-Pearson supposent des futurs indépendants tirés du même
+            modèle. La correction de Bonferroni tient compte de toutes les comparaisons du bulletin entre
+            plans, unités et références. Changer de filtre ne modifie aucune borne.
+          </p>
+        )}
+        <p>
           Le moteur repart du relevé de {clock(data.observed_at)} pour la décision de{" "}
           {clock(data.decision_at)}. Chaque plan rencontre les mêmes aléas. Une première série de{" "}
-          {data.samples} simulations classe les options par attente moyenne. Une seconde série indépendante de{" "}
+          {data.samples} simulations classe les options par attente moyenne. Une seconde série de{" "}
           {data.samples} simulations vérifie leurs effets. Ces fréquences restent expérimentales. Elles ne
           sont pas calibrées après des décisions successives.
         </p>

@@ -1,8 +1,39 @@
-# MAIN-H4-17 · Comparer les plans de garde
+# MAIN-H4-18 · Comparer les plans de garde et lire le risque simulé
 
 Dans **Plan de garde**, ouvrir un bulletin du site ou la garde fictive. On peut aussi partir du résultat d’une simulation ou d’une archive dans **Dynamique apprise**. Le lien d’une archive reste lisible sans nouvel entraînement.
 
-La valeur principale est la variation moyenne d’attente cumulée sur quatre ou huit heures. Dix patients qui gagnent chacun six minutes représentent soixante minutes évitées. Les barres indiquent où cette attente se déplace. Le filtre par unité conserve les options sans hausse **moyenne** dans le service choisi. Une dégradation reste possible sur certains tirages. Le filtre **Dans les seuils** vérifie aussi la fréquence de dépassement autorisée dans chaque unité, toujours par rapport au maintien.
+La valeur principale est la variation moyenne d’attente cumulée sur quatre ou huit heures. Dix patients qui gagnent chacun six minutes représentent soixante minutes évitées. Les barres indiquent où cette attente se déplace. Le filtre par unité conserve les options sans hausse **moyenne** dans le service choisi. Une dégradation reste possible sur certains tirages. Le filtre **Risque par rapport au maintien** vérifie séparément la moyenne observée, la fréquence de dépassement et la précision statistique de cette fréquence dans chaque unité. Cette référence reste fixe quand on change celle du graphique.
+
+## Lire une comparaison
+
+Avec zéro dépassement en huit futurs, la fréquence observée vaut 0 %. Pour une comparaison isolée, la borne supérieure unilatérale à 95 % atteint pourtant 31,23 %. Avec dix comparaisons elle monte à 48,43 %. Une tolérance de 5 % reste donc insuffisamment documentée dans les deux cas.
+
+Le maintien a un écart nul face à lui-même par construction. Les filtres suivants portent sur les autres options, dans cet ordre de priorité.
+
+| Filtre | Lecture |
+|---|---|
+| Limite dépassée en simulation | La moyenne ou la fréquence observée dépasse sa limite dans au moins une unité. Une fréquence excessive reste une observation. |
+| Borne indisponible | Il manque une borne, par exemple pour une ancienne réponse ou si les mêmes tirages ont servi à sélectionner le plan. |
+| Précision insuffisante | Même sans dépassement des critères empiriques, au moins une borne dépasse la tolérance de son unité. |
+| Borne et moyenne dans les limites | Toutes les bornes respectent les tolérances et toutes les moyennes observées respectent les limites. La précision des moyennes reste inconnue. |
+
+Ces diagnostics n’autorisent aucune intervention. Le choix publié et les alertes historiques restent inchangés.
+
+## Calcul par bulletin
+
+Pour une unité, un plan et une référence, compter sur les mêmes futurs les **k** écarts d’attente strictement supérieurs à la limite locale, parmi **n** tirages fixés à l’avance. Chaque futur donne un seul indicateur pour cette comparaison, même si la trajectoire contient seize demi-heures.
+
+Le menu est figé avant la série de vérification. Avec **P** options distinctes, **U** unités et **R** références distinctes (maintien et choix du moteur, parfois identiques), la famille contient **m = (P − 1) × U × R** comparaisons orientées. Chaque référence est comparée à toutes les autres options. Les identités sont exactes et exclues du décompte. Si le menu se réduit au maintien, m vaut zéro et aucun test n’est nécessaire. Changer de filtre, masquer des options ou consulter la démo abrégée conserve la famille initiale.
+
+Pour m positif, répartir l’erreur de 5 % par Bonferroni, soit **a = 0,05 / m**. La borne de Clopper–Pearson vaut le quantile 1 − a de la loi bêta de paramètres k + 1 et n − k. Elle vaut 1 si k = n, et 1 − a^(1/n) si k = 0. Le calcul utilise les valeurs non arrondies. Une tolérance nulle, valeur par défaut, ne peut être établie par ces seuls tirages pour deux options distinctes.
+
+Dans la réponse du comparateur, `risk_scope` décrit la famille du bulletin `forecast_id`. Chaque effet par unité, pour `base` et `engine`, conserve la fréquence `probability_above_limit` et l’alerte empirique `requires_review`. L’objet `risk` ajoute l’effectif, les dépassements, la borne, son statut et le contrôle séparé de la moyenne. En cas de réutilisation détectée d’une graine de vérification du moteur, les effets historiques restent lisibles, les diagnostics sont omis et `risk_unavailable` indique `reused_verification_seed`.
+
+### Hypothèses et limites
+
+La couverture simultanée à 95 % suppose des futurs indépendants et de même loi conditionnellement au bulletin, au menu et au modèle fixés. Les corrélations entre options ou unités d’un même futur sont permises. Dans `common_tape`, chaque indice de futur reçoit ses propres innovations d’arrivée, de séjour, d’admission et de charge. Le bionettoyage et l’affectation des ressources conservent un état par futur. Les délais appris utilisent notamment l’indice du futur pour indexer les aléas. Les tirages restent appariés entre plans. Un test perturbe les entrées d’un futur et vérifie que les autres trajectoires restent identiques. Ce contrôle local ne démontre pas l’indépendance du générateur pseudo-aléatoire.
+
+La borne décrit la loi simulée avec cet appariement. Elle ne corrige ni un biais du modèle ni la sélection sur les gains moyens. Relire la même archive reproduit les mêmes tirages. Plusieurs bulletins peuvent aussi réutiliser une graine. Toute nouvelle émission a son propre diagnostic, sans garantie simultanée sur la succession des décisions. La vérification indépendante d’un plan choisi après consultation de ce menu exige une série supplémentaire et un budget d’erreur adapté aux révisions.
 
 ## Ce qui déclenche le calcul
 
@@ -26,6 +57,13 @@ Les modèles de recherche spécialisés et leurs paramètres de calibration synt
 - `GET /hybrid/latent/comparisons` renvoie au plus cinq références courantes sans conflit du site configuré. Sans site dédié, la liste est vide. Les liens directs restent utilisables.
 - `GET /hybrid/latent/comparisons/{forecast_id}` lit le point demandé. Les paramètres `follow=true&known=…` permettent le suivi. En mode par établissement, lecteurs et opérateurs ont accès aux deux lectures. Les comptes d’intégration en sont exclus.
 - `#/garde/comparer` présente cinq relevés synthétiques et une sélection de plans. Les noms de services sont fictifs. Le générateur utilise uniquement un site de développement. Les stocks agrégés suivent la garde simulée. Les détails des séjours et ressources sont régénérés à chaque point. Cette démonstration ne mesure donc pas l’effet réel d’une séquence de décisions.
-- Après préparation du modèle synthétique local, régénérer l’exemple avec `PYTHONPATH=src:. python web/dev/build_guard_comparison.py`. Lancer `pytest tests/hybrid/test_guard_comparison.py` puis, dans `web`, `npm test`, `npm run build` et `npm run build:demo`.
+- Après préparation du modèle synthétique local, régénérer l’exemple avec `PYTHONPATH=src:. python web/dev/build_guard_comparison.py`. Lancer `pytest tests/hybrid/test_guard_comparison.py tests/hybrid/test_risk_bounds.py tests/hybrid/test_latent_unit_wait.py` puis, dans `web`, `npm test`, `npm run build` et `npm run build:demo`.
+- Pour mesurer le coût CPU sur le site synthétique de développement 13100, lancer `PYTHONPATH=src:. OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m scripts.benchmark_guard_risk --samples 64 --repeats 30`. Après échauffement, le numérateur inclut tous les résumés locaux, même ceux déjà présents dans H4-17. Le dénominateur inclut seulement les deux séries physiques communes aux deux versions. Le test exclut le réseau et le navigateur. La charge des autres processus peut affecter les temps mesurés.
+
+### Contrôles locaux du 5 décembre 2026
+
+Sur les cinq bulletins synthétiques de la démonstration, les 75 options affichées donnent exactement les mêmes champs historiques que dans `7839465` après retrait des métadonnées et des 450 diagnostics locaux ajoutés.
+
+Le test CPU ci-dessus à huit heures porte sur 40 options, trois unités, 64 tirages par série et 117 comparaisons distinctes. Sur 30 répétitions après échauffement, le 95e centile atteint 7,37 ms pour tous les résumés locaux et 10,08 s pour les deux séries physiques. Le 95e centile du rapport calculé répétition par répétition atteint 0,108 %, sous la cible exploratoire de 10 % dans cette configuration. La latence complète en usage hospitalier reste inconnue.
 
 Aucune écriture de décision, publication au poste de travail, modification du journal ou adaptation du modèle ne découle de cette vue.
