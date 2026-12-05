@@ -1,0 +1,413 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HospitalOS · Planification robuste et révision de garde · MAIN-H4-15</title>
+<style>
+:root{--ink:#132f33;--muted:#516667;--line:#d5dfdc;--paper:#f4f6f3;--teal:#007363;--rust:#a33919;--mint:#e1f4ed;--sand:#ffede2}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+.wrap,main,footer{max-width:1152px;margin:auto;padding:0 24px}
+header{background:#123436;color:white;padding:25px 0 32px}
+.row,nav,.controls{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.row{justify-content:space-between}
+.kicker{font-size:.75rem;letter-spacing:.1em;text-transform:uppercase;font-weight:760;color:var(--teal)}
+header .kicker,nav a{color:#bef4dc}
+h1,h2,h3{letter-spacing:-.028em;line-height:1.17;margin:.45em 0}
+h1{font-size:clamp(2rem,4.1vw,3.35rem);font-weight:615;max-width:26ch;margin:.54em 0 .3em}
+h2{font-size:clamp(1.38rem,2.5vw,1.83rem)}
+h3{font-size:1.13rem}
+p{max-width:86ch;margin:.5em 0 .9em}
+header p{color:#d0e6df}
+nav{gap:23px;margin-top:22px}
+a{color:var(--teal);text-underline-offset:4px;font-size:.91rem}
+small,.note,footer{font-size:.89rem;color:var(--muted)}
+section{background:white;border:1px solid var(--line);border-radius:16px;padding:25px;margin:20px 0;scroll-margin:14px}
+.grid,.cards,.decision{display:grid;gap:15px;grid-template-columns:repeat(2,minmax(0,1fr));margin:17px 0}
+.cards{grid-template-columns:repeat(3,minmax(0,1fr))}
+.card,.panel{border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0;overflow-wrap:anywhere}
+.card{background:#f5f9f6}
+.card h3,.panel h3{margin-top:.12em}
+.big{font-size:2rem;letter-spacing:-.035em;font-weight:665;line-height:1.4}
+.card p:last-child,.panel p:last-child{margin-bottom:0}
+.pill{display:inline-block;font-size:.8rem;font-weight:720;color:#335054;background:#e7eeed;padding:4px 9px;border-radius:7px}
+.ok{color:#005948;background:var(--mint)}
+.warn{color:#913519;background:var(--sand)}
+.bad{color:var(--rust)}
+.good{color:var(--teal)}
+.controls{align-items:end;margin:14px 0}
+label{display:grid;gap:5px;font-size:.88rem;font-weight:660;min-width:0;max-width:100%;grid-template-columns:minmax(0,1fr)}
+button,select{font:inherit;font-size:.94rem;font-weight:570;background:white;border:1px solid #91a8a2;color:var(--ink);border-radius:8px;min-height:44px;padding:9px 13px;cursor:pointer;max-width:100%}
+select{min-width:0;text-overflow:ellipsis}
+button:hover:not(:disabled),select:hover{background:#eff8f4}
+button[aria-pressed=true],button[aria-pressed=true]:hover{background:#144e48;color:white;border-color:#144e48}
+button:disabled{opacity:.58;cursor:default}
+:focus-visible{outline:3px solid #c36e13;outline-offset:3px}
+.switch{display:flex;gap:5px}
+.switch button{min-width:6rem}
+.scroller{overflow-x:auto;margin:12px 0 18px}
+table{border-collapse:collapse;width:100%;font-size:.93rem}
+td,th{border-bottom:1px solid var(--line);padding:12px 10px;vertical-align:middle;text-align:right}
+th{font-size:.85rem;color:var(--muted);font-weight:680}
+th:first-child,td:first-child{text-align:left}
+td{white-space:nowrap}
+th[scope=row]{font-size:.94rem;color:var(--ink)}
+.current{background:#edf7f2}
+#plans td:nth-child(2){text-align:left;white-space:normal;min-width:215px;max-width:380px}
+#plans thead th:nth-child(2){text-align:left}
+#plans th:first-child{min-width:146px}
+#criteria td:first-child{white-space:normal}
+.plotrow{display:grid;grid-template-columns:180px 1fr 225px;align-items:center;gap:12px;margin:9px 0}
+.plotrow>span:last-child{text-align:right}
+.rail{height:38px;position:relative;background:linear-gradient(to right,#fff6ef 50%,#edf8f4 50%);border-radius:5px}
+.rail:before{content:"";position:absolute;left:50%;height:100%;border-left:1px solid #738481}
+.whisker,.point,.bar{position:absolute;top:calc(50% - 2px);height:4px;background:var(--teal)}
+.point{height:12px;width:12px;top:calc(50% - 6px);border:1px solid white;border-radius:100%;transform:translateX(-50%)}
+.bar{height:12px;top:calc(50% - 6px);border-radius:2px}
+.negative{background:var(--rust)}
+.axis{font-size:.8rem;color:var(--muted);display:flex;justify-content:space-between}
+.callout{margin:16px 0;padding:14px 16px;background:#edf6f1;border-left:3px solid var(--teal)}
+#ticks{display:grid;grid-template-columns:repeat(auto-fit,minmax(85px,1fr));gap:7px;margin:14px 0}
+#ticks button{padding:9px 5px}
+#ticks small{display:block;font-size:.78rem;color:inherit;font-weight:460}
+#ticks button.changed{box-shadow:inset 0 -4px #dc9b45}
+#predictions{display:flex;gap:12px;flex-wrap:wrap}
+#predictions div{flex:1;min-width:90px}
+#predictions b{display:block;font-size:1.36rem}
+#effects .plotrow{grid-template-columns:58px 1fr 78px}
+details{margin:18px 0 8px}
+summary{cursor:pointer;color:var(--teal);font-weight:640}
+footer{padding-bottom:38px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:760px){
+.wrap,main,footer{padding-left:15px;padding-right:15px}
+section{padding:17px;margin:14px 0}
+.grid,.cards,.decision{grid-template-columns:1fr}
+.plotrow{grid-template-columns:1fr 1fr;gap:4px;margin:14px 0}
+.plotrow>.rail,.plotrow>.axis{grid-row:2;grid-column:1/-1}
+.plotrow>span:last-child{font-size:.86rem}
+#effects .plotrow>.rail{grid-row:auto;grid-column:auto}
+.cards{gap:9px}.card{padding:12px}
+.controls{gap:10px}
+nav{gap:15px}
+#scores,#plans,#scores tbody,#plans tbody,#scores tr,#plans tr{display:block}
+#scores thead,#plans thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+#scores tr,#plans tr{border:1px solid var(--line);border-radius:9px;margin-bottom:10px;padding:8px}
+#scores th[scope=row],#plans th[scope=row]{display:block;padding:6px;border:0}
+#scores td,#plans td{display:flex;align-items:baseline;justify-content:space-between;gap:8px;text-align:right;min-width:0;max-width:none;white-space:normal;font-size:.87rem;padding:6px;border:0}
+#scores td:before,#plans td:before{content:attr(data-col);color:var(--muted);text-align:left}
+#plans td:nth-child(2){display:block;text-align:left}
+#plans td:nth-child(2):before{display:block;margin-bottom:4px}
+#criteria td,#criteria th{padding:6px;white-space:normal}
+#criteria th{font-size:.8rem}
+#criteria .pill{font-size:.74rem;padding:3px 5px}
+
+}
+@media print{header,header .kicker,header p{color:#111;background:white}nav,.jump,button:disabled{display:none}.scroller{overflow:visible}td,th{padding:4px;font-size:.74rem}td{white-space:normal}.rail,.bar,.point,.whisker{print-color-adjust:exact}section{break-inside:auto}.panel,.card{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div class="row"><span class="kicker">HospitalOS &nbsp; / &nbsp; World Models Research Lab</span><span class="pill warn">G2 NO-GO · Hors ligne</span></div>
+<h1>Quand faut-il réviser le plan de garde ?</h1>
+<p>Quatre stratégies affrontent les mêmes futurs simulés. L’expérience mesure ce que l’on gagne en anticipant une rupture, puis en réexaminant les renforts toutes les 30 minutes.</p>
+<div id="scope"></div>
+<nav aria-label="Sommaire"><a href="#results">Résultats</a><a href="#risk">Risque par régime</a><a href="#explore">Rejouer une garde</a><a href="#method">Méthode</a></nav>
+</div></header>
+<main>
+<noscript>Activez JavaScript pour consulter les résultats intégrés à ce fichier.</noscript>
+<section id="results">
+<div class="row"><span class="kicker">01 &nbsp; / &nbsp; Comparaisons appariées</span><div class="switch" aria-label="Horizon du rapport" role="group"><button data-h="H4">4 heures</button><button data-h="H8">8 heures</button></div></div>
+<h2>Quel gain reste-t-il dans le régime le moins favorable ?</h2>
+<p>Pour chaque stratégie, on retient son plus petit gain moyen parmi les trois régimes. Les cartes comparent ces minima. Un gain positif signifie moins d’attente, en patients·minutes par garde. Le choix de l’horizon s’applique à tout le rapport.</p>
+<div id="cards" class="cards" aria-live="polite"></div>
+<div class="scroller" tabindex="0" role="region" aria-label="Gains moyens par régime"><table id="gains"><thead><tr><th>Gain moyen face au maintien</th><th>Stable</th><th>Neutre</th><th>Inversé</th><th>Minimum</th></tr></thead><tbody></tbody></table></div>
+<h3>Incertitude sur le gain supplémentaire</h3>
+<div class="controls"><label>Comparaison<select id="contrast"></select></label></div>
+<div id="plot"></div>
+<p class="note" id="bootstrap"></p>
+<h3>Critères exploratoires à atteindre ensemble</h3>
+<div class="scroller" tabindex="0" role="region" aria-label="Critères"><table id="criteria"><thead><tr><th>Critère</th><th>Plan robuste</th><th>Révision adaptative</th></tr></thead><tbody></tbody></table></div>
+<p class="note">¹ Le plan robuste est comparé au plan nominal, puis la révision adaptative au plan robuste. La couverture est la part des gardes avec une intervention. Succès et forte perte sont calculés uniquement quand le plan final comporte une intervention. Sans intervention dans un régime, ces critères restent non satisfaits.</p>
+<div id="sensitivity" hidden>
+<h3>Que change le nombre de trajectoires retenues ?</h3>
+<p>La révision adaptative retient 16 trajectoires sur 32 par régime. La révision sans adaptation en utilise 32. Réduire ce nombre peut modifier le franchissement des seuils, même sans exploiter les observations. Deux témoins supplémentaires gardent chacun 16 trajectoires fixes à chaque révision.</p>
+<div class="scroller" tabindex="0" role="region" aria-label="Contrôles à taille égale"><table id="halves"><thead><tr><th>Témoin sans adaptation</th><th>Gain minimal du témoin</th><th>Écart des minima en faveur de l’adaptation¹</th><th>Intervalle à 95 %</th></tr></thead><tbody></tbody></table></div>
+<p class="note">¹ Un écart négatif favorise le témoin. Ces deux choix de trajectoires donnent une indication de sensibilité. Ils ne suffisent pas à mesurer isolément la valeur causale des observations.</p>
+<h3>Des options sont-elles passées inaperçues à 10 h ?</h3>
+<p id="hindsight"></p>
+<p class="note">Ce diagnostic utilise les mêmes futurs pour repérer et mesurer les options. Il est optimiste et n’intervient dans aucune décision.</p>
+</div>
+</section>
+<section id="risk">
+<span class="kicker">02 &nbsp; / &nbsp; Résultats simulés</span>
+<h2>Quelle unité supporte le coût du plan ?</h2>
+<div class="controls"><label>Régime réalisé<select id="regime"></select></label><label>Horizon<select id="riskH"><option>H4</option><option>H8</option></select></label></div>
+<p id="riskIntro"></p>
+<div class="scroller" tabindex="0" role="region" aria-label="Résultats par stratégie"><table id="scores"><thead><tr><th>Stratégie</th><th>Gain moyen</th><th>Interventions</th><th>Révisions effectives</th><th>Succès si action</th><th>Forte perte si action</th><th>Forte perte, toutes gardes</th></tr></thead><tbody></tbody></table></div>
+<p>Une forte perte ajoute strictement plus de 60 patients·minutes dans au moins une unité par rapport au maintien. Un succès réduit strictement l’attente totale sans forte perte. Un tiret indique une fréquence non définie.</p>
+<div class="scroller" tabindex="0" role="region" aria-label="Attentes par unité"><table id="units"><thead><tr><th>Attente moyenne ajoutée</th><th>U0</th><th>U1</th><th>U2</th><th>Total</th></tr></thead><tbody></tbody></table></div>
+<p class="note">Ici et dans le détail d’une garde, les écarts mesurent l’attente ajoutée face au maintien. Les nombres négatifs indiquent un soulagement. Les valeurs sont arrondies séparément.</p>
+</section>
+<section id="explore">
+<span class="kicker">03 &nbsp; / &nbsp; Rejeu d’une garde synthétique</span>
+<h2>Que savait le modèle au moment de décider ?</h2>
+<p>Le régime réalisé sert à relire l’expérience. La stratégie ne reçoit jamais son identité. Changez le régime pour comparer les suites possibles du même tirage. Vous pouvez aussi parcourir les cas où une révision a eu lieu ou une unité a subi une forte perte.</p>
+<div class="controls">
+<label>Horizon<select id="caseH"><option>H4</option><option>H8</option></select></label>
+<label>Site<select id="site"></select></label><label>Tirage<select id="draw"></select></label>
+<label>Régime réalisé<select id="world"></select></label>
+</div>
+<div class="controls jump"><button id="nextChange">Révision suivante</button><button id="nextLoss">Forte perte suivante</button></div>
+<p id="caseNote" class="note" aria-live="polite"></p>
+<div class="scroller" tabindex="0" role="region" aria-label="Plans et attentes réalisées"><table id="plans"><thead><tr><th>Stratégie</th><th>Plan final simulé</th><th>U0</th><th>U1</th><th>U2</th><th>Total ajouté</th></tr></thead><tbody></tbody></table></div>
+<div class="controls"><label>Stratégie à examiner<select id="policy"></select></label></div>
+<div id="ticks" role="group" aria-label="Instants de décision en UTC"></div>
+<div class="decision" aria-live="polite">
+<div class="panel"><div class="kicker" id="instant"></div><h3 id="choice"></h3><p id="why"></p><p id="candidate"></p><div id="predictions"></div><p id="alerts" class="note"></p>
+<details id="byRegime"><summary>Prévisions par régime</summary>
+<div class="scroller" tabindex="0" role="region" aria-label="Prévisions par régime"><table id="forecasts"><thead><tr><th>Régime</th><th>Gain minimal</th><th>Succès minimal</th><th>Forte perte maximale</th></tr></thead><tbody></tbody></table></div></details></div>
+<div class="panel"><div class="kicker">Après la garde · Résultat simulé</div><h3 id="outcome"></h3><div id="effects"></div><p id="endPlan"></p></div>
+</div>
+<p class="note" id="forecastNote"></p>
+</section>
+<section id="method">
+<span class="kicker">04 &nbsp; / &nbsp; Périmètre</span>
+<h2>Comment lire l’expérience ?</h2>
+<div id="policies" class="grid"></div>
+<p>La priorité de transport et celle du bionettoyage restent fixes après la décision initiale. Au plus un renfort supplémentaire peut être engagé. Les engagements sont conservés. Les comparaisons se terminent au même horizon que le plan initial. Un renfort décidé pour un horizon de quatre heures peut continuer après cet horizon. Ses horaires entre crochets sont exprimés en minutes depuis 10 h UTC. ETP signifie équivalent temps plein.</p>
+<p>Le test suppose que les observations arrivent au complet chaque demi-heure et qu’aucune suspension externe n’intervient. La révision adaptative compare des trajectoires déjà simulées. Elle garde les trois régimes possibles après chaque observation. Les alertes locales sont conservées pour examen et peuvent coexister avec une option retenue dans cette expérience.</p>
+<p>Le régime stable conserve le sens de l’influence entre unités sur les admissions. Le régime neutre annule cet effet. Le régime inversé en change le signe. Ces trois mondes ne couvrent qu’une partie des ruptures possibles.</p>
+<p class="callout"><strong>Recherche synthétique uniquement.</strong> Les fréquences simulées utilisées pour le choix restent non calibrées. Aucune action réelle n’est exécutée. Les résultats ne démontrent aucun bénéfice clinique et n’autorisent aucune mise en service.</p>
+</section>
+</main>
+<footer>HospitalOS · MAIN-H4-15 · Rapport autonome<br>Empreinte SHA-256 de rows.json &nbsp; <span id="hash"></span></footer>
+<script type="application/json" id="payload">__SHIFT15_PAYLOAD__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const payload=JSON.parse($('payload').textContent);
+const {summary,rows,steps}=payload;
+const regimes={stable:'Stable',neutral:'Neutre',reversed:'Inversé'};
+const policies={nominal:'Plan nominal',robust:'Plan robuste',blind:'Révision sans adaptation',adaptive:'Révision adaptative'};
+const descriptions={
+ nominal:'Choisir à 10 h en supposant que la relation entre unités garde son sens, puis conserver ce plan.',
+ robust:'Choisir à 10 h un plan qui respecte les seuils sous les trois régimes et maximise le gain moyen le plus faible, puis le conserver.',
+ blind:'Partir du plan robuste. Chaque demi-heure, examiner les nouveaux renforts possibles sur les tirages initiaux sans les sélectionner selon la situation observée.',
+ adaptive:'Partir du même plan robuste. À chaque révision, garder dans chacun des trois régimes les 16 trajectoires sur 32 qui ressemblent le plus à la garde observée jusque-là. La comparaison porte sur les files, les lits occupés ou bloqués et la charge infirmière en attente.'
+};
+const contrasts={
+ robust_vs_nominal:'Plan robuste moins plan nominal',
+ adaptive_vs_robust:'Révision adaptative moins plan robuste',
+ adaptive_vs_blind:'Révision adaptative moins révision sans adaptation'
+};
+const criteria={
+ gain:'Borne basse du gain supplémentaire strictement positive¹',
+ coverage:'Intervention dans au moins 5 % des gardes de chaque régime',
+ success:'Au moins 65 % de succès dans chaque régime',
+ severe:'Au plus 20 % de fortes pertes dans chaque régime'
+};
+const reasons={
+ selected:['Retenu','Le plan satisfait les trois seuils et offre le meilleur gain minimal parmi les options admissibles.'],
+ rejected:['Refusé','Aucune option examinée ne satisfait les trois seuils. Le plan en cours reste inchangé.'],
+ committed:['Engagé','Un renfort a déjà été engagé. Ce protocole ne permet pas de le retirer ni d’en ajouter un second.'],
+ fixed:['Fixe','Cette stratégie conserve le plan choisi à 10 h.'],
+ missing:['Incomplet','Les observations sont incomplètes. Aucun nouvel engagement.'],
+ suspended:['Suspendu','La comparaison est suspendue. Les engagements sont conservés.'],
+ no_candidate:['Sans option','Aucune nouvelle option réalisable à cet instant.']
+};
+const format=(x,d=2)=>x.toLocaleString('fr-FR',{maximumFractionDigits:d});
+const signed=x=>Math.abs(x)<0.0000001?'0':(x>0?'+':'−')+format(Math.abs(x),Math.abs(x)<.01?5:2);
+const pct=x=>x===null?'—':format(100*x,1)+' %';
+const ci=x=>'['+signed(x.low)+' à '+signed(x.high)+']';
+const clock=t=>(10+Math.floor(t/2))+' h '+(t%2?'30':'00');
+const total=a=>a.reduce((x,y)=>x+y,0);
+const sortedValues=k=>Array.from(new Set(rows.map(x=>x[k]))).sort((a,b)=>a-b);
+const labelList=a=>Object.fromEntries(a.map(x=>[x,String(x)]));
+function el(tag,text,cls){
+ const n=document.createElement(tag);
+ if(text!==undefined)n.textContent=text;
+ if(cls)n.className=cls;
+ return n;
+}
+function fill(id,options){
+ $(id).replaceChildren(...Object.entries(options).map(([v,label])=>new Option(label,v)));
+}
+function tag(ok,yes='Atteint',no='Non atteint'){
+ return el('span',ok?yes:no,'pill '+(ok?'ok':'warn'));
+}
+function delta(v){return el('span',signed(v),v>0?'bad':v<0?'good':'');}
+function table(id,lines){
+ const body=$(id).tBodies[0];body.replaceChildren();
+ return lines.map(line=>{
+  const row=body.insertRow();
+  line.forEach((cell,j)=>{
+   const n=el(j?'td':'th');if(!j)n.scope='row';
+   if(j)n.dataset.col=$(id).tHead.rows[0].cells[j].textContent;
+   n.append(cell);row.append(n);
+  });
+  return row;
+ });
+}
+function plot(label,value,size,interval){
+ const line=el('div',undefined,'plotrow');
+ const track=el('div',undefined,'rail');
+ track.setAttribute('aria-hidden','true');
+ const minimum=interval?interval.low:Math.min(0,value);
+ const maximum=interval?interval.high:Math.max(0,value);
+ const color=(interval?value<0:value>0)?' negative':'';
+ const span=el('i',undefined,(interval?'whisker':'bar')+color);
+ span.style.left=(50+48*minimum/size)+'%';
+ span.style.width=(48*(maximum-minimum)/size)+'%';
+ track.append(span);
+ if(interval){
+  const point=el('i',undefined,'point'+color);
+  point.style.left=(50+48*value/size)+'%';track.append(point);
+ }
+ const number=interval?el('span',signed(value)+'  '+ci(interval)):delta(value);
+ line.append(el('strong',label),track,number);
+ return line;
+}
+let horizon='H4',tickIndex=0;
+function uncertainty(){
+ const series=summary.horizons[horizon].contrasts[$('contrast').value];
+ const size=Math.max(.01,...Object.values(series).flatMap(x=>[Math.abs(x.low),Math.abs(x.high),Math.abs(x.estimate)]));
+ const host=$('plot');host.replaceChildren();
+ for(const [r,name] of Object.entries({...regimes,worst:'Écart des minima'})){
+  host.append(plot(name,series[r].estimate,size,series[r]));
+ }
+ const axis=el('div',undefined,'plotrow'),scale=el('div',undefined,'axis');
+ scale.append(el('span',signed(-size)),el('span','0'),el('span',signed(size)));
+ axis.append(el('span'),scale);host.append(axis);
+}
+function results(){
+ const h=summary.horizons[horizon];const cards=$('cards');cards.replaceChildren();
+ for(const [key,title] of Object.entries({robust_vs_nominal:'Anticiper la rupture',adaptive_vs_robust:'Réviser le plan',adaptive_vs_blind:'Adapter les prévisions'})){
+  const x=h.contrasts[key].worst;
+  const card=el('div',undefined,'card');
+  card.append(el('h3',title),el('small',contrasts[key]),el('div',signed(x.estimate),'big'),el('p','Intervalle à 95 % '+ci(x),'note'));
+  if(key==='adaptive_vs_blind')card.append(el('span','Analyse complémentaire','pill'));
+  else card.append(tag(h.verdicts[key.split('_vs_')[0]].passed,'Critères atteints','Critères non atteints'));
+  cards.append(card);
+ }
+ table('gains',Object.entries(policies).map(([p,name])=>{
+  const gains=Object.values(h.regimes).map(r=>r[p].gain);
+  return [name,...gains.map(signed),el('strong',signed(Math.min(...gains)))];
+ }));
+ const extra=payload.sensitivity;
+ $('sensitivity').hidden=!extra;
+ if(extra){
+  table('halves',Object.entries({blind_first:'16 premières trajectoires',blind_last:'16 dernières trajectoires'}).map(([k,name])=>{
+   const half=extra.halves[k][horizon],x=half.adaptive_vs_half.worst;
+   return [name,signed(Math.min(...Object.values(half.regimes).map(r=>r.gain))),signed(x.estimate),ci(x)];
+  }));
+  const c=extra.hindsight[horizon];
+  $('hindsight').textContent='En examinant les futurs de contrôle après coup, on trouve au moins une intervention immédiate respectant les seuils dans les trois régimes sur '+c.eligible_sites+' des '+summary.sites+' sites. La stratégie robuste intervient dès le départ sur '+c.robust_sites+' sites. Son choix figure parmi ces options sur '+c.matched_plans+' sites.';
+ }
+ table('criteria',Object.entries(criteria).map(([k,name])=>[name,tag(h.verdicts.robust[k]),tag(h.verdicts.adaptive[k])]));
+ uncertainty();
+}
+function risk(){
+ const regime=$('regime').value;
+ const block=summary.horizons[horizon].regimes[regime];
+ $('riskIntro').textContent=regimes[regime]+' · '+horizon+' · '+format(block.robust.n)+' gardes simulées par stratégie. Le gain moyen inclut les gardes sans intervention.';
+ const count=(n,d)=>format(n)+' / '+format(d)+'  ('+pct(n/d)+')';
+ table('scores',Object.entries(policies).map(([k,name])=>{
+  const c=block[k];return [name,signed(c.gain),count(c.actions,c.n),count(c.changes,c.n),pct(c.success_given_action),pct(c.severe_given_action),pct(c.severe)];
+ }));
+ table('units',Object.entries(policies).map(([k,name])=>{
+  const a=block[k].mean_delta;return [name,...a.map(delta),delta(total(a))];
+ }));
+}
+const key=(h,s,d,r,p)=>[h,s,d,r,p].join('/');
+const lookup=new Map(rows.map(x=>[key(x.horizon,x.site,x.draw,x.regime,x.policy),x]));
+const current=p=>lookup.get(key(horizon,$('site').value,$('draw').value,$('world').value,p));
+const filters={
+ nextChange:x=>x.changed_at!==null,
+ nextLoss:x=>x.delta.some(v=>v>60)
+};
+function jump(id){
+ const options=rows.filter(x=>x.horizon===horizon&&filters[id](x));
+ if(!options.length)return;
+ const here=options.indexOf(current($('policy').value));
+ selectRow(options[(here+1)%options.length]);
+}
+function selectRow(row){
+ $('site').value=row.site;$('draw').value=row.draw;$('world').value=row.regime;$('policy').value=row.policy;detail();
+}
+function detail(){
+ const selected=current($('policy').value);
+ const lines=table('plans',Object.entries(policies).map(([k,name])=>{
+  const r=current(k);
+  const label=el('div',r.final_label);
+  if(r.changed_at!==null)label.append(el('br'),el('small','Révision à '+clock(r.changed_at)));
+  if(r.delta.some(v=>v>60))label.append(el('br'),el('span','Forte perte locale','pill warn'));
+  return [name,label,...r.delta.map(delta),delta(total(r.delta))];
+ }));
+ lines[Object.keys(policies).indexOf(selected.policy)].className='current';
+ $('caseNote').textContent='Cas individuel · '+horizon+' · '+regimes[selected.regime]+'. Les raccourcis parcourent les stratégies de cet horizon, tous sites, tirages et régimes confondus. Le cas initial privilégie une révision lorsqu’il en existe une.';
+ const trace=selected.trace.map(i=>steps[i]);
+ tickIndex=Math.max(0,trace.findIndex(x=>x.tick===selected.changed_at));
+ const buttons=trace.map((step,i)=>{
+  const b=el('button',clock(step.tick),step.tick===selected.changed_at?'changed':'');
+  b.append(el('small',reasons[step.reason]?.[0]||step.reason));
+  b.onclick=()=>{tickIndex=i;decision();};
+  return b;
+ });
+ $('ticks').replaceChildren(...buttons);
+ const net=total(selected.delta);
+ $('outcome').textContent=net===0?'Attente totale inchangée':format(Math.abs(net))+' patients·minutes '+(net>0?'ajoutées':'évitées');
+ const size=Math.max(1,...selected.delta.map(Math.abs));
+ $('effects').replaceChildren(...selected.delta.map((v,i)=>plot('U'+i,v,size)));
+ $('endPlan').textContent='Le plan final simulé est « '+selected.final_label+' ». Les écarts par unité couvrent toute la garde face au maintien.';
+ decision();
+}
+function decision(){
+ const row=current($('policy').value),step=steps[row.trace[tickIndex]];
+ Array.from($('ticks').children).forEach((b,i)=>b.setAttribute('aria-pressed',String(i===tickIndex)));
+ $('instant').textContent=clock(step.tick)+' UTC · Plan conservé ou engagé';
+ $('choice').textContent=step.choice;
+ $('why').textContent=reasons[step.reason]?.[1]||step.reason;
+ $('candidate').textContent=step.candidate?(step.reason==='rejected'?'Meilleure option écartée — ':'Option évaluée — ')+step.candidate:'';
+ const values=$('predictions');values.replaceChildren();
+ if(step.gain!==null){
+  for(const [label,value] of [['Gain minimal',signed(step.gain)],['Succès minimal',pct(step.success)],['Risque maximal¹',pct(step.loss)]]){
+   const block=el('div');block.append(el('small',label),el('b',value));values.append(block);
+  }
+ }
+ $('byRegime').hidden=!Object.keys(step.regimes).length;
+ table('forecasts',Object.entries(step.regimes).map(([k,v])=>[regimes[k],signed(v.gain),pct(v.success),pct(v.loss)]));
+ const alerts=step.alerts.length?'Alerte sur l’option évaluée pour '+step.alerts.join(', ')+'.':step.candidate?'Aucune alerte locale sur cette option.':'';
+ const prior=step.cumulative_alerts.length?' Alertes cumulées pour '+step.cumulative_alerts.join(', ')+'.':'';
+ $('alerts').textContent=alerts+prior;
+ $('forecastNote').textContent='¹ Le risque maximal désigne ici la fréquence la plus élevée de forte perte locale. Les estimations au moment du choix portent sur l’option évaluée. Pour chaque mesure, le modèle retient la valeur la moins favorable parmi les régimes envisagés, face au maintien et à la poursuite du plan en cours. Il exige un gain moyen positif, au moins 65 % de succès et au plus 20 % de fortes pertes. Ces fréquences brutes ne sont pas calibrées. Le résultat de fin de garde appartient au simulateur et reste inconnu lors du choix.';
+}
+function setH(h,first=false){
+ horizon=h;
+ document.querySelectorAll('[data-h]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.h===h)));
+ $('riskH').value=h;$('caseH').value=h;
+ results();risk();
+ for(const [id,test] of Object.entries(filters))$(id).disabled=!rows.some(x=>x.horizon===h&&test(x));
+ const example=first&&rows.find(x=>x.horizon===h&&x.policy==='adaptive'&&x.changed_at!==null);
+ if(example)selectRow(example);else detail();
+}
+fill('contrast',contrasts);fill('regime',regimes);fill('world',regimes);fill('policy',policies);
+fill('site',labelList(sortedValues('site')));fill('draw',labelList(sortedValues('draw')));
+$('policy').value='adaptive';
+$('scope').textContent=({smoke:'Essai technique uniquement · ',unverified:'Sans manifeste · ',synthetic_development:''}[payload.scope])+format(summary.sites)+(summary.sites===1?' site synthétique  ·  ':' sites synthétiques  ·  ')+format(summary.draws_per_site)+' tirages par site et par régime  ·  H4 et H8';
+$('bootstrap').textContent='Le point représente l’écart estimé et le trait son intervalle descriptif à 95 %. Les '+format(summary.bootstrap.replicates)+' rééchantillonnages appariés portent sur les établissements. À chaque tirage, on recalcule le régime le moins favorable de chaque stratégie. Les intervalles ne sont pas corrigés pour les comparaisons multiples.';
+$('hash').textContent=payload.sha256;
+for(const [id,name] of Object.entries(policies)){
+ const panel=el('div',undefined,'panel');panel.append(el('h3',name),el('p',descriptions[id]));$('policies').append(panel);
+}
+document.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>setH(b.dataset.h));
+for(const id of ['riskH','caseH'])$(id).onchange=()=>setH($(id).value);
+$('contrast').onchange=uncertainty;$('regime').onchange=risk;
+for(const id of ['site','draw','world','policy'])$(id).onchange=detail;
+for(const id of Object.keys(filters))$(id).onclick=()=>jump(id);
+setH('H4',true);
+</script>
+</body>
+</html>
