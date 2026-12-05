@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, NamedTuple
@@ -38,7 +38,7 @@ from hospitalos.latent_world.scenarios import (
 from scripts.latent_pretraining import dump, source_hashes
 from scripts.latent_residual_data import DEV, HISTORY, SELECT, TRAIN, WORLDS, entries, records
 from scripts.latent_resource_graph_fit import restore, save
-from scripts.latent_resource_training_data import plans
+from scripts.latent_resource_training_data import Plan, plans
 
 SEEDS = (510, 511, 512)
 UPDATES = 360
@@ -63,6 +63,33 @@ def concat(rows: list[Batch]) -> Batch:
     return Batch(*(torch.cat([r[i] for r in rows]) for i in range(len(Batch._fields))))
 
 
+def executed_plan(req: ScenarioRequest, name: str, *, history: bool = False) -> Plan:
+    """Resolve one executed proposal at its original appointment."""
+    menu = plans(req)[:1] if history else plans(req)
+    matched = [p for p in menu if p.name == name]
+    if len(matched) != 1:
+        raise ValueError("Unknown or ambiguous executed plan")
+    for candidate in req.plans:
+        if candidate.id == name:
+            moves = candidate.moves_at(req.origin.at)
+            if moves is None or candidate.departure_offer_ids:
+                raise ValueError("Expired or unsupported executed plan")
+            return replace(matched[0], moves=moves, cleaning=candidate.cleaning_at(req.origin.at))
+    return matched[0]
+
+
+def initial_dirty(req: ScenarioRequest) -> Array:
+    jobs = req.bed_turnover.jobs if req.bed_turnover else ()
+    return np.asarray([sum(j.unit_id == w.id for j in jobs) for w in req.origin.wards], dtype=float)
+
+
+def check_dirty(previous: Array, exits: Array, blocked: Array) -> None:
+    # This contract has no independent closures. Each exit can add at most
+    # one cleaning job. Completed jobs may reduce the count in the same cell.
+    if np.any(blocked > previous + exits):
+        raise ValueError("Dirty bed stock exceeds prior jobs and exits")
+
+
 def batch(
     req: ScenarioRequest,
     paths: Array,
@@ -70,13 +97,21 @@ def batch(
     weights: dict[str, Any],
     *,
     history: bool = False,
+    factual_plan: str | None = None,
+    prefix: bool = False,
 ) -> Batch:
     """Teacher forcing. Shift stocks back before reconstructing admission opportunities."""
-    menu = plans(req)[:1] if history else plans(req)
+    if prefix and (factual_plan is None or paths.ndim != 5 or not 0 < paths.shape[2] <= req.steps):
+        raise ValueError("A prefix requires a nonempty observation of one executed plan")
+    steps = paths.shape[2] if prefix else req.steps
+    if factual_plan is not None:
+        menu = [executed_plan(req, factual_plan, history=history)]
+    else:
+        menu = plans(req)[:1] if history else plans(req)
     n = len(req.origin.wards)
     if (
         paths.ndim != 5
-        or paths.shape[1:] != (len(menu), req.steps, n, 8)
+        or paths.shape[1:] != (len(menu), steps, n, 8)
         or not np.isfinite(paths).all()
         or np.any(paths < 0)
         or req.origin.lag_minutes
@@ -84,10 +119,12 @@ def batch(
     ):
         raise ValueError("Invalid or premature admission observations")
     beds = np.array([w.beds for w in req.origin.wards], dtype=float)
-    staff = np.stack([available_staff(req, p.moves) for p in menu])
+    staff = np.stack([available_staff(req, p.moves)[:steps] for p in menu])
     start = np.broadcast_to(initial_state(req), (*paths.shape[:2], 1, n, 3))
     prev = np.concatenate((start, paths[:, :, :-1, :, :3]), axis=2)
     arrivals, admitted, exits, blocked = (paths[..., i] for i in range(3, 7))
+    check_dirty(initial_dirty(req), exits[..., 0, :], blocked[..., 0, :])
+    check_dirty(blocked[..., :-1, :], exits[..., 1:, :], blocked[..., 1:, :])
     queue = prev[..., 0] + arrivals
     occupied = prev[..., 1] - exits
     work = prev[..., 2]

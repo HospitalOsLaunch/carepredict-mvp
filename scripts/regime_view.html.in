@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="fr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GraphWorld · Adaptation par établissement</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#132f3d;background:#f4f6f5;font:16px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1150px;margin:auto;padding:28px 24px 60px}header,.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+header{font-size:13px;letter-spacing:.05em;border-bottom:1px solid #c8d5d7;padding-bottom:16px}strong{font-weight:650}
+h1{font-size:clamp(28px,4.4vw,50px);line-height:1.1;letter-spacing:-.045em;margin:32px 0 16px}h2{font-size:21px;letter-spacing:-.025em;margin:0 0 10px}
+p{max-width:85ch;margin:8px 0 14px}small,.sub,summary{font-size:14px;color:#486070}.tag{font-size:12px;background:#f9e5d3;color:#843a0a;padding:5px 12px;border-radius:16px;font-weight:bold}
+section{background:white;border:1px solid #d6dfe1;border-radius:16px;padding:22px;margin:18px 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:15px}label{font-size:13px;color:#344e5d;font-weight:600}
+select,button,input{font:inherit;accent-color:#00685f;cursor:pointer}select{width:100%;font-size:15px;border:1px solid #acc0c6;border-radius:8px;background:white;color:#163342;padding:10px 6px;margin-top:5px}
+.kpi{border-top:2px solid #007769;padding-top:9px}.kpi b{display:block;font-size:29px;letter-spacing:-.03em}.kpi span{font-size:14px}
+.scroll{overflow:auto}table{border-collapse:collapse;width:100%;text-align:right;font-size:14px}td,th{padding:10px 9px;border-bottom:1px solid #e1e7e9;white-space:nowrap}
+th{color:#496270;font-size:13px;font-weight:600}th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:#fff}
+.selected td{background:#e0f3ef}.loss{color:#9c4108}.gain{color:#00675e}td small{display:block;font-size:12px}
+#chart{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;margin:16px 0}
+#chart button{border:none;background:#f1f4f6;border-radius:5px;padding:4px 0;color:#425c66;font-size:12px;min-width:0}
+#chart button[aria-pressed=true]{outline:2px solid #163342;background:#d6e4e7}
+.track{height:92px;display:flex;align-items:flex-end;margin:8px 12%}.bar{background:#078379;width:100%;min-height:2px}.state{display:block;height:9px;margin:2px;background:#c4cfd5}.on{background:#5448b1}
+.legend{display:inline-block;width:11px;height:11px;margin:0 4px 0 12px}.legend:first-child{margin-left:0}
+input{width:100%;margin:8px 0}.note{border-left:3px solid #967521;padding-left:12px}
+summary{cursor:pointer;font-weight:650}details{margin-top:16px}footer{font-size:13px;color:#496270}
+@media(max-width:650px){main{padding:16px 12px 32px}section{padding:16px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.kpi b{font-size:24px}#chart button{font-size:0}#chart{gap:2px}th,td{padding:8px 6px}td:first-child{white-space:normal;min-width:98px}select{font-size:16px}.track{height:66px}}
+</style>
+<main>
+<header><strong>HospitalOS &nbsp; / &nbsp; World Models Research Lab</strong><span>MAIN-H4-11 &nbsp; · &nbsp; 4 décembre 2026</span></header>
+<h1>Quand faut-il suspendre<br>la correction locale ?</h1>
+<p>GraphWorld ajuste les admissions quand la surcharge des unités voisines se propage. Ici, cette influence peut apparaître ou disparaître sans avertissement. Le modèle doit décider avec les seules gardes déjà reçues.</p>
+<span class="tag">DÉVELOPPEMENT SYNTHÉTIQUE &nbsp; · &nbsp; G2 NO-GO</span>
+<p class="note"><strong>Conserver le réglage figé comme référence.</strong> Dans la comparaison principale à H8 avec retards, l’adaptation manque trois des six objectifs. Elle se réactive trop lentement et son avantage sur l’attente reste incertain.</p>
+<noscript>Activer JavaScript pour consulter les résultats embarqués.</noscript>
+<section>
+<h2>Résultats sur les 12 établissements</h2>
+<p class="sub">Deux séquences avec rupture par site. Chaque séquence compte six gardes initiales puis 24 décisions évaluées. La référence principale conserve son réglage initial. Les menus ci-dessous pilotent aussi le rejeu individuel.</p>
+<div class="grid">
+<label>Transmission<select id="clock"><option value="delayed">Retards et interruption</option><option value="prompt">Dès la fin de garde</option></select></label>
+<label>Horizon du classement<select id="h"><option>H8</option><option>H4</option></select></label>
+<label>Méthode étudiée<select id="arm"></select></label>
+</div><br><div id="numbers" class="grid"></div>
+<p id="comparison"></p><p id="timing" class="sub"></p><p class="sub">Le regret mesure l’attente supplémentaire face au meilleur plan estimé sur 32 simulations de contrôle. Il est cumulé sur 24 gardes puis moyenné par site. Une valeur basse est préférable. L’intervalle à 95 % rééchantillonne les 12 sites par paires.</p>
+<div class="scroll"><table><thead><tr><th>Méthode</th><th>Regret cumulé</th><th>Erreur par unité</th><th>Unité la plus pénalisée</th><th>Activation¹</th><th>Arrêt¹</th></tr></thead><tbody id="summary"></tbody></table></div>
+<p class="sub">Attente en patients·minutes. L’erreur absolue porte sur l’effet des actions. La colonne « Unité la plus pénalisée » indique la variation moyenne la moins favorable par garde face au maintien. ¹ Deux états corrects consécutifs dans les quatre premières décisions après la rupture, sur 24 transitions de chaque sens. Ce décompte peut inclure un état déjà atteint avant tout retour.</p>
+</section>
+<section>
+<h2>Rejouer les 24 décisions d’un établissement</h2>
+<div class="grid">
+<label>Établissement fictif<select id="site"></select></label>
+<label>Propagation imposée, invisible au modèle<select id="panel"><option value="off_on_off">Absente → présente → absente</option><option value="on_off_on">Présente → absente → présente</option><option value="always_off">Toujours absente</option><option value="always_on">Toujours présente</option></select></label>
+</div>
+<p class="sub"><i class="legend on"></i>Propagation présente <i class="legend" style="background:#c4cfd5"></i>Absente <i class="legend bar"></i>Intensité choisie de 0 à 3</p>
+<div id="chart" role="group" aria-label="Choisir une garde"></div>
+<label for="day" id="when"></label><input id="day" type="range" min="1" max="24" value="10" step="1">
+<div class="grid" id="evidence"></div><p class="sub" id="history"></p>
+</section>
+<section>
+<h2>Qui gagne du temps, qui en perd ?</h2>
+<p id="choice"></p><p class="note" id="caution"></p>
+<p class="sub">Chaque cellule indique la prévision, puis le contrôle synthétique en dessous. Les écarts sont calculés par rapport au maintien. Une valeur positive ajoute de l’attente. Les contrôles restent invisibles au modèle.</p>
+<div class="scroll"><table><thead id="columns"></thead><tbody id="plans"></tbody></table></div>
+<p class="sub">Le symbole ◆ signale un compromis de Pareto prédit. Aucun autre plan ne fait mieux sur un critère sans détériorer l’autre, entre l’attente totale et la variation la moins favorable par unité. Une alerte reste visible même sur ces plans.</p>
+<details><summary>Lire cette expérience</summary>
+<p>Seule l’intensité de la correction locale change. À zéro, les admissions suivent le simulateur physique. Les réseaux restent gelés. Le filtre utilise une observation de maintien par garde terminée et reçue. Les deux fenêtres glissantes utilisent les dernières observations disponibles dans l’ordre des gardes.</p>
+<p>Les gardes ont des situations initiales indépendantes. Les choix comparés ne modifient pas la garde suivante. Le compromis ajoute à l’attente totale le plus grand surcroît positif dans une unité. Le classement restreint écarte les plans signalés par la prévision. Ces règles illustrent des arbitrages et ne déclenchent aucune action.</p></details>
+</section>
+<footer>HospitalOS · Recherche hors ligne · Aucune donnée patient · Aucun usage clinique validé</footer>
+</main>
+<script id="data" type="application/json">__DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), D=JSON.parse($('data').textContent);
+const names={adaptive:'Graphe adaptatif',frozen:'Graphe figé',rolling6:'Six gardes',rolling2:'Deux gardes',linear:'Linéaire adaptatif',physical:'Simulateur seul'};
+const num=(v,n=1)=>v.toLocaleString('fr-FR',{maximumFractionDigits:n,minimumFractionDigits:n}), sig=v=>(v>0?'+':'')+num(v);
+const pct=x=>num(100*x)+' %', sum=a=>a.reduce((x,y)=>x+y,0);
+const kpi=(k,v,t)=>'<div class="kpi"><span>'+k+'</span><b>'+v+'</b><small>'+t+'</small></div>';
+const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const plan=k=>esc(({no_op:'Maintien',nurse:'Renfort infirmier'})[k]||k.replace('auto-dispatch-','Transport U').replace('clean-','Nettoyage '));
+for(const [id,name] of Object.entries(names)) $('arm').add(new Option(name,id));
+for(const id of Object.keys(D.sites)) $('site').add(new Option('Site '+id,id));
+function show(){
+ const clock=$('clock').value,h=$('h').value,arm=$('arm').value,days=D.sites[$('site').value],idx=+$('day').value-1;
+ const stream=d=>d.streams[clock+$('panel').value], all=D.results[clock],g=all[h].switch,vals=g.means[arm],ref=g.means.frozen;
+ const diff=Object.keys(D.sites).map(k=>g.site_cumulative_regret[arm][k]-g.site_cumulative_regret.frozen[k]);
+ const tr=all.transitions[arm],chg=vals.cumulative_regret-ref.cumulative_regret;
+ $('numbers').innerHTML=kpi('Regret cumulé',num(vals.cumulative_regret),'patients·minutes')+kpi('Écart au réglage figé',sig(100*chg/ref.cumulative_regret)+' %',diff.filter(x=>x<0).length+' sites sur 12 en progrès')+kpi('Activation confirmée',tr.on.within_four+' / 24','en quatre décisions')+kpi('Arrêt confirmé',tr.off.within_four+' / 24','en quatre décisions');
+ const ci=g.primary_minus_reference.frozen.cumulative_regret.site_bootstrap95;
+ $('comparison').textContent='Graphe adaptatif face au réglage figé, écart moyen de '+sig(g.means.adaptive.cumulative_regret-ref.cumulative_regret)+' patients·minutes, intervalle de '+sig(ci[0])+' à '+sig(ci[1])+'. Pour la méthode sélectionnée, le bon état est conservé ou retrouvé sur '+pct(all[h].stable_off.means[arm].correct_rate)+' des décisions en absence stable de propagation et '+pct(all[h].stable_on.means[arm].correct_rate)+' en présence stable.';
+ $('timing').textContent='Pour la méthode sélectionnée, en comptant à partir du premier retour postérieur au changement, le bon état est confirmé en quatre décisions dans '+tr.on.within_four_from_feedback+'/24 cas à l’activation et '+tr.off.within_four_from_feedback+'/24 à l’arrêt. Avant ce premier retour, '+tr.off.before_first_feedback+' arrêts étaient déjà confirmés. Les fenêtres se terminent à la fin du bloc de huit gardes.';
+ $('summary').innerHTML=Object.entries(names).map(([id,name])=>{
+  const m=g.means[id],t=all.transitions[id];
+  return '<tr class="'+(id===arm?'selected':'')+'"><td>'+name+'</td><td>'+num(m.cumulative_regret)+'</td><td>'+num(m.effect_mae)+'</td><td>'+sig(m.worst_unit_change)+'</td><td>'+t.on.within_four+'/24</td><td>'+t.off.within_four+'/24</td></tr>';
+ }).join('');
+ const d=days[idx],s=stream(d),[scale,key]=s.arms[arm],r=d.scores[s.world][key][h];
+ $('chart').innerHTML=days.map((day,i)=>{
+  const a=stream(day),v=a.arms[arm][0],on=a.world==='coupled',title='Garde '+(i+1)+', propagation '+(on?'présente':'absente')+', intensité '+num(v);
+  return '<button type="button" aria-label="'+title+'" title="'+title+'" aria-pressed="'+(idx===i)+'"><span class="state '+(on?'on':'')+'"></span><span class="track"><span class="bar" style="height:'+100*v/3+'%"></span></span>'+(i+1)+'</button>';
+ }).join('');
+ $('when').textContent='Garde '+(idx+1)+' sur 24 · '+new Date(d.date+'T08:00:00Z').toLocaleDateString('fr-FR',{dateStyle:'long',timeZone:'UTC'})+' · 08 h UTC';
+ const reason={active:'Correction active',stale:'Observations trop anciennes',insufficient_support:'Appui insuffisant',no_evidence:'Aucune preuve disponible'};
+ $('evidence').innerHTML=kpi('Propagation imposée',s.world==='coupled'?'Présente':'Absente','Visible pour l’évaluation')+kpi('Intensité choisie',num(scale),reason[s.reason[arm]]||names[arm])+kpi('Nouveaux retours',s.new.length,s.seen+' gardes disponibles')+kpi('Regret du classement',num(r.regret),'patients·minutes sur '+h);
+ $('history').textContent=(s.new.length?'Retours reçus pour '+s.new.map(j=>j<0?'la garde initiale '+(7+j):'la garde '+(1+j)).join(', ')+'. ':'Aucun nouveau retour. ')+(s.last?'Dernière garde disponible terminée le '+new Date(s.last).toLocaleString('fr-FR',{timeZone:'UTC',dateStyle:'short',timeStyle:'short'})+' UTC. ':'')+'Le réglage figé utilise uniquement les six gardes initiales.';
+ const [best,balanced,restricted]=r.choices;
+ $('choice').innerHTML='Le minimum d’attente totale prévu place <strong>'+plan(best)+'</strong> en tête. En pénalisant aussi la perte de l’unité la plus touchée, le premier choix est <strong>'+plan(balanced)+'</strong>. En excluant les plans signalés, le premier choix est <strong>'+plan(restricted)+'</strong>.';
+ $('caution').textContent=(r.review[r.plans.indexOf(best)]?'Le premier plan du classement total déclenche une alerte locale. ':'')+'Comparaison expérimentale uniquement. Le maintien reste disponible.';
+ $('columns').innerHTML='<tr><th>Plan</th><th>Total</th>'+r.units.map(u=>'<th>'+esc(u)+'</th>').join('')+'<th>Alerte locale</th></tr>';
+ const value=x=>'<span class="'+(x>0?'loss':x<0?'gain':'')+'">'+sig(x)+'</span>',cell=(p,t)=>'<td>'+value(p)+'<small>'+value(t)+'</small></td>';
+ $('plans').innerHTML=r.plans.map((k,j)=>'<tr class="'+(k===best?'selected':'')+'"><td>'+plan(k)+(r.front.includes(k)?' ◆':'')+'</td>'+cell(sum(r.pred[j]),sum(r.truth[j]))+r.pred[j].map((v,i)=>cell(v,r.truth[j][i])).join('')+'<td>'+(r.review[j]?'Oui':'Non')+'<small>'+(r.observedReview[j]?'Oui':'Non')+'</small></td></tr>').join('');
+}
+$('chart').onclick=e=>{const b=e.target.closest('button');if(!b)return;const j=[...$('chart').children].indexOf(b);$('day').value=j+1;show();$('chart').children[j].focus()};
+for(const input of document.querySelectorAll('select,input')) input.oninput=show;
+show();
+</script></html>

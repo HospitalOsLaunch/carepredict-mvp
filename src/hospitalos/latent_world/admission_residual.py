@@ -151,6 +151,7 @@ class SiteCorrection:
     name: str
     net: Residual | None
     scale: float
+    decision_at: datetime | None = None
 
     def validate(self, req: ScenarioRequest, model: GraphWorld, weights: dict[str, Any]) -> None:
         if (
@@ -158,6 +159,7 @@ class SiteCorrection:
             or fingerprint(weights) != self.heads_sha256
             or req.origin.hospital_id != self.hospital_id
             or self.available_at > req.origin.at
+            or (self.decision_at is not None and self.decision_at != req.origin.at)
             or req.flow_readout != "no_latent"
             or not req.shared_resources
             or not req.bed_turnover
@@ -173,6 +175,7 @@ class SiteCorrection:
     def report(self) -> dict[str, Any]:
         return {
             "method": VERSION,
+            **({"decision_at": self.decision_at.isoformat()} if self.decision_at else {}),
             "name": self.name,
             "scale": self.scale,
             "available_at": self.available_at.isoformat(),

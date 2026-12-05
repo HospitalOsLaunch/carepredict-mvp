@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>HospitalOS · Sélection et calibration · MAIN-H4-13</title>
+<style>
+:root{--ink:#152f43;--muted:#4e6472;--line:#d5e0e4;--teal:#007369;--blue:#4463a5;--gold:#b67a17;--pale:#e6f5f1;--warn:#8c391b;--paper:#f4f7f8}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper);font:16px/1.52 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+main,header>div,footer{max-width:1160px;margin:auto;padding:0 26px}
+header{background:#112e42;color:white;padding:27px 0}
+header p{color:#d1e3ed;max-width:79ch;margin:8px 0 0}
+header .eyebrow{color:#9ee9d9}
+.eyebrow{font-size:.78rem;color:var(--teal);font-weight:740;letter-spacing:.09em;text-transform:uppercase}
+h1,h2,h3{line-height:1.18;letter-spacing:-.025em;margin:.4em 0}
+h1{font-size:clamp(1.7rem,4vw,2.6rem)}
+h2{font-size:clamp(1.32rem,3vw,1.67rem)}
+h3{font-size:1.1rem;margin-top:1.35em}
+p{margin:.45em 0 .9em}
+.back{color:var(--teal);font-size:.89rem}
+.note,small,footer{color:var(--muted);font-size:.88rem}
+nav,.controls,.line{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+nav{gap:18px;margin-top:17px}
+nav a{color:#e4f6ff;font-size:.9rem;text-underline-offset:4px}
+.line{justify-content:space-between}
+section,.filters{margin:20px 0;padding:24px;background:white;border:1px solid var(--line);border-radius:14px}
+.filters{padding:16px 24px}
+label{display:grid;gap:5px;font-size:.86rem;font-weight:650;min-width:0}
+button,select,input{font:inherit;accent-color:var(--teal);max-width:100%}
+button,select{padding:9px 12px;border:1px solid #98aeb7;border-radius:7px;color:var(--ink);background:white;min-height:42px;cursor:pointer}
+button:hover,select:hover{background:#eef5f7}
+button[aria-pressed=true]{border-color:var(--teal);background:var(--pale);color:#004a42}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #d78c16;outline-offset:2px}
+.pill{display:inline-block;border-radius:6px;font-size:.78rem;font-weight:700;padding:4px 9px;background:#e7eff4;color:#254960}
+.warn{color:var(--warn);background:#fff1e6}
+.good{color:#005b50;background:var(--pale)}
+.cards{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(202px,100%),1fr));margin:18px 0}
+.card{padding:16px;background:#f2f7f8;border-radius:9px}
+.card b{display:block;font-size:1.65rem;line-height:1.25;margin:5px 0}
+.callout{border-left:4px solid var(--teal);padding:12px 16px;background:#eff8f7;margin:15px 0}
+.scroller{overflow-x:auto;margin:12px 0}
+table{border-collapse:collapse;width:100%;font-size:.91rem;white-space:nowrap}
+td,th{text-align:right;padding:11px 12px;border-bottom:1px solid var(--line)}
+th{font-size:.84rem;color:var(--muted)}
+td:first-child,th:first-child{text-align:left}
+tbody tr.current{background:var(--pale)}
+td button{padding:5px 10px;font-size:.9rem}
+.metric{display:flex;align-items:center;justify-content:flex-end;gap:8px}
+.track{background:#e3ebef;display:inline-flex;width:105px;height:8px;border-radius:3px;overflow:hidden}
+.track i{display:block;background:#678594}
+.current .track i{background:var(--teal)}
+.num{min-width:62px;text-align:right}
+details{margin-top:15px}
+summary{cursor:pointer;color:var(--teal);font-weight:650}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:.85rem}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:5px}
+.stack{width:100%;height:14px;display:flex;overflow:hidden;border-radius:4px}
+.timeline{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:12px 0}
+.timeline button{text-align:left;padding:15px}
+.timeline .stack{margin:12px 0}
+.timeline .legend{gap:9px}
+.ranges{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:16px;margin:17px 0}
+input[type=range]{width:100%;margin:8px 0}
+output{font-size:1.06rem;color:var(--teal)}
+footer{padding-bottom:35px;overflow-wrap:anywhere}
+code{font-size:.92em}
+@media(max-width:650px){
+ main,header>div,footer{padding-left:13px;padding-right:13px}
+ section,.filters{padding:15px;margin:14px 0}
+ .controls>label{flex:1 1 100%;grid-template-columns:minmax(0,1fr)}
+ select{width:100%;min-width:0}
+ .timeline{grid-template-columns:1fr;gap:7px}
+ .timeline button{padding:10px}
+ .timeline .stack{margin:7px 0}
+ .cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .card{padding:10px;font-size:.85rem;overflow-wrap:anywhere}
+ .card b{font-size:1.23rem}
+ .track{width:56px}
+ td,th{padding:9px}
+}
+@media print{body{background:white}nav,.ranges,#reset{display:none}.scroller{overflow:visible}td,th{font-size:9pt;padding:4px}section{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header><div>
+<div class="line"><span class="eyebrow">HospitalOS &nbsp; / &nbsp; World Models Research Lab &nbsp; / &nbsp; MAIN-H4-13</span><span class="pill warn">G2 · NO-GO</span></div>
+<h1>Sélection du modèle et calibration des risques</h1>
+<p>À chaque instant, le sélecteur pondère trois modèles pour classer les plans. Les probabilités calibrées servent ensuite à filtrer les cas à examiner. Toutes les données sont synthétiques. Aucune action n’est exécutée.</p>
+<nav aria-label="Sections"><a href="#compare">Classement</a><a href="#calibration">Calibration</a><a href="#origin">Détail par site</a><a href="#sensitivity">Seuils de revue</a></nav>
+</div></header>
+<main>
+<noscript>Activez JavaScript pour consulter les résultats intégrés à ce fichier.</noscript>
+<div class="filters" id="filters">
+<div class="controls">
+<label>Population<select id="cohort"><option value="test">Test de développement</option><option value="stress">Stress · inversion du régime</option></select></label>
+<label>Horizon<select id="h"><option>H4</option><option>H8</option></select></label>
+<label>Méthode à examiner<select id="arm"></select></label>
+</div>
+<p id="scope" class="note"></p>
+</div>
+<section id="compare">
+<div class="eyebrow">01 &nbsp; / &nbsp; Comparaison des méthodes</div>
+<h2>Quel est le coût du premier choix du modèle ?</h2>
+<p>Le regret mesure l’attente supplémentaire du premier plan par rapport au meilleur plan moyen des 32 futurs témoins appariés. Plus il est faible, mieux le modèle classe les plans. Une minute-patient correspond à une minute d’attente pour une personne.</p>
+<div id="highlights" class="cards"></div>
+<div id="contrast" class="callout"></div>
+<div class="scroller"><table><thead><tr><th>Méthode</th><th>Regret moyen ↓</th><th>Gain moyen ↑</th><th>Erreur locale ↓</th><th>Retenus pour revue</th><th>Succès si retenu</th></tr></thead><tbody id="comparison"></tbody></table></div>
+<p id="paired"></p>
+<p class="note">Les trois mesures d’attente sont en minutes-patients. Le gain compare le premier plan au maintien. L’erreur locale absolue moyenne porte sur les effets de tous les plans alternatifs. Le succès exige un gain strictement positif sans hausse supérieure à 60 minutes-patients dans une unité. Un tiret indique une fréquence sans dénominateur.</p>
+<details><summary>Lire les critères du test principal</summary><div id="checks"></div></details>
+</section>
+<section id="repeat" hidden>
+<div class="eyebrow">Contrôle complémentaire · Mélange adaptatif</div>
+<h2>Que change une seconde série de tirages ?</h2>
+<p>Les classements, probabilités et abstentions restent figés. On évalue les mêmes situations sur 64 nouveaux futurs par plan. Les seuils sont ceux du protocole initial.</p>
+<div id="repeatCards" class="cards"></div>
+<p id="menuAudit"></p>
+<p id="anchorAudit" class="note"></p>
+</section>
+<section id="calibration">
+<a href="#filters" class="back">Changer de méthode ou d’horizon</a>
+<div class="eyebrow">02 &nbsp; / &nbsp; <span class="method"></span></div>
+<h2>Les probabilités et les intervalles sont-ils fiables ?</h2>
+<p>Le score de Brier mesure l’écart quadratique entre la probabilité annoncée et l’événement dans chaque futur témoin. Une baisse indique une meilleure précision probabiliste. Le score seul ne démontre pas une bonne calibration.</p>
+<div class="scroller"><table><thead><tr><th>Événement</th><th>Brier brut ↓</th><th>Brier calibré ↓</th><th>Variation</th></tr></thead><tbody id="brier"></tbody></table></div>
+<details><summary>Comparer les fréquences témoins aux probabilités annoncées</summary>
+<div class="controls"><label>Événement sur les plans alternatifs<select id="event"></select></label></div>
+<p id="ece" class="note"></p>
+<div class="scroller"><table><thead><tr><th>Classe</th><th>Poids brut</th><th>Prévu brut</th><th>Témoin</th><th>Poids calibré</th><th>Prévu calibré</th><th>Témoin</th></tr></thead><tbody id="bins"></tbody></table></div>
+</details>
+<h3>Couverture du premier plan · cible de 80 %</h3>
+<div class="scroller"><table><thead><tr><th>Mesure</th><th>Couverture brute</th><th>Calibrée</th><th>Ancrage brut → calibré</th><th>Trois instants simultanés</th><th>Largeur brute → calibrée</th></tr></thead><tbody id="coverage"></tbody></table></div>
+<p class="note">La couverture globale regroupe les 32 futurs de chaque instant. L’ancrage retient un instant prédéfini et le premier tirage par site. Les intervalles ont été ajustés sur 24 sites distincts. La cible marginale ne garantit la couverture ni par site, ni après filtrage, ni en situation de stress. Les largeurs sont en minutes-patients.</p>
+</section>
+<section id="origin">
+<a href="#filters" class="back">Changer de méthode ou d’horizon</a>
+<div class="eyebrow">03 &nbsp; / &nbsp; <span class="method"></span></div>
+<h2>Comment évolue le classement dans un établissement ?</h2>
+<div class="controls"><label>Site synthétique<select id="site"></select></label><span id="mechanism" class="note"></span></div>
+<h3>Poids appliqués à chaque instant</h3>
+<p class="note">Choisissez un instant pour examiner le premier plan et ses alternatives. Les trois poids s’appliquent à l’ensemble des plans de cet instant. Les heures sont en UTC.</p>
+<div id="timeline" class="timeline"></div>
+<p id="observation" class="note"></p>
+<details id="explain"><summary>Comprendre les poids du mélange adaptatif</summary>
+<p class="note">Le sélecteur additionne les contributions de chaque signal au logarithme du rapport des poids, avec GraphWorld comme référence. Une contribution positive favorise le modèle de la colonne par rapport à GraphWorld. Les signaux sont ramenés entre 0 et 1, puis standardisés. Un astérisque indique une valeur standardisée plafonnée en amplitude. Ces contributions décrivent le calcul du sélecteur et ne mesurent aucun effet causal.</p>
+<div class="scroller"><table><thead><tr><th>Signal disponible</th><th>Valeur avant standardisation</th><th>Physique</th><th>Linéaire</th></tr></thead><tbody id="features"></tbody></table></div>
+</details>
+<div id="screen" class="callout"></div>
+<h3>Intervalles du premier plan en minutes-patients</h3>
+<div class="scroller"><table><thead><tr><th>Mesure</th><th>Brut P10–P90</th><th>Calibré par instant</th><th>Calibré pour les trois instants</th><th>Moyenne témoin</th></tr></thead><tbody id="intervals"></tbody></table></div>
+<p class="note">La dernière famille d’intervalles vise une couverture simultanée des trois instants, séparément pour l’attente totale et pour le gain. La moyenne témoin est calculée après le classement.</p>
+<h3>Plans classés par attente prévue</h3>
+<p class="note">Les alertes locales du moteur restent attachées à chaque plan après calibration, même si le filtre le retient. L’absence d’alerte ne vaut aucune autorisation.</p>
+<div class="scroller"><table><thead><tr><th>Plan à inspecter</th><th>Attente prévue</th><th>Gain prévu</th><th>Gain témoin</th><th>Alerte conservée</th></tr></thead><tbody id="plans"></tbody></table></div>
+<p id="oracle" class="note"></p>
+<h3 id="detail"></h3>
+<div class="scroller"><table><thead><tr><th>Événement</th><th>Probabilité brute</th><th>Calibrée</th><th>Fréquence témoin</th></tr></thead><tbody id="risks"></tbody></table></div>
+<h3>Où l’attente se déplace-t-elle ?</h3>
+<div class="scroller"><table><thead><tr><th>Unité</th><th>Variation prévue</th><th>Variation témoin</th><th>Risque de hausse brut</th><th>Calibré</th><th>Fréquence témoin</th></tr></thead><tbody id="units"></tbody></table></div>
+<p class="note">Dans ce tableau, une variation positive signifie davantage d’attente que sous maintien. Le risque de hausse inclut toute augmentation, même inférieure à 60 minutes-patients. Les témoins sont des futurs simulés, inconnus du sélecteur au moment du classement.</p>
+</section>
+<section id="sensitivity">
+<a href="#filters" class="back">Changer de méthode ou d’horizon</a>
+<div class="eyebrow">04 &nbsp; / &nbsp; <span class="method"></span> &nbsp; / &nbsp; Exploration</div>
+<h2>Combien de premiers plans passeraient le filtre de revue ?</h2>
+<p>Les seuils s’appliquent aux probabilités calibrées sur toute la population choisie. Le maintien et les démarrages sans historique restent exclus. Les alertes restent visibles. Modifier les seuils ne change ni le classement ni les résultats enregistrés.</p>
+<div class="ranges">
+<label>Probabilité minimale de succès <output for="min" id="minLabel"></output><input type="range" min="0" max="100" step="1" id="min"></label>
+<label>Risque maximal de hausse locale au-delà de 60 <output for="max" id="maxLabel"></output><input type="range" min="0" max="100" step="1" id="max"></label>
+</div>
+<button type="button" id="reset">Rétablir les seuils du protocole</button>
+<div id="sensitivityResult" aria-live="polite"></div>
+<p class="note">Le succès et la hausse locale sont des fréquences témoins parmi les cas retenus. Une comparaison de seuils après observation des résultats est exploratoire. Elle ne valide aucun nouveau seuil.</p>
+</section>
+</main>
+<footer>Étude synthétique de développement · G1 non figé · G2 NO-GO. Aucun usage clinique validé. Le plan effectif reste toujours le maintien (<code>no_op</code>).<br>Empreinte SHA-256 du fichier de scores &nbsp; <code id="digest"></code></footer>
+<script type="application/json" id="data">__SELECTION_DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id), data=JSON.parse($('data').textContent);
+const names={adaptive:'Mélange adaptatif',fixed:'Mélange fixe appris',winner:'Expert de poids maximal',uniform:'Mélange uniforme',physical:'Physique',linear:'Linéaire',graph:'GraphWorld'};
+const reasons={maintenance_first:'maintien classé premier',insufficient_success:'succès estimé insuffisant',excess_local_risk:'risque local excessif',cold_start:'historique insuffisant'};
+const mechanisms={off:'inactif',on:'actif',rising:'croissant',falling:'décroissant',reversal:'inversé'};
+const checks={ranking:'Regret réduit d’au moins 5 % face à la référence, avec une borne supérieure de l’intervalle à 95 % sous zéro',total_interval:'Couverture totale entre 75 et 90 % sans dégradation du score d’intervalle',local_brier:'Score de Brier local sans dégradation',review:'Au moins 10 % de cas retenus, au moins 65 % de succès et au plus 20 % de fortes hausses parmi eux'};
+const events={p_success:'Succès',p_gain:'Gain total strictement positif',p_loss60:'Hausse locale supérieure à 60',p_worse:'Toute hausse, par unité'};
+const colors=['#007369','#4463a5','#b67a17'], experts=['Physique','Linéaire','GraphWorld'];
+const esc=s=>String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const fmt=(x,n=1)=>x==null?'—':x.toLocaleString('fr-FR',{minimumFractionDigits:n,maximumFractionDigits:n});
+const pct=(x,n=1)=>x==null?'—':fmt(100*x,n)+' %';
+const signed=(x,n=1)=>(x>0?'+':'')+fmt(x,n);
+const bounds=x=>'['+x.map(v=>fmt(v)).join(' à ')+']';
+const sum=x=>x.reduce((a,b)=>a+b,0);
+const card=(name,value,note)=>'<div class="card">'+name+'<b>'+value+'</b><small>'+note+'</small></div>';
+const pill=(s,cls='')=>'<span class="pill '+cls+'">'+s+'</span>';
+const tr=(cells,cls='')=>'<tr class="'+cls+'">'+cells.map(v=>'<td>'+v+'</td>').join('')+'</tr>';
+const bar=(x,max)=>'<div class="metric"><span class="track"><i style="width:'+(max?100*x/max:0)+'%"></i></span><span class="num">'+fmt(x)+'</span></div>';
+const button=(key,idx,label,selected)=>'<button type="button" data-'+key+'="'+esc(idx)+'" aria-pressed="'+selected+'">'+label+'</button>';
+const plan=id=>id==='no_op'?'Maintien':esc(id);
+function options(id,items,value){
+  $(id).replaceChildren(...items.map(([key,label])=>new Option(label,key)));
+  if(items.some(([key])=>String(key)===String(value))) $(id).value=value;
+}
+let rows,group,arm,h,siteRows,tick,selected,focusPlan;
+function overview(){
+  const ref=data.reference[h], a=group.arms.adaptive, b=group.arms[ref], d=group.contrasts[ref], delta=d.regret;
+  if(data.sensitivity){
+    const cohort=$('cohort').value, extra=data.sensitivity, g=extra.fresh[cohort][h];
+    const s=g.adaptive.screen, m=g.menu_audit, ci=g.contrasts[ref].site_bootstrap95;
+    $('repeat').hidden=false;
+    $('repeatCards').innerHTML=card('Regret adaptatif',fmt(g.regret.adaptive),names[ref]+' · '+fmt(g.regret[ref]))+
+      card('Écart de regret',signed(g.contrasts[ref].difference),'Intervalle à 95 % '+bounds(ci))+
+      card('Perte locale supérieure à 60',pct(s.loss60),pct(s.predicted_loss60)+' annoncés sur les '+s.kept+' cas retenus')+
+      card('Succès conjoint',pct(s.success),pct(s.predicted_success)+' annoncés sur ces mêmes cas');
+    $('menuAudit').textContent='Examiner tous les plans avec les mêmes seuils ajoute '+m.additional_reviews_if_all_plans_screened+
+      ' demande de revue. Sur les nouveaux tirages, au moins un plan atteint les deux seuils dans '+m.any_empirical+' situations sur '+m.decisions+
+      '. Parmi les propositions retenues, '+m.retained_passing_empirically+' sur '+s.kept+' satisfont les deux seuils empiriques. Ces fréquences restent sensibles au nombre de tirages.';
+    const q=extra.anchors[h].coverage;
+    $('anchorAudit').textContent=cohort==='test'?'Autre vérification sur le test principal. En variant 500 fois le choix de l’instant et du futur par site de calibration, la couverture de l’attente totale va de '+pct(q[0])+' à '+pct(q[2])+' entre les 5ᵉ et 95ᵉ centiles. Aucun réglage n’a été choisi à partir de ce résultat.':'Les mêmes sites sont réutilisés. Ces tirages supplémentaires ne constituent pas une validation externe.';
+  }
+  $('scope').textContent=group.sites+' sites synthétiques · '+rows.length+' décisions · 32 futurs témoins par décision. '+
+    ($('cohort').value==='stress'?'Le générateur inverse le régime. Cette population est analysée séparément du test principal.':'Le test principal utilise des sites distincts de l’apprentissage et de la calibration.');
+  $('highlights').innerHTML=card('Regret adaptatif',fmt(a.means.regret),'minutes-patients')+
+    card('Référence MAIN-H4-12',fmt(b.means.regret),names[ref]+' · même unité')+
+    card('Écart de regret',signed(delta.difference),'adaptatif moins référence')+
+    card('Plans différents',d.choices.different+' / '+rows.length,'au premier rang');
+  $('contrast').innerHTML='<b>Intervalle à 95 % de l’écart moyen &nbsp; '+bounds(delta.site_bootstrap95)+'</b> · Rééchantillonnage apparié par site. '+
+    'Le regret adaptatif est inférieur sur '+delta.lower_sites+' sites, supérieur sur '+delta.higher_sites+' et identique sur '+delta.tied_sites+
+    '. Le meilleur plan témoin change entre les deux moitiés des tirages dans '+pct(group.unstable_best)+' des cas.';
+  const max=Math.max(...Object.values(group.arms).map(a=>a.means.regret));
+  $('comparison').innerHTML=Object.keys(names).map(k=>{
+    const {means:m,screen:s}=group.arms[k];
+    return tr([button('arm',k,names[k]+(k===ref?' · réf.':''),k===arm),bar(m.regret,max),signed(m.gain),fmt(m.effect_mae),s.kept+' / '+s.n,pct(s.success)],k===arm?'current':'');
+  }).join('');
+  const other=arm==='adaptive'?'fixed':arm, pair=group.contrasts[other].regret;
+  $('paired').textContent='Face à la méthode « '+names[other]+' », l’écart moyen de regret du mélange adaptatif est de '+
+    signed(pair.difference)+' minutes-patients, avec un intervalle à 95 % de '+bounds(pair.site_bootstrap95)+'.';
+  $('checks').innerHTML='<p>Ces critères exploratoires concernent uniquement le mélange adaptatif sur le test principal à '+h+', quelle que soit la population affichée. G2 reste fermé.</p>'+
+    Object.entries(data.checks[h]).map(([k,v])=>'<p>'+pill(v?'Atteint':'Non atteint',v?'good':'warn')+' '+esc(checks[k]||k)+'</p>').join('');
+}
+function calibration(){
+  const {means:m,anchors:a}=group.arms[arm];
+  const pairs=Object.entries(events).map(([k,v])=>[v+' · alternatives','brier_'+k]);
+  pairs.push(['Succès · premier plan','top_brier_p_success'],['Hausse locale supérieure à 60 · premier plan','top_brier_p_loss60']);
+  $('brier').innerHTML=pairs.map(([label,key])=>{
+    const raw=m['raw_'+key],cal=m['cal_'+key];
+    return tr([label,fmt(raw,4),fmt(cal,4),signed(cal-raw,4)]);
+  }).join('');
+  $('coverage').innerHTML=['total','gain'].map(k=>tr([
+    k==='total'?'Attente totale':'Gain',pct(m['raw_'+k+'_coverage']),pct(m['cal_'+k+'_coverage']),
+    pct(a['raw_'+k])+' → '+pct(a[k]),pct(a['simultaneous_'+k]),fmt(m['raw_'+k+'_width'])+' → '+fmt(m['cal_'+k+'_width'])
+  ])).join('');
+  reliability();
+}
+function reliability(){
+  const r=group.arms[arm].reliability[$('event').value];
+  $('ece').textContent='Écart absolu moyen pondéré sur dix classes de probabilité, de '+pct(r.forecast.ece,2)+' avant calibration à '+pct(r.calibrated.ece,2)+' après. Chaque décision a le même poids. Les classes peuvent changer de composition après calibration.';
+  $('bins').innerHTML=r.forecast.bins.map((b,i)=>{
+    const c=r.calibrated.bins[i];
+    return tr([(10*i)+'–'+(10*i+10)+' %',...[b,c].flatMap(x=>[pct(x.weight),pct(x.forecast),pct(x.observed)])]);
+  }).join('');
+}
+function time(row){return row.snapshot.at.slice(11,16)}
+function resetSite(){
+  siteRows=rows.filter(r=>String(r.site)===$('site').value).sort((a,b)=>a.tick-b.tick);
+  if(!siteRows.some(r=>r.tick===tick)) tick=siteRows[0].tick;
+  origin();
+}
+const features={
+  intercept:'Constante',linear_active_mass:'Probabilité de régime actif · linéaire',
+  graph_active_mass:'Probabilité de régime actif · graphe',
+  linear_expected_scale_fraction:'Amplitude moyenne relative · linéaire',
+  graph_expected_scale_fraction:'Amplitude moyenne relative · graphe',
+  evidence_freshness:'Fraîcheur des observations',pending_pressure:'Observations en attente',
+  admission_exposure:'Volume d’admissions',queue_pressure:'File d’attente',
+  occupied_fraction:'Part des lits occupés',work_pressure:'Charge de travail',
+  effect_disagreement:'Désaccord entre les modèles sur les effets'
+};
+function origin(){
+  const r=siteRows.find(v=>v.tick===tick), b=r.horizons[h], s=r.snapshot, u=b.control;
+  selected=b.arms[arm];
+  const f=selected.forecast,c=selected.calibrated,j=f.plans.indexOf(f.choice);
+  focusPlan=j;
+  $('mechanism').textContent='Régime '+mechanisms[r.mechanism.mechanism]+' · information réservée à l’évaluation';
+  $('timeline').innerHTML=siteRows.map(v=>{
+    const a=v.horizons[h].arms[arm], w=a.weights;
+    const stack=w.map((x,i)=>'<i style="width:'+(x*100)+'%;background:'+colors[i]+'"></i>').join('');
+    const legend=w.map((x,i)=>'<span><i style="background:'+colors[i]+'"></i>'+experts[i]+' '+pct(x,1)+'</span>').join('');
+    return button('tick',v.tick,time(v)+' · '+plan(a.forecast.choice)+'<span class="stack">'+stack+'</span><span class="legend">'+legend+'</span>',v.tick===tick);
+  }).join('');
+  $('observation').textContent=s.at.slice(0,10)+' · '+time(r)+' UTC · '+s.graph.intervals+' intervalles disponibles, '+s.graph.pending+' observations en attente. '+
+    (s.cold_start?'Sans historique exploitable, toutes les méthodes reviennent au modèle physique.':'Les poids utilisent uniquement les informations disponibles à cet instant.');
+  $('explain').hidden=arm!=='adaptive'||s.cold_start;
+  $('features').innerHTML=Object.entries(features).map(([key,label])=>{
+    const star=b.explanation.clipped.includes(key)?' *':'';
+    return tr([label+star,key==='intercept'?'—':fmt(b.features[key],3),
+      ...b.explanation.terms[key].map(x=>signed(x,3))]);
+  }).join('');
+  const reason=c.reasons.map(k=>esc(reasons[k]||k)).join(', ');
+  $('screen').innerHTML='<b>Premier plan &nbsp; '+plan(c.choice)+'</b> &nbsp; '+
+    pill(c.abstain?'Écarté du filtre':'Retenu pour revue',c.abstain?'':'good')+' '+
+    (c.flagged[j]?pill('Alerte locale conservée','warn'):'')+'<br>'+
+    (reason?'Motifs du filtre &nbsp; '+reason+'. ':'Les deux seuils du protocole sont satisfaits. Une revue humaine reste nécessaire. ')+
+    'Le plan effectif reste le maintien.';
+  const mean=sum(u.by_unit[j]), base=sum(u.by_unit[0]);
+  $('intervals').innerHTML=['total','gain'].map(k=>tr([
+    k==='total'?'Attente totale':'Gain sur le maintien',bounds([f[k+'_p10'][j],f[k+'_p90'][j]]),
+    bounds(c[k+'_interval']),bounds(c['joint_'+k+'_interval']),fmt(k==='total'?mean:base-mean)
+  ])).join('');
+  $('oracle').textContent='Le meilleur plan moyen des témoins est '+(u.best===0?'le maintien':f.plans[u.best])+'. '+
+    (u.unstable_best?'Le meilleur plan diffère entre les deux moitiés des tirages.':'Les deux moitiés des tirages donnent le même premier plan.')+
+    ' Inspecter un autre plan modifie uniquement le détail ci-dessous.';
+  detail();
+}
+function detail(){
+  const r=siteRows.find(v=>v.tick===tick), u=r.horizons[h].control;
+  const f=selected.forecast,c=selected.calibrated,j=focusPlan;
+  const totals=f.predicted_by_unit.map(sum),actual=u.by_unit.map(sum);
+  const order=f.plans.map((_,i)=>i).sort((a,b)=>totals[a]-totals[b]);
+  $('plans').innerHTML=order.map(i=>tr([button('plan',i,plan(f.plans[i]),i===j),fmt(totals[i]),signed(totals[0]-totals[i]),
+    signed(actual[0]-actual[i]),c.flagged[i]?pill('Oui','warn'):'Non'],i===j?'current':'')).join('');
+  $('detail').innerHTML='Risques du plan inspecté · '+plan(f.plans[j]);
+  $('risks').innerHTML=['p_success','p_gain','p_loss60'].map(k=>tr([events[k],...[f,c,u].map(a=>pct(a[k][j]))])).join('');
+  $('units').innerHTML=f.unit_ids.map((id,i)=>tr([esc(id),signed(f.predicted_by_unit[j][i]-f.predicted_by_unit[0][i]),
+    signed(u.by_unit[j][i]-u.by_unit[0][i]),...[f,c,u].map(a=>pct(a.p_worse[j][i]))])).join('');
+}
+function sensitivity(){
+  const min=Number($('min').value)/100,max=Number($('max').value)/100;
+  $('minLabel').textContent=pct(min,0);
+  $('maxLabel').textContent=pct(max,0);
+  const s=group.arms[arm].screen;
+  let n=0,flags=0,success=0,loss=0;
+  for(const row of rows){
+    const b=row.horizons[h], a=b.arms[arm], c=a.calibrated, j=a.forecast.plans.indexOf(c.choice);
+    if(!j||row.snapshot.cold_start||c.p_success[j]<min||c.p_loss60[j]>max) continue;
+    n++;
+    flags+=Number(c.flagged[j]);
+    success+=b.control.p_success[j];
+    loss+=b.control.p_loss60[j];
+  }
+  const notes=Object.entries(s.reasons).map(([k,v])=>esc(reasons[k]||k)+' ('+v+')').join(', ');
+  $('sensitivityResult').innerHTML='<div class="cards">'+card('Retenus',n+' / '+rows.length,'pour revue uniquement')+
+    card('Avec alerte',flags+' / '+n,'parmi les cas retenus')+
+    card('Succès témoin',pct(n?success/n:null),'parmi les cas retenus')+
+    card('Hausse locale > 60',pct(n?loss/n:null),'parmi les cas retenus')+'</div>'+
+    '<p><b>Protocole enregistré</b> · Succès ≥ '+pct(data.success,0)+' et risque ≤ '+pct(data.loss,0)+'. '+
+    s.kept+' cas retenus sur '+s.n+'. '+(s.kept?'Parmi eux, la fréquence de succès est de '+pct(s.success)+' et celle d’une hausse locale supérieure à 60 est de '+pct(s.loss60)+'.':'Aucune fréquence conditionnelle disponible.')+'</p>'+(notes?'<p class="note">Motifs d’exclusion enregistrés, éventuellement cumulés &nbsp; '+notes+'.</p>':'');
+}
+function reset(){
+  $('min').value=100*data.success;
+  $('max').value=100*data.loss;
+}
+function refresh(){
+  h=$('h').value;
+  arm=$('arm').value;
+  const cohort=$('cohort').value;
+  rows=data.rows.filter(r=>r.cohort===cohort);
+  group=data.results[cohort][h];
+  document.querySelectorAll('.method').forEach(el=>el.textContent=names[arm]+' · '+h+' · '+(cohort==='test'?'Test':'Stress'));
+  options('site',[...new Map(rows.map(r=>[r.site,r.snapshot.site]))],$('site').value);
+  overview();
+  calibration();
+  resetSite();
+  sensitivity();
+}
+function delegate(id,key,change){
+  $(id).addEventListener('click',event=>{
+    const target=event.target.closest('button[data-'+key+']');
+    if(!target) return;
+    const value=target.dataset[key];
+    change(value);
+    $(id).querySelector('button[data-'+key+'="'+value+'"]').focus({preventScroll:true});
+  });
+}
+options('arm',Object.entries(names),'adaptive');
+options('event',Object.entries(events),'p_success');
+$('digest').textContent=data.digest;
+for(const id of ['cohort','h','arm']) $(id).onchange=refresh;
+$('site').onchange=resetSite;
+$('event').onchange=reliability;
+delegate('comparison','arm',value=>{$('arm').value=value;refresh()});
+delegate('timeline','tick',value=>{tick=Number(value);origin()});
+delegate('plans','plan',value=>{focusPlan=Number(value);detail()});
+for(const id of ['min','max']) $(id).oninput=sensitivity;
+$('reset').onclick=()=>{reset();sensitivity()};
+reset();
+refresh();
+</script>
+</body>
+</html>
