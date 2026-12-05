@@ -1,3 +1,4 @@
+import { GuardEntry } from "./GuardComparison";
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "../api/client";
 import type {
@@ -151,6 +152,7 @@ export function ShiftPlanResult({ review, archiveId, archived = false, receiptCl
         <p>Le gain total estimé avec le créneau réservé est de {number.format(nominal.gain_patient_minutes)} min-patients.
           {" "}Sur les {review.samples} tirages appariés de vérification, sa borne inférieure à 95 % est de {number.format(nominal.gain_lower_95)} min-patients.</p>
       </details>
+      {archiveId && <p><a className="btn" href={`#/garde/comparer/${encodeURIComponent(archiveId)}`}>Comparer les effets par unité</a></p>}
       {archiveId && <a href={`#/latent/${encodeURIComponent(archiveId)}`}>Relire cette comparaison archivée</a>}
     </div>
   </section>;
@@ -296,6 +298,7 @@ export function ShiftPlan() {
   return <section className="section ds-page ds-stack" aria-labelledby="shift-title">
     <header className="page-head"><h1 id="shift-title">Tester mon plan de garde</h1>
       <p>À quel service donner la priorité pour le bionettoyage, et avec quel effet sur l’attente dans l’autre unité ?</p></header>
+    <GuardEntry/>
     {!__DEMO_ONLY__ && <p><a className="btn btn--quiet" href="#/atelier">Ouvrir l’atelier d’actions</a>
       {" "}Planning, missions, orientations, lits et flux sur postes fictifs.</p>}
     {source.state === "demo" && <ShiftEditor key="demo" packet={demo.packet} synthetic />}

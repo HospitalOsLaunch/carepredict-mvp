@@ -135,7 +135,9 @@ def create_app(
             register_journal(
                 app, decision_database or Path(str(configured)), live.policy.hospital_id, clock
             )
-    register_latent_routes(app, clock, latent_database, computer_use_database)
+    register_latent_routes(
+        app, clock, latent_database, computer_use_database, site.hospital if site else None
+    )
     if observation_journal is not None:
         register_observation_routes(app, observation_journal, clock)
         register_monitor(app, observation_journal, clock)

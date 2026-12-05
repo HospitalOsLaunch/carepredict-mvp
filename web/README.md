@@ -26,6 +26,8 @@ Réessayez après rétablissement du service. Pour une démonstration explicite,
 `/?mode=demo` (sorties embarquées) ou `/?mode=plan-demo` (scénarios fictifs calculés par l’API).
 Le build autonome reste en démonstration. Les vues de simulation indépendantes conservent leur propre provenance.
 
+Pour comparer les effets des interventions entre unités, ouvrir **Plan de garde**. Le [guide de comparaison](../docs/GUARD_COMPARISON.md) décrit le suivi des bulletins, les hypothèses et la démonstration autonome.
+
 ### Journal partagé en observation
 
 Le serveur de démonstration ci-dessous utilise une unité fictive et conserve le journal dans

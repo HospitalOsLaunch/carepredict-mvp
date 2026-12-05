@@ -6,6 +6,7 @@ import { DataQuality } from "./ui/DataQuality";
 import { DecisionPlan } from "./ui/DecisionPlan";
 import { Journal } from "./ui/Journal";
 import { LatentForecast } from "./ui/LatentForecast";
+import { GuardComparison, GuardEntry } from "./ui/GuardComparison";
 import { ShiftPlan } from "./ui/ShiftPlan";
 import { ActionWorkshop } from "./ui/ActionWorkshop";
 import { ObservationMonitor } from "./ui/ObservationMonitor";
@@ -147,6 +148,7 @@ function useShortcuts(
 export function App() {
   const store = useAssessment();
   const { route, param } = useRoute();
+  const comparing = route === "garde" && (param === "comparer" || !!param?.startsWith("comparer/"));
   const [toast, setToast] = useState<ToastState | null>(null);
   const [switcherSignal, setSwitcherSignal] = useState(0);
   const help = useRef<HTMLDialogElement>(null);
@@ -169,8 +171,8 @@ export function App() {
   }, [store.connection, stateAt, store.units]);
 
   useEffect(() => {
-    document.title = `${store.unitName} · ${TITLES[route]} · HospitalOS`;
-  }, [route, store.unitName]);
+    document.title = comparing ? "Comparer les plans · HospitalOS" : `${store.unitName} · ${TITLES[route]} · HospitalOS`;
+  }, [route, store.unitName, comparing]);
 
   // Announce a unit change made by the person (switcher or digit key), not the initial load.
   const selectUnit = useCallback(
@@ -195,12 +197,12 @@ export function App() {
             <Mark />
             <span translate="no">HospitalOS</span>
           </a>
-          <UnitSwitcher
+          {!comparing && <UnitSwitcher
             summaries={store.summaries}
             unitId={store.unitId}
             onSelect={selectUnit}
             openSignal={switcherSignal}
-          />
+          />}
           <nav className="nav" aria-label="Sections">
             {ROUTES.map((r) => (
               <a key={r.id} href={r.href} aria-current={route === r.id ? "page" : undefined}>
@@ -210,7 +212,7 @@ export function App() {
             ))}
           </nav>
           <div className="topbar__end">
-            {a && route !== "plan" && route !== "atelier" ? (
+            {a && !comparing && route !== "plan" && route !== "atelier" ? (
               <span className="stateclock" title={`État reconstruit pour le ${longClock(a.state.at)}`}>
                 <span className="stateclock__label">État</span>
                 <span className="stateclock__time num">{clock(a.state.at)}</span>
@@ -243,7 +245,7 @@ export function App() {
             <button className="btn" onClick={() => window.location.reload()}>Réessayer</button>
           </div>
         ) : null}
-        {store.connection === "fixture" || store.connection === "api-plan" ? (
+        {!comparing && (store.connection === "fixture" || store.connection === "api-plan") ? (
           <div className="demobar">
             <span className="demobar__tag">Démonstration</span>
             <span className="demobar__text">{ORIGIN[store.connection]}</span>
@@ -281,7 +283,11 @@ export function App() {
             <p>Vérifiez votre accès et la dernière décision enregistrée avant de reprendre.</p>
             <button className="btn" onClick={() => window.location.reload()}>Recharger</button>
           </section>
-        ) : journal.readOnly && (["atelier","garde","plan","proposition"].includes(route) || (route === "latent" && !param)) ? (
+        ) : comparing && param ? (
+          <GuardComparison key={param} id={param.split("/")[1]} />
+        ) : journal.readOnly && route === "garde" ? (
+          <><h1>Plan de garde</h1><GuardEntry /></>
+        ) : journal.readOnly && (["atelier","plan","proposition"].includes(route) || (route === "latent" && !param)) ? (
           <p role="status">Votre compte permet la consultation. <a href="#/journal">Consulter le journal</a></p>
         ) : route === "atelier" && !__DEMO_ONLY__ ? <ActionWorkshop /> : route === "garde" ? <ShiftPlan /> : route === "latent" ? <LatentForecast archiveId={param} /> : route === "plan" ? (
           // Independent synthetic unit and engine: computed on arrival, no scenario typed.
