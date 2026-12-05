@@ -16,13 +16,16 @@ from numpy.typing import NDArray
 from scipy.special import expit  # type: ignore[import-untyped]
 from scipy.stats import binom, poisson  # type: ignore[import-untyped]
 
-from . import departures
+from . import admission_residual, departures
 from .action_flow import ActionFlowPaths
 from .calibration import intervals
 from .contract import Move, path_tensors, physical
 from .model import STEPS, GraphWorld, ModelUnavailable
 from .residual_delays import VERSION as DELAY_VERSION
 from .resource_dynamics import VERSION as RESOURCE_VERSION
+from .resource_graph import VERSION as GRAPH_RESOURCE_VERSION
+from .resource_graph import ResourceGraph
+from .resource_graph import encode as resource_inputs
 from .resource_queue import POLICY, Allocation
 from .scenario_contract import CleaningPriority, Readout, ScenarioRequest, Stay
 from .shift_plan import delayed_transport, review_evidence, shift_evidence
@@ -287,6 +290,8 @@ def simulate(
     *,
     latent: Array | None = None,
     allocation: Allocation | None = None,
+    priority_reference: tuple[Array, Array] | None = None,
+    correction: admission_residual.SiteCorrection | None = None,
 ) -> Array:
     """Samples by half-hour, scenario, unit, then queue/occupied/work/arrivals/admitted/exited."""
     inflow, admit_u, exit_u, noise = tape.inflow, tape.admit, tape.exit, tape.noise
@@ -324,6 +329,14 @@ def simulate(
     scale, shape = stay_parameters(None, np.asarray(weights["stay"]))
     stop = np.asarray(endpoints(req))
     start = np.r_[0.0, stop[:-1]]
+    correction_paths = None
+    if correction is not None:
+        correction.validate(req, model, weights)
+        if correction.scale:
+            correction_paths = admission_residual.Paths(req, correction)
+    changed = np.zeros(n, dtype=bool)
+    if priority_reference is not None and (mode != "full_state" or cleaning is None):
+        raise ValueError("Priority conditioning requires full-state turnover")
     for h, span in enumerate(stop - start):
         fraction = span / 30
         exits = old_exits[h].copy()
@@ -340,10 +353,24 @@ def simulate(
         q = q + inflow[h]
         blocked = cleaning.advance(stop[h], exits) if cleaning is not None else 0
         feasible = np.minimum(beds - occ - blocked, q)
-        xf = transfer_features(staff[h], work, beds, latent[h, :, 2])
+        current = latent[h]
+        if priority_reference is not None:
+            # Same staff and innovations. Until the first physical difference
+            # in this draw, priority alone cannot change admissions or workload.
+            # Read only exits and cleaning already determined at this step.
+            reference_path, reference_latent = priority_reference
+            changed |= np.any(exits != reference_path[h, :, :, 5], axis=1)
+            changed |= np.any(blocked != reference_path[h, :, :, 6], axis=1)
+            current = np.where(changed[:, None, None], current, reference_latent[h])
+        xf = transfer_features(staff[h], work, beds, current[..., 2])
         if static_mode:
-            xf = readout_features(xf, latent[h], beds, static_mode)
+            xf = readout_features(xf, current, beds, static_mode)
         logit = xf @ np.asarray(flow["admit"])
+        if correction_paths is not None:
+            assert isinstance(blocked, np.ndarray)
+            logit = logit + correction_paths.step(
+                admission_residual.inputs(beds, staff[h], q, occ, work, inflow[h], exits, blocked)
+            )
         work_adjustment: Array | float = 0.0
         if action_flow is not None:
             logit_delta, work_adjustment = action_flow.step(
@@ -358,9 +385,9 @@ def simulate(
         # For the fractional bridge cell interpolate the learned half-hour drift
         # in expectation, with noise scaled by sqrt(dt/30). Full cells use the
         # original update exactly. This interpolation has no sub-slot calibration.
-        xw = work_features(work, occ, q, admitted / fraction, staff[h], beds, latent[h, :, 2])
+        xw = work_features(work, occ, q, admitted / fraction, staff[h], beds, current[..., 2])
         if static_mode:
-            xw = readout_features(xw, latent[h], beds, static_mode)
+            xw = readout_features(xw, current, beds, static_mode)
         target = beds * (xw @ np.asarray(flow["work"]))
         if action_flow is not None:
             target = target + 30 * beds * work_adjustment
@@ -582,17 +609,55 @@ def explore(
     *,
     next_action_minute: float | None = None,
     residuals: list[Array] | None = None,
+    resource_graph: ResourceGraph | None = None,
+    correction: admission_residual.SiteCorrection | None = None,
 ) -> dict[str, Any]:
+    if correction is not None:
+        if weights is None or resource_graph is not None or residuals is not None:
+            raise ValueError("Use an isolated paired admission correction")
+        correction.validate(req, model, weights)
+    # Historical errors have no resource-graph identity. Even an identical
+    # set of physical readouts cannot establish calibration compatibility.
+    if resource_graph is not None and residuals is not None:
+        raise ValueError("Resource graph requires scenario draws without external residuals")
+    if resource_graph is not None and (
+        resource_graph.base is not model
+        or weights is None
+        or not resource_graph.matches(weights)
+        or not req.shared_resources
+        or req.flow_readout != "full_state"
+    ):
+        raise ValueError(
+            "Resource graph requires its paired model and explicit shared full-state replay"
+        )
     weights = heads() if weights is None else weights
     mode = validate_scenario_heads(req, weights)
     tape = common_tape(req, weights)
     shift = req.shift_plan
-    # Within this request only nursing moves change GraphWorld's inputs. Pair the
-    # exact same latent path across slots, cleaning priorities and verification
-    # seeds, even when repeated CPU inference differs by a rounding error.
+    # Ordinary graph paths depend only on nursing moves. The experimental
+    # graph must branch on cleaning and dispatch as well. Its logits are
+    # diagnostics only and are never passed to the physical allocator.
     paths: dict[tuple[Move, ...], Array] = {}
+    diagnostics: dict[str, Any] = {}
 
-    def path_for(moves: tuple[Move, ...]) -> Array:
+    def path_for(
+        moves: tuple[Move, ...],
+        pid: str | None = "no_op",
+        cleaning: CleaningPriority | None = None,
+        dispatch: str | None = None,
+    ) -> Array:
+        if resource_graph is not None:
+            inputs = resource_inputs(req, moves, cleaning, dispatch)
+            with torch.inference_mode():
+                stocks, logits = resource_graph(inputs)
+                beds = torch.tensor([[w.beds for w in req.origin.wards]])
+                forecast = physical(stocks, beds)[0].numpy().astype(float)
+                if pid is not None:
+                    diagnostics[pid] = {
+                        "ward_expectations": forecast.tolist(),
+                        "auxiliary_none_usable_transport_smr": logits[0].sigmoid().tolist(),
+                    }
+            return forecast
         if moves not in paths:
             paths[moves] = _flow_latent(req, model, moves, mode)
         return paths[moves]
@@ -604,7 +669,18 @@ def explore(
         else None
     )
     shared = tape.census.dispatch(req, ())
-    baseline = simulate(req, model, (), weights, tape, reference, latent=latent, allocation=shared)
+    baseline = simulate(
+        req,
+        model,
+        (),
+        weights,
+        tape,
+        reference,
+        latent=latent,
+        allocation=shared,
+        correction=correction,
+    )
+    neutral: dict[tuple[Move, ...], tuple[Array, Array]] = {(): (baseline, latent)}
     bridge = len(baseline) - req.steps
     observed = initial_state(req)
     initial = (
@@ -748,6 +824,18 @@ def explore(
         if shared and (dispatch_priority or any(k in shared.exits for k in affected)):
             allocation = tape.census.dispatch(req, accepted, dispatch_priority)
             affected.update({s.id: s for s in req.stays if s.id in shared.exits})
+        paired = None
+        if resource_graph is not None and (priority or dispatch_priority):
+            # Compare priorities at identical staffing, including combined plans.
+            if moves not in neutral:
+                neutral_latent = path_for(moves, None)
+                neutral[moves] = (
+                    simulate(
+                        req, model, moves, weights, tape, latent=neutral_latent, allocation=shared
+                    ),
+                    neutral_latent,
+                )
+            paired = neutral[moves]
         arr = (
             simulate(
                 req,
@@ -757,8 +845,10 @@ def explore(
                 tape,
                 priority,
                 accepted,
-                latent=path_for(moves),
+                latent=path_for(moves, pid, priority, dispatch_priority),
                 allocation=allocation,
+                priority_reference=paired,
+                correction=correction,
             )
             if pid != "no_op" and (moves or priority or accepted or dispatch_priority)
             else baseline
@@ -898,7 +988,28 @@ def explore(
     return {
         "planning_policy": req.planning_policy,
         "interval_source": "local_factual_residuals" if residuals else "scenario_draws",
-        "engine_revision": engine_revision(req),
+        "engine_revision": engine_revision(req)
+        + ("+" + GRAPH_RESOURCE_VERSION if resource_graph is not None else "")
+        + ("+" + admission_residual.VERSION if correction is not None else ""),
+        **(
+            {
+                "experimental_admission_correction": correction.report(),
+                "recommendation_status": "comparison_only",
+            }
+            if correction is not None
+            else {}
+        ),
+        **(
+            {
+                "experimental_resource_graph": {
+                    "topology_only": resource_graph.topology_only,
+                    "plans": diagnostics,
+                },
+                "recommendation_status": "comparison_only",
+            }
+            if resource_graph is not None
+            else {}
+        ),
         **({"resource_learning": tape.census.dynamics.report} if tape.census.dynamics else {}),
         **(
             {
