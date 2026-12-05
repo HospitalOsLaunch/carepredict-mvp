@@ -316,8 +316,21 @@
   color: var(--ink-2);
   font-size: 15px;
 }
-.gc-risk {
-  margin-top: 12px;
+.gc-risk,
+.gc p.gc-reference {
+  margin: 12px 0 20px;
+}
+.gc-risk-unit {
+  margin: 12px 0;
+  padding: 12px 0 0;
+  border-top: 1px solid var(--line);
+}
+.gc-risk-unit .gc-row {
+  gap: 2px 12px;
+  margin-bottom: 5px;
+}
+.gc-risk-unit p + p {
+  margin-top: 2px;
 }
 .gc-risk p,
 .gc-method p {
@@ -422,7 +435,9 @@
   color: var(--ink-2);
 }
 .gc-protect select {
+  min-width: 0;
   width: 100%;
+  text-overflow: ellipsis;
   font-size: 16px;
 }
 .gc p.gc-current {

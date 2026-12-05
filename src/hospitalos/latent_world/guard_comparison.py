@@ -13,6 +13,7 @@ import numpy as np
 from . import scenarios as sim
 from .contract import Move
 from .model import GraphWorld
+from .risk_bounds import BULLETIN_ALPHA
 from .scenario_contract import CleaningPriority, OperationalControls, ScenarioRequest
 
 JSON = dict[str, Any]
@@ -183,13 +184,21 @@ def waits(
     return values
 
 
-def effects(req: ScenarioRequest, delta: sim.Array) -> JSON:
+def effects(
+    req: ScenarioRequest,
+    delta: sim.Array,
+    *,
+    comparisons: int | None = None,
+    same_plan: bool = False,
+) -> JSON:
     total = delta.sum(axis=1)
     return {
         "minutes": float(total.mean()),
         "worse": float((total > 0).mean()),
         "interval": np.quantile(total, [0.05, 0.95]).tolist(),
-        "units": sim.unit_wait_effects(req, delta),
+        "units": sim.unit_wait_effects(
+            req, delta, risk_comparisons=comparisons, same_plan=same_plan
+        ),
     }
 
 
@@ -210,8 +219,25 @@ def compare(
             abs_tol=1e-5,
         ):
             raise ValueError("Cette version ne reproduit pas la prévision archivée.")
-    # Selection uses the original tape only. Report effects on fresh paired draws.
+    # Freeze every displayed ordered contrast before inspecting verification draws.
+    # Self comparisons are exact. When the engine maintains, both tabs are duplicates.
+    references = (("base", 0), ("engine", engine))
+    comparisons = len(req.origin.wards) * (len(options) - 1) * len({0, engine})
     seed = (req.seed + 104729) % 2**31
+    # Keep historical effects readable even if a selection audit used this seed.
+    reused = any((p.get("verification") or {}).get("seed") == seed for p in plans.values())
+    metadata: JSON = (
+        {"risk_unavailable": "reused_verification_seed"}
+        if reused
+        else {
+            "risk_scope": {
+                "scope": "single_bulletin",
+                "method": "clopper_pearson_bonferroni",
+                "confidence_level": 1 - BULLETIN_ALPHA,
+                "comparisons": comparisons,
+            }
+        }
+    )
     check = waits(req.model_copy(update={"seed": seed}), model, weights, options)
     offers = {o.id: o for b in req.departure_bookings for o in b.offers}
     rows = []
@@ -235,8 +261,13 @@ def compare(
                 ],
                 estimate=float((estimates[i] - estimates[0]).sum(axis=1).mean()),
                 **{
-                    key: effects(req, check[i] - check[j])
-                    for key, j in (("base", 0), ("engine", engine))
+                    key: effects(
+                        req,
+                        check[i] - check[j],
+                        comparisons=None if reused else comparisons,
+                        same_plan=i == j,
+                    )
+                    for key, j in references
                 },
             )
         )
@@ -250,6 +281,7 @@ def compare(
         "hours": req.horizon_hours,
         "samples": req.samples,
         "verification_seed": seed,
+        **metadata,
         "engine": engine,
         "engine_status": result.get("recommendation_status", "comparison_only"),
         "original_minutes": float(selected["expected_wait_patient_minutes"]),

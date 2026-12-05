@@ -13,6 +13,14 @@ interface Effect {
       probability_worse: number;
       probability_above_limit: number;
       requires_review: boolean;
+      // Archives issued before H4-18 only carry empirical frequencies.
+      risk?: {
+        samples: number;
+        exceedances: number;
+        upper_probability_bound: number;
+        qualification: "structural_zero" | "within_bound" | "insufficient_evidence" | "observed_above_limit";
+        mean_above_limit: boolean;
+      };
     }
   >;
 }
@@ -43,6 +51,13 @@ export interface Comparison {
   followable?: boolean;
   previous?: { id: string; at: string }[];
   tested?: number;
+  risk_unavailable?: "reused_verification_seed";
+  risk_scope?: {
+    method: "clopper_pearson_bonferroni";
+    confidence_level: number;
+    scope: "single_bulletin";
+    comparisons: number;
+  };
   units: { id: string; waiting: number; limit: number; probability: number }[];
   signal: {
     level: "missing" | "watch" | "repeat" | "inside";
