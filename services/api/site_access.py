@@ -56,6 +56,8 @@ def permitted(role: Role, method: str, route: str) -> bool:
             "/hybrid/dynamics/observations/{episode_id}",
             "/hybrid/dynamics/monitor",
             "/hybrid/dynamics/monitor/{episode_id}",
+            "/hybrid/latent/comparisons",
+            "/hybrid/latent/comparisons/{forecast_id}",
             "/hybrid/latent/scenarios/{forecast_id}",
             "/hybrid/latent/scenarios/{forecast_id}/outcome",
         }

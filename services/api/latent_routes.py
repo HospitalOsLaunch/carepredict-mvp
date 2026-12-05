@@ -10,6 +10,7 @@ from contextlib import contextmanager
 from datetime import datetime
 from functools import lru_cache
 from pathlib import Path
+from threading import BoundedSemaphore
 from typing import Any
 
 from fastapi import FastAPI, Header, HTTPException, Response
@@ -17,6 +18,7 @@ from pydantic import ValidationError
 
 from hospitalos.latent_world import learning
 from hospitalos.latent_world.contract import ForecastRequest
+from hospitalos.latent_world.guard_archive import comparison, recent
 from hospitalos.latent_world.learning import (
     OnlineWorld,
     Realization,
@@ -69,6 +71,7 @@ def register_latent_routes(
     clock: Callable[[], datetime],
     database: Path | None,
     computer_use_database: Path | None = None,
+    hospital: str | None = None,
 ) -> None:
     configured = os.getenv("HOSPITALOS_LATENT_DB")
     root = Path(os.getenv("XDG_STATE_HOME", str(Path.home() / ".local" / "state")))
@@ -128,6 +131,37 @@ def register_latent_routes(
                 None,
                 clock,
             )
+
+    @app.get("/hybrid/latent/comparisons")
+    def recent_guards(response: Response) -> list[dict[str, Any]]:
+        response.headers["Cache-Control"] = "no-store"
+        with model_errors():
+            return recent(archive, hospital) if hospital else []
+
+    comparison_slots = BoundedSemaphore(2)
+
+    @app.get("/hybrid/latent/comparisons/{forecast_id}")
+    def compare_guard(
+        forecast_id: str,
+        response: Response,
+        follow: bool = False,
+        known: str | None = None,
+    ) -> dict[str, Any]:
+        response.headers["Cache-Control"] = "no-store"
+        if not comparison_slots.acquire(blocking=False):
+            raise HTTPException(
+                503, "Comparaisons en cours. Réessayez.", headers={"Retry-After": "5"}
+            )
+        try:
+            with model_errors():
+                data = comparison(
+                    archive, forecast_id, follow=follow, known=known, hospital=hospital
+                )
+        finally:
+            comparison_slots.release()
+        if data is None:
+            raise HTTPException(status_code=404, detail="Prévision introuvable.")
+        return data
 
     @app.get("/hybrid/latent/scenarios/{forecast_id}")
     def read_scenario(forecast_id: str) -> dict[str, Any]:

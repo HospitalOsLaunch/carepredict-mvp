@@ -49,6 +49,15 @@ async function call<T>(path: string, init?: RequestInit, timeoutMs = 20000, rece
 }
 
 export const api = {
+  recentGuards: () => call<{forecast_id:string;observed_at:string;horizon_hours:number;unit_ids:string[]}[]>(
+    "/hybrid/latent/comparisons", {cache:"no-store"}),
+  guardComparison: (id: string, follow: boolean, known?: string) => {
+    const query = new URLSearchParams();
+    if (follow) query.set("follow", "true");
+    if (known) query.set("known", known);
+    return call<import("./guard").ComparisonResponse>(
+      `/hybrid/latent/comparisons/${encodeURIComponent(id)}?${query}`, {cache: "no-store"}, 120000);
+  },
   recordHandover: (key:string, operator:string, effective_at:string, facts:PressureFacts) =>
     call<{recorded_at:string; state_sha256:string}>(`/hybrid/cu/exercises/${encodeURIComponent(key)}/context`,
       {method:"POST", headers:{"X-CU-Operator":operator}, body:JSON.stringify({effective_at,facts})}),

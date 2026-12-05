@@ -287,7 +287,7 @@ function ArchivedForecast({ id }: { id: string }) {
     {__DEMO_ONLY__ ? <p role="status">La lecture des archives nécessite l’API locale du world model.</p>
       : error ? <p role="alert">{error}</p>
       : result ? <><p>{result.mode === "replay" ? "Rejeu archivé" : "Prévision archivée"} · enregistré le {dateTime.format(new Date(result.recorded_at))} · heures de Paris</p>
-          {result.shift_plan ? <ShiftPlanResult review={result.shift_plan} archived /> : <ScenarioResult result={result} archived />}
+          {result.shift_plan ? <><ShiftPlanResult review={result.shift_plan} archived /><a className="btn" href={`#/garde/comparer/${encodeURIComponent(result.forecast_id)}`}>Comparer les effets par unité</a></> : <ScenarioResult result={result} archived />}
           {result.mode === "live" && result.hospital_id && <FactualFollowup key={result.forecast_id} result={result}/>}</>
       : <p role="status">Lecture de la prévision archivée…</p>}
   </>;
@@ -464,6 +464,7 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
       {" · décision le "}<time dateTime={result.decision_at}>{dateTime.format(new Date(result.decision_at))}</time>
       {result.mode === "live" && <>{" · prévision émise le "}<time dateTime={result.issued_at}>{dateTime.format(new Date(result.issued_at))}</time></>}.
       {" "}{!archived && <a href={`#/latent/${encodeURIComponent(result.forecast_id)}`}>Ouvrir cette prévision archivée</a>}</p>
+    <p><a className="btn" href={`#/garde/comparer/${encodeURIComponent(result.forecast_id)}`}>Comparer les plans entre unités</a></p>
     <label>Unité <select value={unit} onChange={e => setUnit(e.target.value)}>{result.unit_ids.map(u => <option key={u}>{u}</option>)}</select></label>
     <h2>État de l’unité {unit}</h2>
     {archived && result.flow_readout && <p>Prévision archivée sur {result.horizon_hours ?? 4} h avec le réglage « {flowNames[result.flow_readout]} ».</p>}
@@ -578,6 +579,6 @@ function ScenarioResult({ result, preferredUnit, archived = false }: {
 export function LatentForecast({ archiveId = null }: { archiveId?: string | null }) {
   return <section className="section" aria-labelledby="latent-title">
     <header className="page-head"><h1 id="latent-title">Tensions et trajectoires</h1></header>
-    {archiveId ? <ArchivedForecast key={archiveId} id={archiveId} /> : <><p><a href="#/garde">Tester mon plan de garde</a></p><SyntheticShift /></>}
+    {archiveId ? <ArchivedForecast key={archiveId} id={archiveId} /> : <><p><a href="#/garde">Tester mon plan de garde</a> · <a href="#/garde/comparer">Comparer les plans sur une garde fictive</a></p><SyntheticShift /></>}
   </section>;
 }
