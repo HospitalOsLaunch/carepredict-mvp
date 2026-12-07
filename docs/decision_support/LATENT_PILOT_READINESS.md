@@ -44,6 +44,21 @@ Le fichier de sortie des entrées valides doit être neuf pour éviter d’écra
 
 Le dossier `LATENT_PILOT_READINESS_EXAMPLE` contient trois fichiers synthétiques exécutables avec la même commande, en choisissant `--provenance synthetic`. Pour le rejeu factuel, fournir les entrées valides à `scripts.replay_latent_shifts predict`, puis les objets `truth` seuls à `score` pour les origines retenues. Les prévisions doivent être figées avant l’ouverture des étiquettes. Pour le cas étalon de trois gardes, la deuxième garde ne fournit aucune capture et la troisième ne fournit aucun registre d’engagements pour la receveuse. La seule garde retenue comporte un relevé reçu sept minutes après sa mesure, un prêt prévu à 09 h, encore admissible, et un suivi complet.
 
+## Mettre en concordance un suivi H4 et un suivi H8
+
+Le contrôle habituel reste strict : un suivi H8 n'est pas un suivi H4 natif. Pour rapprocher les **mesures** sur site, ajouter `--concordance-h4 concordance.jsonl` à la commande `pilot` ci-dessus et fournir `--followup`. La sortie doit être un fichier neuf. Le rapprochement n'utilise que les gardes dont l'entrée est valide, mais ne change ni le calendrier ni la couverture des entrées.
+
+| Suivi disponible pour la même garde | Résultat dans le journal |
+|---|---|
+| H4 natif complet | `native_h4` : conserver les huit relevés à +30 min, …, +4 h. |
+| H8 seul, non lié à une prévision, à une version ou à un plan exécuté ; absence de nouvelle action explicitement attestée sur les huit heures | `h8_prefix_only` : exporter les huit premiers relevés avec leurs heures de mesure **et** de disponibilité ; ne jamais interpoler ni inclure les heures suivantes. |
+| Un H4 et un H8 | Compter la garde **une seule fois**, en H4 natif, si les huit relevés communs (y compris les heures de réception) concordent, que les états initiaux fournis ne se contredisent pas et que les expositions sont compatibles. Sinon exclure. |
+| Autre site, autre décision, unités différentes, grille incomplète, double horizon identique, exposition H8 non démontrée ou H8 lié à une prévision/un plan | Aucun préfixe retenu. Un identifiant hors calendrier bloque le lot. Une capture décalée exige toujours un relevé indépendant à la décision. |
+
+Un export comporte une ligne par garde à entrée valide, avec le statut, la provenance déclarée, l'horizon de chaque source et l'empreinte SHA-256 du `truth` validé (JSON à clés triées). Le champ `observations_complete_not_before` indique la dernière réception des observations de la source entière ; ce n'est pas une date d'attestation de l'exposition. Pour les gardes concordantes, il contient aussi les huit observations. `h4_observation_concordance.with_h4_observations` additionne gardes natives et préfixes ; `replayable_with_observed_followup` continue de ne compter que les gardes natives. Le journal reste sur site : **ce n'est ni un fichier de score live ni un reçu d'exécution**. Un préfixe H8 est une observation rétrospective, pas une information que le cockpit connaissait à H4. Aucun identifiant d'émission n'est fabriqué et aucun résultat n'est envoyé à l'API.
+
+Dans le lot synthétique livré : **3 gardes planifiées, 1 entrée valide, 1 suivi H4 natif, aucun H8**. Les cas H8 et les contradictions sont testés avec des variantes synthétiques distinctes ; ils ne changent pas ces effectifs.
+
 ## Qualification au 29 novembre 2026
 
 - **Nantes.** Le reçu G1e du 10 novembre et les documents `docs/nantes/extract_spec.md` et `quality_gates.md` décrivent la préparation et un contrôle de colonnes. La recherche actualisée dans les fichiers du projet et les documents partagés accessibles n’a identifié ni calendrier de gardes du pilote ni extraction SIH exploitable. Couverture hospitalière indéterminée. Les responsables du site et leur accord sur le périmètre restent à confirmer.

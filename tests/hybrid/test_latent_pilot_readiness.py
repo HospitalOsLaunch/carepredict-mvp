@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -16,6 +17,7 @@ from scripts.latent_pilot_readiness import (
     Shift,
     inspect,
     load_lines,
+    main,
 )
 from scripts.replay_latent_shifts import forecast
 
@@ -271,3 +273,70 @@ def test_h4_pilot_does_not_count_an_h8_followup_as_matched() -> None:
     result, _ = inspect([shift], [capture], [full], "synthetic")
     assert result["followup_for_valid_inputs"]["mismatch"] == 1
     assert result["replayable_with_observed_followup"] == 0
+
+    audit: list[dict[str, Any]] = []
+    extra, _, _ = example(2)
+    report, requests = inspect([extra, shift], [capture], [full], "synthetic", concordance=audit)
+    assert len(requests) == 1 and report["coverage"] == 0.5
+    assert report["replayable_with_observed_followup"] == 0
+    assert report["h4_observation_concordance"] == {
+        "valid_input_shifts": 1,
+        "with_h4_observations": 1,
+        "by_status": {"h8_prefix_only": 1},
+    }
+    assert len(audit) == 1 and audit[0]["frames"] == label.truth.model_dump(mode="json")["frames"]
+    for pair in ([label, full], [full, label]):
+        audit = []
+        report, _ = inspect([shift], [capture], pair, "synthetic", concordance=audit)
+        assert report["replayable_with_observed_followup"] == 1
+        assert report["h4_observation_concordance"]["by_status"] == {"native_h4": 1}
+        assert len(audit) == 1 and audit[0]["selected_source_hours"] == 4
+    # A keyed malformed sibling cannot be rescued by a valid label in the same batch.
+    report, _ = inspect(
+        [shift],
+        [capture],
+        [label],
+        "synthetic",
+        invalid_follows=frozenset({(shift.hospital_id, shift.shift_id)}),
+        concordance=[],
+    )
+    assert report["h4_observation_concordance"]["by_status"] == {"invalid": 1}
+    assert report["replayable_with_observed_followup"] == 0
+    with pytest.raises(ValueError, match="independent schedule"):
+        inspect([extra], [], [full], "synthetic", concordance=[])
+
+
+def test_concordance_cli_on_shipped_example(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = (
+        Path(__file__).resolve().parents[2] / "docs/decision_support/LATENT_PILOT_READINESS_EXAMPLE"
+    )
+    output = tmp_path / "concordance.jsonl"
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "readiness",
+            "pilot",
+            str(data / "calendrier.jsonl"),
+            str(data / "captures.jsonl"),
+            "--followup",
+            str(data / "suivis.jsonl"),
+            "--provenance",
+            "synthetic",
+            "--concordance-h4",
+            str(output),
+        ],
+    )
+    main()
+    report = json.loads(capsys.readouterr().out)
+    assert (report["scheduled"], report["valid_inputs"], report["coverage"]) == (3, 1, 1 / 3)
+    assert report["h4_observation_concordance"]["by_status"] == {"native_h4": 1}
+    saved = output.read_text()
+    record = json.loads(saved)
+    assert record["shift_id"] == "shift-1" and record["status"] == "native_h4"
+    assert len(record["frames"]) == 8
+    with pytest.raises(FileExistsError):
+        main()
+    assert output.read_text() == saved

@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import csv
 import json
+import os
 import sys
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
@@ -15,9 +16,10 @@ import numpy as np
 from pydantic import Field, field_validator, model_validator
 
 from hospitalos.latent_world.contract import Control, Move
+from hospitalos.latent_world.observations import Truth
 from hospitalos.latent_world.scenario_contract import Candidate, Index, ScenarioRequest
 from hospitalos.operational.contract import Closed, Identifier, instant
-from scripts.replay_latent_shifts import Truth
+from scripts.latent_h4_concordance import H4Match, audit_row, match_h4
 
 HISTORY = ("waiting", "occupied", "nursing_backlog_minutes", "arrivals", "staffing_delta")
 CONFIG = ("beds", "nurses", "arrivals_per_hour", "thresholds", "outgoing_edges")
@@ -285,17 +287,21 @@ def inspect(
     provenance: Literal["synthetic", "hospital"],
     invalid_captures: frozenset[tuple[str, str]] = frozenset(),
     invalid_follows: frozenset[tuple[str, str]] = frozenset(),
+    *,
+    concordance: list[dict[str, Any]] | None = None,
 ) -> tuple[dict[str, Any], list[ScenarioRequest]]:
     # The schedule is taken from a separate extraction, including shifts without any receipts.
     by_shift = {(s.hospital_id, s.shift_id): s for s in shifts}
     captured = {(c.hospital_id, c.shift_id): c for c in captures}
-    truths = {(t.truth.hospital_id, t.shift_id): t.truth for t in follows}
+    truths: dict[tuple[str, str], list[Truth]] = defaultdict(list)
+    for label in follows:
+        truths[label.truth.hospital_id, label.shift_id].append(label.truth)
     if (
         len(by_shift) != len(shifts)
         or len(captured) != len(captures)
-        or len(truths) != len(follows)
+        or (concordance is None and len(truths) != len(follows))
         or captured.keys() & invalid_captures
-        or truths.keys() & invalid_follows
+        or (concordance is None and truths.keys() & invalid_follows)
         or (captured.keys() | truths.keys() | invalid_captures | invalid_follows) - by_shift.keys()
     ):
         raise ValueError("Duplicate keys or a capture/outcome absent from the independent schedule")
@@ -305,6 +311,7 @@ def inspect(
     signal_lags: dict[str, list[float]] = defaultdict(list)
     exclusions: Counter[str] = Counter()
     follow_counts: Counter[str] = Counter()
+    concordance_counts: Counter[str] = Counter()
     issues: list[ScenarioRequest] = []
     feasible = 0
     loan_exclusions: Counter[str] = Counter()
@@ -386,20 +393,29 @@ def inspect(
                     }
                 )
         issues.append(req)
-        truth = truths.get(key)
-        if truth is None:
-            follow_counts["invalid" if key in invalid_follows else "missing"] += 1
-        elif (
-            truth.origin_at != req.origin.at
-            or len(truth.frames) != req.steps
-            or any(set(f.wards) != set(units) for f in truth.frames)
-            or truth.origin_observation is not None
-            and set(truth.origin_observation.wards) != set(units)
-        ):
-            follow_counts["mismatch"] += 1
-        elif capture.observed_at != capture.decision_at and truth.origin_observation is None:
-            follow_counts["missing_decision_state_for_onset"] += 1
-        else:
+        rows = truths.get(key, [])
+        if req.steps != 8:
+            raise ValueError("This intake and its coverage counters are H4 only")
+        match = (
+            H4Match("invalid")
+            if key in invalid_follows
+            else match_h4(
+                rows,
+                hospital_id=shift.hospital_id,
+                origin=req.origin.at,
+                units=set(units),
+                delayed_capture=capture.observed_at != capture.decision_at,
+                allow_h8=concordance is not None,
+            )
+        )
+        if concordance is not None:
+            concordance.append(
+                audit_row(shift.shift_id, shift.hospital_id, req.origin.at, rows, match, provenance)
+            )
+            concordance_counts[match.status] += 1
+        if match.status == "native_h4":
+            truth = match.source
+            assert truth is not None
             follow_counts["matched"] += 1
             receiver = shift.receiver
             initial = (
@@ -412,7 +428,10 @@ def inspect(
                 < req.thresholds[receiver].queue_patients
             ):
                 follow_counts["receiver_queue_below_in_all_observations"] += 1
-    result = {
+        else:
+            # A retrospective prefix never increments the native replay/coverage counters.
+            follow_counts[match.status] += 1
+    result: dict[str, Any] = {
         "provenance": provenance,
         "scheduled": len(shifts),
         "received_captures": len(captures) + len(invalid_captures),
@@ -433,6 +452,14 @@ def inspect(
             for k, v in signal_counts.items()
         },
     }
+    if concordance is not None:
+        concordance.sort(key=lambda r: (r["hospital_id"], r["origin_at"], r["shift_id"]))
+        result["h4_observation_concordance"] = {
+            "valid_input_shifts": len(issues),
+            "with_h4_observations": concordance_counts["native_h4"]
+            + concordance_counts["h8_prefix_only"],
+            "by_status": dict(concordance_counts),
+        }
     return result, sorted(issues, key=lambda r: (r.origin.hospital_id, r.origin.at))
 
 
@@ -476,7 +503,8 @@ def inspect_public(path: Path) -> dict[str, Any]:
 
 
 def save(path: Path, text: str) -> None:
-    with path.open("x", encoding="utf-8") as f:
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
         f.write(text)
 
 
@@ -490,6 +518,12 @@ def main() -> None:
     pilot.add_argument("captures", type=Path)
     pilot.add_argument("--followup", type=Path)
     pilot.add_argument(
+        "--concordance-h4",
+        type=Path,
+        metavar="NEW.jsonl",
+        help="Write a local audit of native H4 and eligible retrospective H8 prefixes",
+    )
+    pilot.add_argument(
         "--origins", type=Path, help="Optional local JSONL of contract-valid origins"
     )
     pilot.add_argument("--provenance", required=True, choices=("synthetic", "hospital"))
@@ -497,11 +531,19 @@ def main() -> None:
     if ns.mode == "public-quebec":
         result = inspect_public(ns.csv)
     else:
+        if ns.concordance_h4:
+            if not ns.followup:
+                parser.error("--concordance-h4 requires --followup")
+            if ns.origins and ns.origins.resolve() == ns.concordance_h4.resolve():
+                parser.error("Use distinct new files for origins and concordance")
+            if ns.concordance_h4.exists() or (ns.origins and ns.origins.exists()):
+                raise FileExistsError("A requested output already exists; choose new files")
         invalid_input: set[tuple[str, str]] = set()
         invalid_outcome: set[tuple[str, str]] = set()
         shifts = load_lines(ns.calendar, Shift)
         captures = load_lines(ns.captures, Capture, invalid_input)
         outcomes = load_lines(ns.followup, LabeledShift, invalid_outcome) if ns.followup else []
+        audit: list[dict[str, Any]] | None = [] if ns.concordance_h4 else None
         result, requests = inspect(
             shifts,
             captures,
@@ -509,7 +551,10 @@ def main() -> None:
             ns.provenance,
             frozenset(invalid_input),
             frozenset(invalid_outcome),
+            concordance=audit,
         )
+        if audit is not None:
+            save(ns.concordance_h4, "".join(json.dumps(r, sort_keys=True) + "\n" for r in audit))
         if ns.origins:
             save(ns.origins, "".join(r.model_dump_json() + "\n" for r in requests))
     print(json.dumps(result, indent=2, allow_nan=False))
