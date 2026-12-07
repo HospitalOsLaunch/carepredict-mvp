@@ -6,6 +6,8 @@ on:
       - 'src/hospitalos/hybrid/**'
       - 'src/hospitalos/latent_world/**'
       - 'scripts/*latent*py'
+      - 'scripts/*sequential*.py'
+      - 'scripts/interventional_coverage.py'
       - 'services/api/latent_routes.py'
       - 'src/hospitalos/operational/contract.py'
       - 'services/api/hybrid_app.py'
@@ -17,6 +19,8 @@ on:
       - 'src/hospitalos/hybrid/**'
       - 'src/hospitalos/latent_world/**'
       - 'scripts/*latent*py'
+      - 'scripts/*sequential*.py'
+      - 'scripts/interventional_coverage.py'
       - 'services/api/latent_routes.py'
       - 'src/hospitalos/operational/contract.py'
       - 'services/api/hybrid_app.py'
@@ -43,10 +47,10 @@ jobs:
         run: PYTHONPATH=src:. python -m scripts.evaluate_latent_world --prepare-cockpit
       - name: Lint and format
         run: |
-          ruff check src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py tests/hybrid
-          ruff format --check src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py tests/hybrid
+          ruff check src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py scripts/*sequential*.py scripts/interventional_coverage.py tests/hybrid
+          ruff format --check src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py scripts/*sequential*.py scripts/interventional_coverage.py tests/hybrid
       - name: Type check
-        run: PYTHONPATH=src:. mypy --strict src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py tests/hybrid
+        run: PYTHONPATH=src:. mypy --strict src/hospitalos/hybrid src/hospitalos/latent_world services/api/hybrid_app.py services/api/latent_routes.py scripts/*latent*py scripts/*sequential*.py scripts/interventional_coverage.py tests/hybrid
       - name: Tests
         run: HOSPITALOS_REQUIRE_H4_INTEGRATION=1 PYTHONPATH=src:. pytest -q tests/hybrid
       - name: Demonstrator

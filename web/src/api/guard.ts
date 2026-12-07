@@ -51,6 +51,11 @@ export interface Comparison {
   followable?: boolean;
   previous?: { id: string; at: string }[];
   tested?: number;
+  // Missing on earlier archives; absence never implies whole-policy qualification.
+  qualification_scope?: {
+    comparison: "single_bulletin";
+    policy: "not_qualified";
+  };
   risk_unavailable?: "reused_verification_seed";
   risk_scope?: {
     method: "clopper_pearson_bonferroni";

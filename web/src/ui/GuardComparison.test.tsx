@@ -13,6 +13,25 @@ function point(n: number): Comparison {
   return { ...(points[n] as Comparison), mode: "live", forecast_id: "issue-" + n, followable: true };
 }
 
+test.each(["current", "legacy"] as const)(
+  "whole-policy qualification remains unavailable for a %s bulletin",
+  async (version) => {
+    const data = structuredClone(point(0));
+    if (version === "current") {
+      data.qualification_scope = { comparison: "single_bulletin", policy: "not_qualified" };
+    } else {
+      delete data.qualification_scope;
+    }
+    vi.spyOn(api, "guardComparison").mockResolvedValue(data);
+    render(<GuardComparison id="issue-0" />);
+    const scope = await screen.findByRole("region", { name: "Portée de la comparaison" });
+    expect(within(scope).getByText("Comparaison à cet instant")).toBeTruthy();
+    expect(within(scope).getByText("La politique suivie sur toute la garde reste à qualifier.")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Voir ce plan" }));
+    expect(within(scope).getByText("La politique suivie sur toute la garde reste à qualifier.")).toBeTruthy();
+  },
+);
+
 test("offline comparison shows displaced waiting, filters for a ward and resets on a new census", async () => {
   const request = vi.spyOn(api, "guardComparison");
   render(<GuardComparison />);

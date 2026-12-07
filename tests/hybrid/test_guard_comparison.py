@@ -45,6 +45,10 @@ def test_archive_is_pinned_read_only_and_scoped(tmp_path: Path) -> None:
             assert response.headers["cache-control"] == "no-store"
             data = response.json()
             assert data["comparison_only"] and data["restricted"] and not data["followable"]
+            assert data["qualification_scope"] == {
+                "comparison": "single_bulletin",
+                "policy": "not_qualified",
+            }
             assert len(data["options"]) == 2 and not data["previous"]
             # The engine maintains, so both reference tabs show the same contrasts.
             assert data["engine"] == 0
