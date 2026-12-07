@@ -1,0 +1,6057 @@
+{
+  "schema": "hospitalos.sequential-metrics.descriptive.v1",
+  "reference_arm": "maintain",
+  "n_sites": 8,
+  "n_paired_guards_per_arm": 24,
+  "weighting": "equal_site_then_equal_mechanism_pressure_cell_then_equal_episode",
+  "observation_window": {
+    "guard_minutes": 480,
+    "tail_minutes": 240,
+    "total_minutes": 720,
+    "guard_scope": "declared_guard_duration",
+    "tail_scope": "declared_passive_tail_duration"
+  },
+  "whole_guard_loss_definition": {
+    "reference": "maintain",
+    "threshold_patient_minutes_per_unit": 60.0,
+    "guard_minutes": 480,
+    "passive_tail_minutes": 240,
+    "guard_scope": "declared_guard_duration",
+    "comparison": "strictly_greater",
+    "event": "any_unit_has_additional_cumulative_waiting_above_threshold",
+    "distinct_from": "local_H4_counterfactual_harm_at_a_review"
+  },
+  "uncertainty": {
+    "method": "paired_site_cluster_percentile_bootstrap",
+    "replicates": 1000,
+    "seed": 1214381749,
+    "nominal_interval": 0.95,
+    "interpretation": "descriptive_few_site_diagnostic_not_policy_qualification",
+    "multiple_comparison_adjustment": false
+  },
+  "arms": {
+    "maintain": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 0,
+        "qualified_nominations": 0,
+        "calibration_ready": 0,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 0.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 0.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 0.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 0.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 0.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 0.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 0.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 0.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "fixed_initial": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 1.0,
+          "ci95": [
+            1.0,
+            1.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 24,
+        "qualified_nominations": 0,
+        "calibration_ready": 0,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 1.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 1.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 1.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 1.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 1.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 1.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 1.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 1.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "replan_raw": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": -21.875,
+          "ci95": [
+            -65.625,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": -11.25,
+          "ci95": [
+            -33.75,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": -33.125,
+          "ci95": [
+            -99.375,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.041666666666666664,
+          "ci95": [
+            0.0,
+            0.125
+          ]
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.041666666666666664,
+          "ci95": [
+            0.0,
+            0.125
+          ]
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 38.125,
+          "ci95": [
+            0.0,
+            114.375
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 68.125,
+          "ci95": [
+            0.0,
+            204.375
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.125,
+          "ci95": [
+            0.0,
+            0.375
+          ]
+        },
+        "interventions": {
+          "estimate": 0.16666666666666666,
+          "ci95": [
+            0.0,
+            0.5
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.16666666666666666,
+          "ci95": [
+            0.0,
+            0.5
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.041666666666666664,
+          "ci95": [
+            0.0,
+            0.125
+          ]
+        },
+        "later_nominations": {
+          "estimate": 1.25,
+          "ci95": [
+            0.0,
+            3.75
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.010416666666666666,
+          "ci95": [
+            0.0,
+            0.03125
+          ]
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.010416666666666666,
+          "ci95": [
+            0.0,
+            0.03125
+          ]
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": 0.25,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        }
+      },
+      "observed_counts": {
+        "interventions": 4,
+        "nominations": 384,
+        "qualified_nominations": 4,
+        "calibration_ready": 0,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 1,
+        "later_nominations": 30,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 915.0,
+      "worst_observed_unit_delta_total_patient_minutes": 1635.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": -175.0,
+          "gain_tail_patient_minutes": -90.0,
+          "gain_total_patient_minutes": -265.0,
+          "whole_guard_loss_fraction": 0.3333333333333333,
+          "whole_guard_plus_tail_loss_fraction": 0.3333333333333333,
+          "mean_worst_unit_delta_guard_patient_minutes": 305.0,
+          "mean_worst_unit_delta_total_patient_minutes": 545.0,
+          "guards_with_intervention_fraction": 1.0,
+          "interventions": 1.3333333333333333,
+          "nominations": 16.0,
+          "qualified_nominations": 1.3333333333333333,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.3333333333333333,
+          "later_nominations": 10.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "natural_calibration": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 1.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 384,
+        "qualified_nominations": 0,
+        "calibration_ready": 384,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "interventional_calibration": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 1.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 384,
+        "qualified_nominations": 0,
+        "calibration_ready": 384,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "robust_interventional_calibration": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 1.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 384,
+        "qualified_nominations": 0,
+        "calibration_ready": 384,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 16.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "sequential_verification": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": -21.875,
+          "ci95": [
+            -65.625,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": -11.25,
+          "ci95": [
+            -33.75,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": -33.125,
+          "ci95": [
+            -99.375,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.041666666666666664,
+          "ci95": [
+            0.0,
+            0.125
+          ]
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.041666666666666664,
+          "ci95": [
+            0.0,
+            0.125
+          ]
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 38.125,
+          "ci95": [
+            0.0,
+            114.375
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 68.125,
+          "ci95": [
+            0.0,
+            204.375
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.125,
+          "ci95": [
+            0.0,
+            0.375
+          ]
+        },
+        "interventions": {
+          "estimate": 0.125,
+          "ci95": [
+            0.0,
+            0.375
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.16666666666666666,
+          "ci95": [
+            0.0,
+            0.5
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.16666666666666666,
+          "ci95": [
+            0.0,
+            0.5
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.125,
+          "ci95": [
+            0.0,
+            0.375
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.041666666666666664,
+          "ci95": [
+            0.0,
+            0.125
+          ]
+        },
+        "later_nominations": {
+          "estimate": 1.25,
+          "ci95": [
+            0.0,
+            3.75
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0078125,
+          "ci95": [
+            0.0,
+            0.0234375
+          ]
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.010416666666666666,
+          "ci95": [
+            0.0,
+            0.03125
+          ]
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "verification_pass_fraction": {
+          "estimate": 0.75,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": 0.3333333333333333,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        }
+      },
+      "observed_counts": {
+        "interventions": 3,
+        "nominations": 384,
+        "qualified_nominations": 4,
+        "calibration_ready": 0,
+        "verification_attempts": 4,
+        "verification_passed": 3,
+        "local_harm_executed": 1,
+        "later_nominations": 30,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 915.0,
+      "worst_observed_unit_delta_total_patient_minutes": 1635.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.00625,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": -175.0,
+          "gain_tail_patient_minutes": -90.0,
+          "gain_total_patient_minutes": -265.0,
+          "whole_guard_loss_fraction": 0.3333333333333333,
+          "whole_guard_plus_tail_loss_fraction": 0.3333333333333333,
+          "mean_worst_unit_delta_guard_patient_minutes": 305.0,
+          "mean_worst_unit_delta_total_patient_minutes": 545.0,
+          "guards_with_intervention_fraction": 1.0,
+          "interventions": 1.0,
+          "nominations": 16.0,
+          "qualified_nominations": 1.3333333333333333,
+          "calibration_ready": 0.0,
+          "verification_attempts": 1.3333333333333333,
+          "verification_passed": 1.0,
+          "local_harm_executed": 0.3333333333333333,
+          "later_nominations": 10.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "no_latent_physical": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 384,
+        "qualified_nominations": 0,
+        "calibration_ready": 0,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "B_natural_origins": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 384,
+        "qualified_nominations": 0,
+        "calibration_ready": 0,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "C_interventional": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 384,
+        "qualified_nominations": 0,
+        "calibration_ready": 0,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    },
+    "D_interventional_sequence": {
+      "estimates": {
+        "gain_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_tail_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "whole_guard_plus_tail_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "mean_worst_unit_delta_guard_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "mean_worst_unit_delta_total_patient_minutes": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "guards_with_intervention_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "interventions": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "nominations": {
+          "estimate": 16.0,
+          "ci95": [
+            16.0,
+            16.0
+          ]
+        },
+        "qualified_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_attempts": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "verification_passed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "local_harm_executed": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_nominations": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "later_calibration_ready": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        }
+      },
+      "rates": {
+        "intervention_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "qualified_fraction_of_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_all_nominations": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_fraction_bootstrap_cannot_bound_unseen_risk"
+        },
+        "calibration_support_after_action": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "verification_pass_fraction": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        },
+        "local_harm_fraction_of_executed_interventions": {
+          "estimate": null,
+          "ci95": null,
+          "interval_reason": "no_denominator_events"
+        }
+      },
+      "observed_counts": {
+        "interventions": 0,
+        "nominations": 384,
+        "qualified_nominations": 0,
+        "calibration_ready": 0,
+        "verification_attempts": 0,
+        "verification_passed": 0,
+        "local_harm_executed": 0,
+        "later_nominations": 0,
+        "later_calibration_ready": 0
+      },
+      "worst_observed_unit_delta_guard_patient_minutes": 0.0,
+      "worst_observed_unit_delta_total_patient_minutes": 0.0,
+      "max_measured_physics_error": 0.0,
+      "n_physics_measured_guards": 24,
+      "max_alpha_spent_per_guard": 0.0,
+      "n_alpha_measured_guards": 24,
+      "defaulted_counter_fields": [],
+      "site_estimates": [
+        {
+          "site": 30300,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30301,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30302,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30303,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30304,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30305,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30306,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        },
+        {
+          "site": 30307,
+          "gain_guard_patient_minutes": 0.0,
+          "gain_tail_patient_minutes": 0.0,
+          "gain_total_patient_minutes": 0.0,
+          "whole_guard_loss_fraction": 0.0,
+          "whole_guard_plus_tail_loss_fraction": 0.0,
+          "mean_worst_unit_delta_guard_patient_minutes": 0.0,
+          "mean_worst_unit_delta_total_patient_minutes": 0.0,
+          "guards_with_intervention_fraction": 0.0,
+          "interventions": 0.0,
+          "nominations": 16.0,
+          "qualified_nominations": 0.0,
+          "calibration_ready": 0.0,
+          "verification_attempts": 0.0,
+          "verification_passed": 0.0,
+          "local_harm_executed": 0.0,
+          "later_nominations": 0.0,
+          "later_calibration_ready": 0.0
+        }
+      ]
+    }
+  },
+  "paired_comparisons": {
+    "fixed_initial_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "fixed_initial",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "replan_raw_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "replan_raw",
+      "gain_guard_patient_minutes": {
+        "estimate": -21.875,
+        "ci95": [
+          -65.625,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": -11.25,
+        "ci95": [
+          -33.75,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": -33.125,
+        "ci95": [
+          -99.375,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.16666666666666666,
+        "ci95": [
+          0.0,
+          0.5
+        ]
+      }
+    },
+    "natural_calibration_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "natural_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "interventional_calibration_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "robust_interventional_calibration_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "robust_interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "sequential_verification_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "sequential_verification",
+      "gain_guard_patient_minutes": {
+        "estimate": -21.875,
+        "ci95": [
+          -65.625,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": -11.25,
+        "ci95": [
+          -33.75,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": -33.125,
+        "ci95": [
+          -99.375,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.125,
+        "ci95": [
+          0.0,
+          0.375
+        ]
+      }
+    },
+    "no_latent_physical_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "no_latent_physical",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "B_natural_origins_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "B_natural_origins",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_maintain": {
+      "reference_arm": "maintain",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "replan_raw_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "replan_raw",
+      "gain_guard_patient_minutes": {
+        "estimate": -21.875,
+        "ci95": [
+          -65.625,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": -11.25,
+        "ci95": [
+          -33.75,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": -33.125,
+        "ci95": [
+          -99.375,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.16666666666666666,
+        "ci95": [
+          0.0,
+          0.5
+        ]
+      }
+    },
+    "natural_calibration_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "natural_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "interventional_calibration_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "robust_interventional_calibration_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "robust_interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "sequential_verification_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "sequential_verification",
+      "gain_guard_patient_minutes": {
+        "estimate": -21.875,
+        "ci95": [
+          -65.625,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": -11.25,
+        "ci95": [
+          -33.75,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": -33.125,
+        "ci95": [
+          -99.375,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.125,
+        "ci95": [
+          0.0,
+          0.375
+        ]
+      }
+    },
+    "no_latent_physical_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "no_latent_physical",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "B_natural_origins_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "B_natural_origins",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_fixed_initial": {
+      "reference_arm": "fixed_initial",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "natural_calibration_vs_replan_raw": {
+      "reference_arm": "replan_raw",
+      "challenger_arm": "natural_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.16666666666666666,
+        "ci95": [
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    "interventional_calibration_vs_replan_raw": {
+      "reference_arm": "replan_raw",
+      "challenger_arm": "interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.16666666666666666,
+        "ci95": [
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    "robust_interventional_calibration_vs_replan_raw": {
+      "reference_arm": "replan_raw",
+      "challenger_arm": "robust_interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.16666666666666666,
+        "ci95": [
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    "sequential_verification_vs_replan_raw": {
+      "reference_arm": "replan_raw",
+      "challenger_arm": "sequential_verification",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.04166666666666666,
+        "ci95": [
+          -0.12499999999999997,
+          0.0
+        ]
+      }
+    },
+    "no_latent_physical_vs_replan_raw": {
+      "reference_arm": "replan_raw",
+      "challenger_arm": "no_latent_physical",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.16666666666666666,
+        "ci95": [
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    "B_natural_origins_vs_replan_raw": {
+      "reference_arm": "replan_raw",
+      "challenger_arm": "B_natural_origins",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.16666666666666666,
+        "ci95": [
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_replan_raw": {
+      "reference_arm": "replan_raw",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.16666666666666666,
+        "ci95": [
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_replan_raw": {
+      "reference_arm": "replan_raw",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.16666666666666666,
+        "ci95": [
+          -0.5,
+          0.0
+        ]
+      }
+    },
+    "interventional_calibration_vs_natural_calibration": {
+      "reference_arm": "natural_calibration",
+      "challenger_arm": "interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "robust_interventional_calibration_vs_natural_calibration": {
+      "reference_arm": "natural_calibration",
+      "challenger_arm": "robust_interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "sequential_verification_vs_natural_calibration": {
+      "reference_arm": "natural_calibration",
+      "challenger_arm": "sequential_verification",
+      "gain_guard_patient_minutes": {
+        "estimate": -21.875,
+        "ci95": [
+          -65.625,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": -11.25,
+        "ci95": [
+          -33.75,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": -33.125,
+        "ci95": [
+          -99.375,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.125,
+        "ci95": [
+          0.0,
+          0.375
+        ]
+      }
+    },
+    "no_latent_physical_vs_natural_calibration": {
+      "reference_arm": "natural_calibration",
+      "challenger_arm": "no_latent_physical",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "B_natural_origins_vs_natural_calibration": {
+      "reference_arm": "natural_calibration",
+      "challenger_arm": "B_natural_origins",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_natural_calibration": {
+      "reference_arm": "natural_calibration",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_natural_calibration": {
+      "reference_arm": "natural_calibration",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "robust_interventional_calibration_vs_interventional_calibration": {
+      "reference_arm": "interventional_calibration",
+      "challenger_arm": "robust_interventional_calibration",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "sequential_verification_vs_interventional_calibration": {
+      "reference_arm": "interventional_calibration",
+      "challenger_arm": "sequential_verification",
+      "gain_guard_patient_minutes": {
+        "estimate": -21.875,
+        "ci95": [
+          -65.625,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": -11.25,
+        "ci95": [
+          -33.75,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": -33.125,
+        "ci95": [
+          -99.375,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.125,
+        "ci95": [
+          0.0,
+          0.375
+        ]
+      }
+    },
+    "no_latent_physical_vs_interventional_calibration": {
+      "reference_arm": "interventional_calibration",
+      "challenger_arm": "no_latent_physical",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "B_natural_origins_vs_interventional_calibration": {
+      "reference_arm": "interventional_calibration",
+      "challenger_arm": "B_natural_origins",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_interventional_calibration": {
+      "reference_arm": "interventional_calibration",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_interventional_calibration": {
+      "reference_arm": "interventional_calibration",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "sequential_verification_vs_robust_interventional_calibration": {
+      "reference_arm": "robust_interventional_calibration",
+      "challenger_arm": "sequential_verification",
+      "gain_guard_patient_minutes": {
+        "estimate": -21.875,
+        "ci95": [
+          -65.625,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": -11.25,
+        "ci95": [
+          -33.75,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": -33.125,
+        "ci95": [
+          -99.375,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.041666666666666664,
+        "ci95": [
+          0.0,
+          0.125
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.125,
+        "ci95": [
+          0.0,
+          0.375
+        ]
+      }
+    },
+    "no_latent_physical_vs_robust_interventional_calibration": {
+      "reference_arm": "robust_interventional_calibration",
+      "challenger_arm": "no_latent_physical",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "B_natural_origins_vs_robust_interventional_calibration": {
+      "reference_arm": "robust_interventional_calibration",
+      "challenger_arm": "B_natural_origins",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_robust_interventional_calibration": {
+      "reference_arm": "robust_interventional_calibration",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_robust_interventional_calibration": {
+      "reference_arm": "robust_interventional_calibration",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "no_latent_physical_vs_sequential_verification": {
+      "reference_arm": "sequential_verification",
+      "challenger_arm": "no_latent_physical",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.125,
+        "ci95": [
+          -0.375,
+          0.0
+        ]
+      }
+    },
+    "B_natural_origins_vs_sequential_verification": {
+      "reference_arm": "sequential_verification",
+      "challenger_arm": "B_natural_origins",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.125,
+        "ci95": [
+          -0.375,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_sequential_verification": {
+      "reference_arm": "sequential_verification",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.125,
+        "ci95": [
+          -0.375,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_sequential_verification": {
+      "reference_arm": "sequential_verification",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 21.875,
+        "ci95": [
+          0.0,
+          65.625
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 11.25,
+        "ci95": [
+          0.0,
+          33.75
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 33.125,
+        "ci95": [
+          0.0,
+          99.375
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": -0.041666666666666664,
+        "ci95": [
+          -0.125,
+          0.0
+        ]
+      },
+      "interventions_per_guard_change": {
+        "estimate": -0.125,
+        "ci95": [
+          -0.375,
+          0.0
+        ]
+      }
+    },
+    "B_natural_origins_vs_no_latent_physical": {
+      "reference_arm": "no_latent_physical",
+      "challenger_arm": "B_natural_origins",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_no_latent_physical": {
+      "reference_arm": "no_latent_physical",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_no_latent_physical": {
+      "reference_arm": "no_latent_physical",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "C_interventional_vs_B_natural_origins": {
+      "reference_arm": "B_natural_origins",
+      "challenger_arm": "C_interventional",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_B_natural_origins": {
+      "reference_arm": "B_natural_origins",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "D_interventional_sequence_vs_C_interventional": {
+      "reference_arm": "C_interventional",
+      "challenger_arm": "D_interventional_sequence",
+      "gain_guard_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_tail_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "gain_total_patient_minutes": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      },
+      "whole_guard_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "whole_guard_plus_tail_loss_fraction_change_vs_maintain": {
+        "estimate": 0.0,
+        "ci95": null,
+        "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+      },
+      "interventions_per_guard_change": {
+        "estimate": 0.0,
+        "ci95": [
+          0.0,
+          0.0
+        ]
+      }
+    }
+  }
+}

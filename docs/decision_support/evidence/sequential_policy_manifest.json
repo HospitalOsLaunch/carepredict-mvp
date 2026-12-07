@@ -1,0 +1,121 @@
+{
+  "schema": "hospitalos.sequential-policy.development.v1",
+  "status": "completed_development_only",
+  "protocol": {
+    "calibration_sites": [
+      30200,
+      30201,
+      30202,
+      30203,
+      30204,
+      30205,
+      30206,
+      30207
+    ],
+    "evaluate_sites": [
+      30300,
+      30301,
+      30302,
+      30303,
+      30304,
+      30305,
+      30306,
+      30307
+    ],
+    "decisions": 16,
+    "selection_samples": 16,
+    "verification_samples": 64,
+    "seed": 19421,
+    "max_seconds": 900.0,
+    "crossfit_folds": 4
+  },
+  "protocol_document_sha256": "5a92db7b47f29bebb373317da7ac2e83767b71cab967a69bd0369bf610c89936",
+  "sources": {
+    "scripts/benchmark_sequential_policy.py": "50e510a5908b47c997d7c86786b814dd2cdbaaf3d11830c2d9e30d3c0e1c977e",
+    "scripts/sequential_calibration.py": "f6f6fb161e89cfe003817b938036fb91388be2cba8c53a6f7372e72d28e811aa",
+    "scripts/sequential_data.py": "208096c50df347b9831c96b91e6ea8d11e9de974063192b8632a94793f172728",
+    "scripts/sequential_forecast.py": "ca118449053432d3c7843d9eb351c2da5f03ad43613ddbebf23543ab024a83fc",
+    "scripts/sequential_metrics.py": "ce5b234d1c0ef1ab2b6a9ae38fe675a31be5191e58a0caed1ccea87e33dc8632",
+    "scripts/sequential_pretraining.py": "153917a5991a9b6dcbf0c38d20d747757219e480702e5d2d0f089b5374267bd6",
+    "src/hospitalos/latent_world/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "src/hospitalos/latent_world/action_flow.py": "97b0ac0921079033261fd155f4c8fd311cad548b1c462ff77bc5fc3106b636aa",
+    "src/hospitalos/latent_world/admission_residual.py": "c9118f482509bd2dd5f1029a8b6f64f1bfcecee0486d632b0fb69730f9869df0",
+    "src/hospitalos/latent_world/calibration.py": "5ccb7ecd4cdba232cc8e5e2d75cc78f94599b00bb7e339ef6af3e0aec8ef8a8c",
+    "src/hospitalos/latent_world/contract.py": "2fd3b5574479ae0f258ab498e56f3d8a673bdec729977fa671b8f4d947db64d6",
+    "src/hospitalos/latent_world/departures.py": "56b043ec6349be83ba07141f8e7501f33c1aa421ca3937c16f7df9ab2315c35d",
+    "src/hospitalos/latent_world/guard_archive.py": "2160dafeb577d6fa8cad16f7a59e3e70852ad882224fc1181d9e8bc35a3b72ec",
+    "src/hospitalos/latent_world/guard_comparison.py": "79b3db5e9b25121c6022ccc07cd1fdc2e5fc7c3893a7129fd1778bcfdb7ce0ff",
+    "src/hospitalos/latent_world/learning.py": "7bcc72d49c4fea3f3e0c70d6a58a0edf74c08fbd6b3a63e4696cfa4cca9beda0",
+    "src/hospitalos/latent_world/model.py": "16fe8d8e114b8c9a85d9451848a10b359125b4c54c0c9042500defab96a6c9cf",
+    "src/hospitalos/latent_world/outcomes.py": "86b2e8a13b89d43143d0a24ba3aabdd56631abda078d2d8e5ec878ec69f6190e",
+    "src/hospitalos/latent_world/regime.py": "e7ed848b87c25c3259afdaec7a9623de461a5686c44658e3d2d856e2d0e91ebb",
+    "src/hospitalos/latent_world/residual_delays.py": "0619a622e2944feb94a9e3c1468dd8d2ba7c56e74de3dde4a4e95516a9d552bb",
+    "src/hospitalos/latent_world/resource_dynamics.py": "0beb921c199e760a67398f40d6c7dd8e981979175f78ca200f4186a55b1602b6",
+    "src/hospitalos/latent_world/resource_graph.py": "a7b0fc63631487c0e3a654f73f6731a13af9658329c583208d58b3b503f38984",
+    "src/hospitalos/latent_world/resource_paths.py": "da85b760b2c9969a6fc095478d13eb92c5189bfa5b25f7a13ec09df5025c6e9e",
+    "src/hospitalos/latent_world/resource_queue.py": "f93f0af747ea94522d5cafcb16bbb77662a40e8309aefb40a23dfeb0ac12f520",
+    "src/hospitalos/latent_world/risk_bounds.py": "f8f980f41fbaa6bba4fe4458e043ff5a2e6d178170fb8b7496bbffd6db510172",
+    "src/hospitalos/latent_world/scenario_archive.py": "580a8f1474c42efc90e592946ecf3e7aac92081eb788913221a6dd81ae3c5236",
+    "src/hospitalos/latent_world/scenario_contract.py": "409704a44d754be8177c54a2703da256335a173a36398c2184ff5f90bf55caef",
+    "src/hospitalos/latent_world/scenarios.py": "895970916b7a945bf137b12631de894e25cc641d6841d10cab2ce9a62bb93550",
+    "src/hospitalos/latent_world/sequential_contract.py": "0e5577acbb0117dbf79178ca0e74372a7c2228e160866d2e207976ff5ffe2588",
+    "src/hospitalos/latent_world/sequential_risk.py": "7bac9a30139ffdc02f65e3302925f3a46841a60d917307125a8ecb1ee2e992b8",
+    "src/hospitalos/latent_world/shift_plan.py": "843b04d3dd89f4b773aa3ad8a62efd3552f87009f306ce971cb1f463cabbc92a",
+    "src/hospitalos/latent_world/turnover.py": "634e2074e8369368e880f65a5bb103c935b7a362783c1f78f5be969958139431"
+  },
+  "source_hash": "07b14d28abd9ae257cfb1346885171a9805253ad23c5704f5fe16381f1dfc2aa",
+  "reference_checkpoint_sha256": "0fc46b91ff0e6d60d555c1eef1b91dbcea3b3ef89b4fa17c424955c2e8790e27",
+  "reference_heads_sha256": "c9ca1fe02c04645e10df8d3a16f2a09b621a06ff7220d592f03b57baba33f5f6",
+  "pretraining_manifest_sha256": "73e9cf098c8d751a559f3b47c239e66c834c492345958b29f020f44dbd77e6bc",
+  "python": "3.12.16",
+  "numpy": "2.4.6",
+  "torch": "2.15.0+cpu",
+  "reserved_holdout_used": false,
+  "promotion_authorized": false,
+  "policy_risk_qualified": false,
+  "clinical_validation": false,
+  "scope": "staffing-only new development environment; not MAIN-H4-16 reproduction",
+  "stay_age_proxy": "fixed observed-census proxy 4..8h; no evaluator future information",
+  "risk_scope": "H4 local event, simultaneous coverage across at most16 reviews",
+  "raw_policy_gate": {
+    "success_minimum": 0.65,
+    "risk_maximum": 0.2,
+    "minimum_expected_gain_exclusive": 0
+  },
+  "models": {
+    "reference": "a575a2b81a28718f8d5fbe58c09a921dee62312ea161c30fd63bd38e933fe8a3",
+    "no_latent_physical": "ff289a3aa37fa992836bccbea300f96f1de6d05e8c8f89126baaed106049b734",
+    "B_natural_origins": "b9d18669d29b08d93affe53a81185fe7c78349728d36cbb730b089ab799ae36f",
+    "C_interventional": "4c800a425ab576c864662912c5223b5e07994651a5331b9da9b56703b76f30f7",
+    "D_interventional_sequence": "db81e2bb7fdabd8a5e6b339972422f66c14a95c9c1c45106a20aa4410a96b892"
+  },
+  "elapsed_seconds": 164.03229702499993,
+  "timings": {
+    "nomination": {
+      "calls": 1283,
+      "total_seconds": 44.95569525600422,
+      "p50_seconds": 0.03442222600006062,
+      "p95_seconds": 0.046291484900211795
+    },
+    "verification_including_fresh_draws": {
+      "calls": 4,
+      "total_seconds": 0.07492190099947038,
+      "p50_seconds": 0.019245212999976502,
+      "p95_seconds": 0.020384175999652143
+    }
+  },
+  "episode_rows": 264,
+  "artifacts": {
+    "B_natural_origins_readouts.json": "0c1791c757a9ac53f1dda581461655074029e478af7e2692819f1241ef1a3182",
+    "C_interventional_readouts.json": "62f0845081c07e89f2c60c707210b4a57dee42778f83ad59a9c35270edb0bfe9",
+    "D_interventional_sequence_readouts.json": "4605c14f43d5a64b34ea5bb668d17fd2d0ab1067acac5ceeaa7ae97d4fabfd36",
+    "calibration_cases.json": "ff2f263237d1413e59e9e6081090978171807e1fc091bd0ae83bbdbf46c16259",
+    "calibration_diagnostics.json": "5dd6bf13b06a0c0a7bb60435abe1f6307d51d3cd8d79aabcbe4746b75392f4e3",
+    "calibrations.json": "3a11e1a28b69fd8ead3bdecab36577c218d862c6e4c92f571fff7e796aeb6738",
+    "decisions.jsonl": "88611b5fa8a48140ee03eba431e9fa9ba7e33888dfb6ff7b4185ac702f7b872c",
+    "episodes.json": "5eabf5e292c6f335e807bc6a76004cf4ca19971d2c45c80c80e24036e0b74af7",
+    "journals.jsonl": "705bc34500c11663e42e11393f95f0c0f4e3dab6a8e30d714367f8a463b16891",
+    "risk_ledgers.json": "4dcdca7743538ccbddb273b88ca4ef243282a5222295047394cd32c138970ddd",
+    "summary.json": "b6b4062d77236c9e9fac269d3ebef561a63dfc7d48f40769fcc042e0421e0cb3"
+  }
+}

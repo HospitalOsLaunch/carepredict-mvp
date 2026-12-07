@@ -227,6 +227,10 @@ function Board({ data, demo }: { data: Comparison; demo: boolean }) {
   const label = (row: typeof engine) => row.title + " · " + signed(row.effect.minutes) + " min";
   return (
     <>
+      <section aria-label="Portée de la comparaison">
+        <strong>Comparaison à cet instant</strong>
+        <p>La politique suivie sur toute la garde reste à qualifier.</p>
+      </section>
       <Signal data={data} name={name} />
       <div className="gc-layout">
         <section className="gc-menu" aria-label="Choix du plan">

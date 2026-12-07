@@ -1,0 +1,179 @@
+{
+  "base_commit": "7a4fd141754cb165c4369170d5b3c93092225130",
+  "batch_order_seed": 9020,
+  "code_sha256": "6f92fe86b411e477e099deac43e324f08e2ebe5ae95fb407fdbdb46af888f3b4",
+  "completed_updates_per_arm": 200,
+  "compute_matching": "Matched transitions, updates, batch indices and compute graph",
+  "data_counts": {
+    "evaluation": {
+      "episode_parents": 8,
+      "sites": 8,
+      "transitions": 128
+    },
+    "interventional_train": {
+      "episode_parents": 8,
+      "sites": 8,
+      "transitions": 128
+    },
+    "natural_train": {
+      "episode_parents": 8,
+      "sites": 8,
+      "transitions": 128
+    },
+    "selection": {
+      "episode_parents": 4,
+      "sites": 4,
+      "transitions": 64
+    }
+  },
+  "data_sha256": {
+    "evaluation": "264eaaad920687965b96a1033001c587e7d38b37d4b1a21870480309fb74bc57",
+    "interventional_train": "99a178f65a50159b7f3165acc7f4838527f411fc90bdf84a0e4711e6c6bf2af3",
+    "natural_train": "d8c5ebebae6f5a6c74d22c2780725275807a70b2441d14f88d78fa5bea589c88",
+    "selection": "23784e699ddbb3b9ab87fc631f01fa33074e9d7d6380e59e83addc603546d2d0"
+  },
+  "dependent_readouts_refitted": false,
+  "initial_checkpoint_sha256": "0fc46b91ff0e6d60d555c1eef1b91dbcea3b3ef89b4fa17c424955c2e8790e27",
+  "initial_graph_sha256": "b45b82cd0e099c96d48154ec4e6cdecea3809887349533413cad100fee4fde76",
+  "initialization": "explicit_development_checkpoint",
+  "limitations": [
+    "Synthetic development only; the final qualification cohort is unused",
+    "Natural-origin arm has local counterfactuals; its environment follows control",
+    "Sequential loss assimilates second-decision observed arrivals and staffing",
+    "No claim of calibrated risk, hospital validity or production qualification",
+    "Graph-only artifacts need refitted readouts before hybrid pipeline evaluation"
+  ],
+  "numpy": "2.4.6",
+  "paired_transitions_per_arm": 6400,
+  "promotion_authorized": false,
+  "protocol": "MAIN-H4-20/v1",
+  "protocol_sha256": "1fb3b18ea6d954667ea03f5c72a31c32be99b558d53b1523cf8d218471c52a2e",
+  "scientific_qualification": "not_established",
+  "scope": "synthetic_development_graph_only",
+  "seconds_by_arm": {
+    "B_natural_origins": 4.9733346740054,
+    "C_interventional": 5.013201092006057,
+    "D_interventional_sequence": 5.065463891002764
+  },
+  "selected_steps": {
+    "B_natural_origins": 60,
+    "C_interventional": 160,
+    "D_interventional_sequence": 160
+  },
+  "selection_rule": "common H4 factual/control/contrast objective on disjoint select sites",
+  "selection_scores": {
+    "B_natural_origins": 0.031392522156238556,
+    "C_interventional": 0.0357995480298996,
+    "D_interventional_sequence": 0.035448312759399414
+  },
+  "settings": {
+    "batch_size": 16,
+    "contrast": 1.0,
+    "decisions": 16,
+    "episodes_per_site": 1,
+    "evaluate_sites": [
+      30300,
+      30301,
+      30302,
+      30303,
+      30304,
+      30305,
+      30306,
+      30307
+    ],
+    "learning_rate": 0.001,
+    "max_seconds": 300.0,
+    "seed": 9019,
+    "select_sites": [
+      30100,
+      30101,
+      30102,
+      30103
+    ],
+    "sequence_weight": 0.5,
+    "threads": 1,
+    "train_sites": [
+      30000,
+      30001,
+      30002,
+      30003,
+      30004,
+      30005,
+      30006,
+      30007
+    ],
+    "updates": 200
+  },
+  "sha256": {
+    "B_natural_origins.pt": "edd73b3d3808ef2c2775f5ba67550a1d0c2cce8fc1f9dffc0523cd1c7757cdbb",
+    "C_interventional.pt": "909b03c7baf157f074ffa58368b81d78bbf847378d8fddae4472153b984b907c",
+    "D_interventional_sequence.pt": "b9eaee305b37a47a53cb1997281d1628285df710fdd796982d5fe0f9f588d45d",
+    "results.json": "23bb7e9a8927a9cf34a8860ba52f92106c9ab9750f507fba08daaa4fa96c2868"
+  },
+  "source_sha256": {
+    "scripts/check_latent_residual_delays.py": "df4150ac82b3ebceb584a64e67c5fe8e2f4deb55a8d2136b54c0426382721657",
+    "scripts/check_latent_resource_dynamics.py": "91f73f08c50dae3ac69462af14cf42b50c7b535432a5d5b3004c684d6bcc3750",
+    "scripts/check_latent_shared_resources.py": "acc387b13e66a608fa17287a286be6ca1ba8040c60ece7043f319f3a1726b9e2",
+    "scripts/compare_latent_pretraining.py": "ab333eaef7fbd3c1d93282e6ea31242ea635ef32b2b177870cfa0bec17b22286",
+    "scripts/evaluate_latent_factual_decisions.py": "c6dbb62fd6bfcf90e1fba649fc857ef5d50b6ac859abbf63f4b48a4017f76fa3",
+    "scripts/evaluate_latent_issued_plans.py": "b0603ec3f5b54a4f933ae16ade1bb6925b062b77655825fecca1a3ba2e370d2e",
+    "scripts/evaluate_latent_joint_risk.py": "c171a14751a189fbff802f037d0a543f94d618e0c8c89f2d2b7402a722e2528c",
+    "scripts/evaluate_latent_live_risk.py": "47ab0acb039a65bd600360933ede47443c3415acb6ed7171c33eb79559cdbdeb",
+    "scripts/evaluate_latent_regime.py": "78af138b5ba7532af59a75f9177900e2ea0c9651aafa8ccebe7a93d88770775a",
+    "scripts/evaluate_latent_residual.py": "2bab06e951388bbb1136cc959e18b0541fa49d463fd8e95ebe4f13f860cd000e",
+    "scripts/evaluate_latent_resource_graph.py": "3b7040a18db20b754cf95b7948de1bed8be7d8dc6ff384664869ced58a7f86f8",
+    "scripts/evaluate_latent_world.py": "7c717f92cdbc4361dad62f94962a96e7a8699b9e414452d51d647756ba1f5f21",
+    "scripts/interventional_coverage.py": "afde704e8a270e28d03803d2121ee86c5e3eff1ed9e420af4e60c10c7348f449",
+    "scripts/latent_action_flow.py": "725752972d1bd5e4a8de2708852b87689bd382567cd8dad94542fdffdb5cfbe3",
+    "scripts/latent_bed_turnover_benchmark.py": "55cebf412ca39ba6a3587f13776cd340bd1e74fd6e26139286a9ed1f5c0910a2",
+    "scripts/latent_bed_turnover_data.py": "1c984db488ff7e3fd1e0de50f2e84a592eee9970097df41ee9703ef91da24695",
+    "scripts/latent_flow_benchmark.py": "08975c309327fd7fc9566a5b27a04b9b6479e8c26d6dce225b939d46c740cbe1",
+    "scripts/latent_flow_followup.py": "dd372a9fc73fb7fb6dcb62de79228681d119e8d1faa94e910da538dedaa1776a",
+    "scripts/latent_joint_qualification.py": "968ddf2705ee538999e66c01cfe92ddbf035b0e98bd00f8d17e216dccd79013d",
+    "scripts/latent_main_comparison.py": "1ae2c7c4ccf731a5d31625fcceb4d8d27b8d4d91c92ab77d1425f91ed3afab71",
+    "scripts/latent_pilot_readiness.py": "15d7fec406f514d001c7831ae13eb16f7809f42210e387b0853ef88fb2e3671b",
+    "scripts/latent_pretraining.py": "0ddff97d32f419d4a484ee894ec01e54951769c327c3597682091adde302ccd4",
+    "scripts/latent_pretraining_checks.py": "805bbdbc3c2f0a28ca6a32a75216f5ba17d7562721bee7d55eb6afa2e8ced203",
+    "scripts/latent_pretraining_data.py": "4611e363a562fd8db861eb5b8b190791d822f6758fb03ecdba3a4f604d067a5e",
+    "scripts/latent_reception_benchmark.py": "9307bc0888f7633a9da0605dc129ff7f231698d89712659f9da44966cc370084",
+    "scripts/latent_regime.py": "5c7fc986d4321747513ed007d6a5d89f70973f8e2e21b3ed8c01059befbeaacc",
+    "scripts/latent_regime_data.py": "6380dad061d341b467a6b589e7f45be4e3970710edad09013c50df091d330b53",
+    "scripts/latent_residual_data.py": "c482a4fdd342839dfb13bad762940d5166cd8b9e5a058138cf7935ebb0cdbc53",
+    "scripts/latent_residual_fit.py": "ae30431ab09ef79aa2c86a79590ac9642337c9d5f4bf561e2473c974a5d7c402",
+    "scripts/latent_resource_graph_fit.py": "b29ab9413af9ec5421eda04a6e3911b68e72a4c420579ea8bea67b379512405e",
+    "scripts/latent_resource_training_data.py": "13720c0c207fdc00626dd19e9b1ea1b89e52b6013320a95abf78d83cb2fa6802",
+    "scripts/latent_ward_stream.py": "a2212199d4e9e22ab12076f13eda72737092d414a2b8b3dd08e626df2dea9891",
+    "scripts/replay_latent_shifts.py": "d98f4552c87e63e020afac74f47c1ea0e0ae9951ab096d770c5b4ff2170220bb",
+    "scripts/sequential_data.py": "208096c50df347b9831c96b91e6ea8d11e9de974063192b8632a94793f172728",
+    "scripts/sequential_pretraining.py": "153917a5991a9b6dcbf0c38d20d747757219e480702e5d2d0f089b5374267bd6",
+    "src/hospitalos/latent_world/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "src/hospitalos/latent_world/action_flow.py": "97b0ac0921079033261fd155f4c8fd311cad548b1c462ff77bc5fc3106b636aa",
+    "src/hospitalos/latent_world/admission_residual.py": "c9118f482509bd2dd5f1029a8b6f64f1bfcecee0486d632b0fb69730f9869df0",
+    "src/hospitalos/latent_world/calibration.py": "5ccb7ecd4cdba232cc8e5e2d75cc78f94599b00bb7e339ef6af3e0aec8ef8a8c",
+    "src/hospitalos/latent_world/contract.py": "2fd3b5574479ae0f258ab498e56f3d8a673bdec729977fa671b8f4d947db64d6",
+    "src/hospitalos/latent_world/departures.py": "56b043ec6349be83ba07141f8e7501f33c1aa421ca3937c16f7df9ab2315c35d",
+    "src/hospitalos/latent_world/guard_archive.py": "2160dafeb577d6fa8cad16f7a59e3e70852ad882224fc1181d9e8bc35a3b72ec",
+    "src/hospitalos/latent_world/guard_comparison.py": "79b3db5e9b25121c6022ccc07cd1fdc2e5fc7c3893a7129fd1778bcfdb7ce0ff",
+    "src/hospitalos/latent_world/learning.py": "7bcc72d49c4fea3f3e0c70d6a58a0edf74c08fbd6b3a63e4696cfa4cca9beda0",
+    "src/hospitalos/latent_world/model.py": "16fe8d8e114b8c9a85d9451848a10b359125b4c54c0c9042500defab96a6c9cf",
+    "src/hospitalos/latent_world/outcomes.py": "86b2e8a13b89d43143d0a24ba3aabdd56631abda078d2d8e5ec878ec69f6190e",
+    "src/hospitalos/latent_world/regime.py": "e7ed848b87c25c3259afdaec7a9623de461a5686c44658e3d2d856e2d0e91ebb",
+    "src/hospitalos/latent_world/residual_delays.py": "0619a622e2944feb94a9e3c1468dd8d2ba7c56e74de3dde4a4e95516a9d552bb",
+    "src/hospitalos/latent_world/resource_dynamics.py": "0beb921c199e760a67398f40d6c7dd8e981979175f78ca200f4186a55b1602b6",
+    "src/hospitalos/latent_world/resource_graph.py": "a7b0fc63631487c0e3a654f73f6731a13af9658329c583208d58b3b503f38984",
+    "src/hospitalos/latent_world/resource_paths.py": "da85b760b2c9969a6fc095478d13eb92c5189bfa5b25f7a13ec09df5025c6e9e",
+    "src/hospitalos/latent_world/resource_queue.py": "f93f0af747ea94522d5cafcb16bbb77662a40e8309aefb40a23dfeb0ac12f520",
+    "src/hospitalos/latent_world/risk_bounds.py": "f8f980f41fbaa6bba4fe4458e043ff5a2e6d178170fb8b7496bbffd6db510172",
+    "src/hospitalos/latent_world/scenario_archive.py": "580a8f1474c42efc90e592946ecf3e7aac92081eb788913221a6dd81ae3c5236",
+    "src/hospitalos/latent_world/scenario_contract.py": "409704a44d754be8177c54a2703da256335a173a36398c2184ff5f90bf55caef",
+    "src/hospitalos/latent_world/scenarios.py": "895970916b7a945bf137b12631de894e25cc641d6841d10cab2ce9a62bb93550",
+    "src/hospitalos/latent_world/sequential_contract.py": "852c3ee470edccd5a22b77d96bd5a3b5e0081204859c7228f450566c0092af2f",
+    "src/hospitalos/latent_world/sequential_risk.py": "48d8824dd6d905429b11ca2435d7b95edaca16293af0ad4d4f4a119a3555a61b",
+    "src/hospitalos/latent_world/shift_plan.py": "843b04d3dd89f4b773aa3ad8a62efd3552f87009f306ce971cb1f463cabbc92a",
+    "src/hospitalos/latent_world/turnover.py": "634e2074e8369368e880f65a5bb103c935b7a362783c1f78f5be969958139431"
+  },
+  "stopped_for_budget": false,
+  "torch": "2.15.0+cpu",
+  "wall_budget_scope": "cooperative checks between generator sites and matched three-arm rounds; final scoring completes",
+  "wall_seconds": 25.034594321999975
+}

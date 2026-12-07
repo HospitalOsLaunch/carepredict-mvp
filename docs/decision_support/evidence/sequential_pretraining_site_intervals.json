@@ -1,0 +1,230 @@
+{
+  "analysis_status": "posthoc_descriptive_requested_after_inspection",
+  "bootstrap_replicates": 1000,
+  "comparisons": {
+    "C_vs_A_nursing_backlog_mae": {
+      "challenger": "C_interventional",
+      "challenger_mean": 20.425786279141903,
+      "channel": "nursing_minutes",
+      "ci95": [
+        -0.8561610555276274,
+        10.658554648049176
+      ],
+      "delta_definition": "challenger_minus_reference_lower_is_better",
+      "mean_delta": 3.056063763797283,
+      "metric": "mae",
+      "n_sites_better": 7,
+      "per_site": [
+        {
+          "challenger": 9.908312797546387,
+          "delta": -0.09818077087402344,
+          "reference": 10.00649356842041,
+          "site": 30300
+        },
+        {
+          "challenger": 2.4989662170410156,
+          "delta": -0.940657377243042,
+          "reference": 3.4396235942840576,
+          "site": 30301
+        },
+        {
+          "challenger": 1.7868062257766724,
+          "delta": -0.6584211587905884,
+          "reference": 2.4452273845672607,
+          "site": 30302
+        },
+        {
+          "challenger": 14.242304801940918,
+          "delta": -0.3684272766113281,
+          "reference": 14.610732078552246,
+          "site": 30303
+        },
+        {
+          "challenger": 0.8945385813713074,
+          "delta": -0.8104889988899231,
+          "reference": 1.7050275802612305,
+          "site": 30304
+        },
+        {
+          "challenger": 1.6290966272354126,
+          "delta": -1.114806056022644,
+          "reference": 2.7439026832580566,
+          "site": 30305
+        },
+        {
+          "challenger": 2.4834811687469482,
+          "delta": -1.074073314666748,
+          "reference": 3.5575544834136963,
+          "site": 30306
+        },
+        {
+          "challenger": 129.96278381347656,
+          "delta": 29.513565063476562,
+          "reference": 100.44921875,
+          "site": 30307
+        }
+      ],
+      "reference": "A_initial",
+      "reference_mean": 17.36972251534462,
+      "stratum": "prior_2_plus",
+      "surface": "common_panel"
+    },
+    "C_vs_B_waiting_contrast_mae": {
+      "challenger": "C_interventional",
+      "challenger_mean": 0.08643049860256724,
+      "channel": "waiting_patients",
+      "ci95": [
+        -0.07747316459499416,
+        -0.0045575917611131445
+      ],
+      "delta_definition": "challenger_minus_reference_lower_is_better",
+      "mean_delta": -0.031050536868860945,
+      "metric": "contrast_mae",
+      "n_sites_better": 8,
+      "per_site": [
+        {
+          "challenger": 0.18460921943187714,
+          "delta": -0.028850004076957703,
+          "reference": 0.21345922350883484,
+          "site": 30300
+        },
+        {
+          "challenger": 0.0021346479188650846,
+          "delta": -0.0021649084519594908,
+          "reference": 0.004299556370824575,
+          "site": 30301
+        },
+        {
+          "challenger": 0.0030796118080615997,
+          "delta": -0.0018384610302746296,
+          "reference": 0.004918072838336229,
+          "site": 30302
+        },
+        {
+          "challenger": 0.14977221190929413,
+          "delta": -0.015985772013664246,
+          "reference": 0.16575798392295837,
+          "site": 30303
+        },
+        {
+          "challenger": 0.0020775217562913895,
+          "delta": -0.0016042091883718967,
+          "reference": 0.003681730944663286,
+          "site": 30304
+        },
+        {
+          "challenger": 0.006073605269193649,
+          "delta": -0.0026427563279867172,
+          "reference": 0.008716361597180367,
+          "site": 30305
+        },
+        {
+          "challenger": 0.01447258424013853,
+          "delta": -0.007747194729745388,
+          "reference": 0.02221977896988392,
+          "site": 30306
+        },
+        {
+          "challenger": 0.3292245864868164,
+          "delta": -0.1875709891319275,
+          "reference": 0.5167955756187439,
+          "site": 30307
+        }
+      ],
+      "reference": "B_natural_origins",
+      "reference_mean": 0.11748103547142819,
+      "stratum": "prior_2_plus",
+      "surface": "common_panel"
+    },
+    "C_vs_B_waiting_mae": {
+      "challenger": "C_interventional",
+      "challenger_mean": 1.46333450358361,
+      "channel": "waiting_patients",
+      "ci95": [
+        -0.9933061809279025,
+        0.0034057679236866533
+      ],
+      "delta_definition": "challenger_minus_reference_lower_is_better",
+      "mean_delta": -0.3473768522962928,
+      "metric": "mae",
+      "n_sites_better": 7,
+      "per_site": [
+        {
+          "challenger": 1.0299561023712158,
+          "delta": -0.08289945125579834,
+          "reference": 1.1128555536270142,
+          "site": 30300
+        },
+        {
+          "challenger": 0.1287933737039566,
+          "delta": -0.09317359328269958,
+          "reference": 0.2219669669866562,
+          "site": 30301
+        },
+        {
+          "challenger": 0.06291993707418442,
+          "delta": -0.019934721291065216,
+          "reference": 0.08285465836524963,
+          "site": 30302
+        },
+        {
+          "challenger": 1.2600367069244385,
+          "delta": 0.08518147468566895,
+          "reference": 1.1748552322387695,
+          "site": 30303
+        },
+        {
+          "challenger": 0.060408372431993484,
+          "delta": -0.01865490898489952,
+          "reference": 0.079063281416893,
+          "site": 30304
+        },
+        {
+          "challenger": 0.056667592376470566,
+          "delta": -0.02391226962208748,
+          "reference": 0.08057986199855804,
+          "site": 30305
+        },
+        {
+          "challenger": 0.15163135528564453,
+          "delta": -0.044486552476882935,
+          "reference": 0.19611790776252747,
+          "site": 30306
+        },
+        {
+          "challenger": 8.956262588500977,
+          "delta": -2.581134796142578,
+          "reference": 11.537397384643555,
+          "site": 30307
+        }
+      ],
+      "reference": "B_natural_origins",
+      "reference_mean": 1.8107113558799028,
+      "stratum": "prior_2_plus",
+      "surface": "common_panel"
+    }
+  },
+  "method": "paired_site_cluster_percentile_bootstrap",
+  "multiple_comparison_adjustment": false,
+  "n_sites": 8,
+  "nominal_interval": 0.95,
+  "paired": true,
+  "qualification": "not_confirmatory_not_policy_risk_bound",
+  "resampling_unit": "site",
+  "schema": "hospitalos.sequential-pretraining-site-intervals.descriptive.v1",
+  "seed": 20261207,
+  "site_ids": [
+    30300,
+    30301,
+    30302,
+    30303,
+    30304,
+    30305,
+    30306,
+    30307
+  ],
+  "source_manifest": "evidence/sequential_pretraining_manifest.json",
+  "source_manifest_sha256": "73e9cf098c8d751a559f3b47c239e66c834c492345958b29f020f44dbd77e6bc",
+  "source_results": "evidence/sequential_pretraining_results.json",
+  "source_results_sha256": "23bb7e9a8927a9cf34a8860ba52f92106c9ab9750f507fba08daaa4fa96c2868"
+}

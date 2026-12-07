@@ -298,6 +298,10 @@ def compare(
         "options": sorted(rows, key=lambda p: p["estimate"]),
         "restricted": not req.generate_plans,
         "comparison_only": True,
+        "qualification_scope": {
+            "comparison": "single_bulletin",
+            "policy": "not_qualified",
+        },
     }
 
 

@@ -2,6 +2,8 @@
 
 Dans **Plan de garde**, ouvrir un bulletin du site ou la garde fictive. On peut aussi partir du résultat d’une simulation ou d’une archive dans **Dynamique apprise**. Le lien d’une archive reste lisible sans nouvel entraînement.
 
+La portée est visible dès l'ouverture : **Comparaison à cet instant**. La politique suivie sur toute la garde reste à qualifier. La réponse ajoute `qualification_scope` (`comparison: single_bulletin`, `policy: not_qualified`) sans modifier les effets calculés, les seuils, le plan choisi ni les engagements. Les archives sans ce champ conservent le même avertissement dans le cockpit. Le suivi ou la relecture d'un bulletin ne consomme aucun budget statistique et ne crée aucune décision. Les travaux H4-19/H4-20 sont décrits dans le [protocole séquentiel](decision_support/SEQUENTIAL_PROTOCOL.md) ; leurs résultats de développement ne qualifient pas la politique du produit.
+
 La valeur principale est la variation moyenne d’attente cumulée sur quatre ou huit heures. Dix patients qui gagnent chacun six minutes représentent soixante minutes évitées. Les barres indiquent où cette attente se déplace. Le filtre par unité conserve les options sans hausse **moyenne** dans le service choisi. Une dégradation reste possible sur certains tirages. Le filtre **Risque par rapport au maintien** vérifie séparément la moyenne observée, la fréquence de dépassement et la précision statistique de cette fréquence dans chaque unité. Cette référence reste fixe quand on change celle du graphique.
 
 ## Lire une comparaison
@@ -67,3 +69,11 @@ Sur les cinq bulletins synthétiques de la démonstration, les 75 options affich
 Le test CPU ci-dessus à huit heures porte sur 40 options, trois unités, 64 tirages par série et 117 comparaisons distinctes. Sur 30 répétitions après échauffement, le 95e centile atteint 7,37 ms pour tous les résumés locaux et 10,08 s pour les deux séries physiques. Le 95e centile du rapport calculé répétition par répétition atteint 0,108 %, sous la cible exploratoire de 10 % dans cette configuration. La latence complète en usage hospitalier reste inconnue.
 
 Aucune écriture de décision, publication au poste de travail, modification du journal ou adaptation du modèle ne découle de cette vue.
+
+## Qualification séquentielle de développement
+
+Le protocole et le banc des décisions successives sont documentés dans
+[SEQUENTIAL_PROTOCOL.md](decision_support/SEQUENTIAL_PROTOCOL.md). La première
+campagne CPU et ses limites figurent dans
+[SEQUENTIAL_RESULTS.md](decision_support/SEQUENTIAL_RESULTS.md). Ces expériences
+restent séparées de la consultation du comparateur et ne promeuvent aucun poids.

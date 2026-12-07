@@ -1,0 +1,1035 @@
+{
+  "schema": "hospitalos.sequential-calibration-diagnostics.evidence.v1",
+  "status": "post_run_descriptive_analysis_no_refit_no_threshold_change",
+  "run_directory": "runs/h4_19_20/policy_seed19421",
+  "source_integrity": {
+    "manifest_sha256": "2d988fb2647b591cf16180c30014a5ffb98a193af3fe5035b20f6f0db6ab3448",
+    "source_manifest_hash": "07b14d28abd9ae257cfb1346885171a9805253ad23c5704f5fe16381f1dfc2aa",
+    "all_source_files_match_manifest": true,
+    "source_file_count": 31,
+    "all_run_artifacts_match_manifest": true,
+    "artifact_count": 11,
+    "analyzed_artifact_sha256": {
+      "calibration_diagnostics.json": "5dd6bf13b06a0c0a7bb60435abe1f6307d51d3cd8d79aabcbe4746b75392f4e3",
+      "calibrations.json": "3a11e1a28b69fd8ead3bdecab36577c218d862c6e4c92f571fff7e796aeb6738",
+      "calibration_cases.json": "ff2f263237d1413e59e9e6081090978171807e1fc091bd0ae83bbdbf46c16259",
+      "decisions.jsonl": "88611b5fa8a48140ee03eba431e9fa9ba7e33888dfb6ff7b4185ac702f7b872c",
+      "episodes.json": "5eabf5e292c6f335e807bc6a76004cf4ca19971d2c45c80c80e24036e0b74af7",
+      "summary.json": "b6b4062d77236c9e9fac269d3ebef561a63dfc7d48f40769fcc042e0421e0cb3"
+    },
+    "analyzed_source_sha256": {
+      "scripts/benchmark_sequential_policy.py": "50e510a5908b47c997d7c86786b814dd2cdbaaf3d11830c2d9e30d3c0e1c977e",
+      "scripts/sequential_calibration.py": "f6f6fb161e89cfe003817b938036fb91388be2cba8c53a6f7372e72d28e811aa",
+      "scripts/sequential_data.py": "208096c50df347b9831c96b91e6ea8d11e9de974063192b8632a94793f172728",
+      "scripts/sequential_forecast.py": "ca118449053432d3c7843d9eb351c2da5f03ad43613ddbebf23543ab024a83fc",
+      "scripts/sequential_metrics.py": "ce5b234d1c0ef1ab2b6a9ae38fe675a31be5191e58a0caed1ccea87e33dc8632",
+      "src/hospitalos/latent_world/sequential_risk.py": "7bac9a30139ffdc02f65e3302925f3a46841a60d917307125a8ecb1ee2e992b8"
+    }
+  },
+  "protocol": {
+    "calibration_sites": [
+      30200,
+      30201,
+      30202,
+      30203,
+      30204,
+      30205,
+      30206,
+      30207
+    ],
+    "evaluate_sites": [
+      30300,
+      30301,
+      30302,
+      30303,
+      30304,
+      30305,
+      30306,
+      30307
+    ],
+    "decisions": 16,
+    "selection_samples": 16,
+    "verification_samples": 64,
+    "seed": 19421,
+    "max_seconds": 900.0,
+    "crossfit_folds": 4,
+    "success_minimum": 0.65,
+    "risk_maximum": 0.2,
+    "guard_minutes": 480,
+    "passive_tail_minutes": 240,
+    "selection_probability_resolution": 0.0625,
+    "minimum_selection_successes_to_pass_gate": 11
+  },
+  "calibration_support": {
+    "natural": {
+      "nominations": 768,
+      "sites": 8,
+      "parent_ids": 16,
+      "mechanism_trajectories": 48,
+      "supported_oof": 768,
+      "first_nominations": 768,
+      "first_supported_oof": 768,
+      "later_nominations": 0,
+      "later_supported_oof": 0,
+      "minimum_oof_training_sites_per_mechanism": 6,
+      "brier_all": {
+        "n_common_nominations": 768,
+        "n_sites": 8,
+        "weighting": "equal_site_then_equal_supported_nomination",
+        "raw": {
+          "success": 0.13536580403645834,
+          "loss": 0.14530436197916666
+        },
+        "p_predictive": {
+          "success": 0.10894659367917126,
+          "loss": 0.13035076573342866
+        },
+        "relative_brier_change": {
+          "success": -0.1951690129227286,
+          "loss": -0.10291223224174095
+        }
+      },
+      "brier_first": {
+        "n_common_nominations": 768,
+        "n_sites": 8,
+        "weighting": "equal_site_then_equal_supported_nomination",
+        "raw": {
+          "success": 0.13536580403645834,
+          "loss": 0.14530436197916666
+        },
+        "p_predictive": {
+          "success": 0.10894659367917126,
+          "loss": 0.13035076573342866
+        },
+        "relative_brier_change": {
+          "success": -0.1951690129227286,
+          "loss": -0.10291223224174095
+        }
+      },
+      "brier_later": null
+    },
+    "interventional": {
+      "nominations": 768,
+      "sites": 8,
+      "parent_ids": 16,
+      "mechanism_trajectories": 48,
+      "supported_oof": 768,
+      "first_nominations": 408,
+      "first_supported_oof": 408,
+      "later_nominations": 360,
+      "later_supported_oof": 360,
+      "minimum_oof_training_sites_per_mechanism": 6,
+      "brier_all": {
+        "n_common_nominations": 768,
+        "n_sites": 8,
+        "weighting": "equal_site_then_equal_supported_nomination",
+        "raw": {
+          "success": 0.13722737630208334,
+          "loss": 0.14987691243489581
+        },
+        "p_predictive": {
+          "success": 0.10738104549737466,
+          "loss": 0.13205199795200256
+        },
+        "relative_brier_change": {
+          "success": -0.2174954561472262,
+          "loss": -0.11893035553848974
+        }
+      },
+      "brier_first": {
+        "n_common_nominations": 408,
+        "n_sites": 8,
+        "weighting": "equal_site_then_equal_supported_nomination",
+        "raw": {
+          "success": 0.1453833486519608,
+          "loss": 0.1915307138480392
+        },
+        "p_predictive": {
+          "success": 0.1312017676417015,
+          "loss": 0.16287662676011447
+        },
+        "relative_brier_change": {
+          "success": -0.09754611612509467,
+          "loss": -0.14960570298223264
+        }
+      },
+      "brier_later": {
+        "n_common_nominations": 360,
+        "n_sites": 8,
+        "weighting": "equal_site_then_equal_supported_nomination",
+        "raw": {
+          "success": 0.1279839409722222,
+          "loss": 0.10266927083333333
+        },
+        "p_predictive": {
+          "success": 0.08038422706713758,
+          "loss": 0.09711741863614229
+        },
+        "relative_brier_change": {
+          "success": -0.3719194263240865,
+          "loss": -0.054075110810941296
+        }
+      }
+    }
+  },
+  "fold_integrity": {
+    "natural": {
+      "fold_count": 4,
+      "training_sites_per_fold": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "heldout_sites_per_fold": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "all_sites_disjoint": true,
+      "all_parents_disjoint": true,
+      "case_prediction_hash_sets_match": true
+    },
+    "interventional": {
+      "fold_count": 4,
+      "training_sites_per_fold": [
+        6,
+        6,
+        6,
+        6
+      ],
+      "heldout_sites_per_fold": [
+        2,
+        2,
+        2,
+        2
+      ],
+      "all_sites_disjoint": true,
+      "all_parents_disjoint": true,
+      "case_prediction_hash_sets_match": true
+    }
+  },
+  "strict_common_panel": {
+    "nominations": 408,
+    "distinct_sites": 8,
+    "all_prior_actions_zero": true,
+    "sorted_case_hashes_sha256": "4bcfbf84a1a52499cab588838d6d3b516e7e3b960e9dc26737f4702d288c50c2",
+    "scores": {
+      "natural": {
+        "n_common_nominations": 408,
+        "n_sites": 8,
+        "weighting": "equal_site_then_equal_supported_nomination",
+        "raw": {
+          "success": 0.1453833486519608,
+          "loss": 0.19153071384803927
+        },
+        "p_predictive": {
+          "success": 0.13032897881266675,
+          "loss": 0.16180045968526052
+        },
+        "relative_brier_change": {
+          "success": -0.10354947783829982,
+          "loss": -0.15522447322139032
+        }
+      },
+      "interventional": {
+        "n_common_nominations": 408,
+        "n_sites": 8,
+        "weighting": "equal_site_then_equal_supported_nomination",
+        "raw": {
+          "success": 0.1453833486519608,
+          "loss": 0.19153071384803927
+        },
+        "p_predictive": {
+          "success": 0.1312017676417015,
+          "loss": 0.16287662676011447
+        },
+        "relative_brier_change": {
+          "success": -0.09754611612509467,
+          "loss": -0.14960570298223286
+        }
+      }
+    },
+    "interventional_vs_natural_predictive_brier": {
+      "success": {
+        "interventional_minus_natural": 0.000872788829034743,
+        "relative_change": 0.006696813225930853
+      },
+      "loss": {
+        "interventional_minus_natural": 0.0010761670748539454,
+        "relative_change": 0.006651199118638651
+      }
+    }
+  },
+  "natural_model_on_interventional_later_cases": {
+    "nominations": 360,
+    "ready": 0,
+    "unsupported_reasons": {
+      "unseen_decision_stratum": 360
+    },
+    "refit": false,
+    "probabilities_returned": 0
+  },
+  "interventional_prior_action_depths": {
+    "0": {
+      "nominations": 408,
+      "distinct_sites": 8
+    },
+    "1": {
+      "nominations": 33,
+      "distinct_sites": 8
+    },
+    "2": {
+      "nominations": 45,
+      "distinct_sites": 8
+    },
+    "3": {
+      "nominations": 54,
+      "distinct_sites": 8
+    },
+    "4": {
+      "nominations": 24,
+      "distinct_sites": 8
+    },
+    "5": {
+      "nominations": 33,
+      "distinct_sites": 8
+    },
+    "6": {
+      "nominations": 45,
+      "distinct_sites": 8
+    },
+    "7": {
+      "nominations": 30,
+      "distinct_sites": 8
+    },
+    "8": {
+      "nominations": 30,
+      "distinct_sites": 7
+    },
+    "9": {
+      "nominations": 33,
+      "distinct_sites": 6
+    },
+    "10": {
+      "nominations": 18,
+      "distinct_sites": 5
+    },
+    "11": {
+      "nominations": 6,
+      "distinct_sites": 2
+    },
+    "12": {
+      "nominations": 3,
+      "distinct_sites": 1
+    },
+    "13": {
+      "nominations": 3,
+      "distinct_sites": 1
+    },
+    "14": {
+      "nominations": 3,
+      "distinct_sites": 1
+    }
+  },
+  "evaluation_gate_diagnostics": {
+    "fixed_initial": {
+      "nominations": 24,
+      "executed": 0,
+      "predicted_gain_positive": 21,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.21875,
+        "p90": 0.375,
+        "p95": 0.375,
+        "max": 0.375
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0,
+        "p95": 0.0,
+        "max": 0.0
+      },
+      "raw_success_at_least_065": 0,
+      "raw_loss_above_02": 0
+    },
+    "replan_raw": {
+      "nominations": 384,
+      "executed": 4,
+      "predicted_gain_positive": 372,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.25,
+        "p90": 0.4375,
+        "p95": 0.5531249999999979,
+        "max": 0.6875
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.0625,
+        "max": 0.125
+      },
+      "raw_success_at_least_065": 4,
+      "raw_loss_above_02": 0
+    },
+    "natural_calibration": {
+      "nominations": 384,
+      "executed": 0,
+      "predicted_gain_positive": 372,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.25,
+        "p90": 0.4375,
+        "p95": 0.5,
+        "max": 0.6875
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.0625,
+        "max": 0.125
+      },
+      "raw_success_at_least_065": 3,
+      "raw_loss_above_02": 0,
+      "calibration_supported": 384,
+      "predictive_success": {
+        "min": 0.003639823447781323,
+        "median": 0.11557914879715585,
+        "p90": 0.24049180997352015,
+        "p95": 0.2879519687613968,
+        "max": 0.49392096137599345
+      },
+      "predictive_loss": {
+        "min": 0.04203067351917201,
+        "median": 0.1451995280922741,
+        "p90": 0.21947157151183375,
+        "p95": 0.22005153867355917,
+        "max": 0.24928760637560324
+      },
+      "predictive_success_at_least_065": 0,
+      "predictive_loss_above_02": 72,
+      "positive_gain_and_predictive_loss_above_02": 66,
+      "robust_success_lower": {
+        "min": 4.809593881402883e-05,
+        "median": 0.013185960063605815,
+        "p90": 0.06261681816896765,
+        "p95": 0.08611962379445025,
+        "max": 0.2248438661503981
+      },
+      "robust_loss_upper": {
+        "min": 0.12245681112040056,
+        "median": 0.40498820980221234,
+        "p90": 0.500000000000121,
+        "p95": 0.5600849324275127,
+        "max": 0.5600849324275127
+      },
+      "robust_success_at_least_065": 0,
+      "robust_loss_above_02": 360
+    },
+    "interventional_calibration": {
+      "nominations": 384,
+      "executed": 0,
+      "predicted_gain_positive": 372,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.25,
+        "p90": 0.4375,
+        "p95": 0.5,
+        "max": 0.6875
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.0625,
+        "max": 0.125
+      },
+      "raw_success_at_least_065": 3,
+      "raw_loss_above_02": 0,
+      "calibration_supported": 384,
+      "predictive_success": {
+        "min": 0.00047519865400844514,
+        "median": 0.15305095366803384,
+        "p90": 0.28419477839562185,
+        "p95": 0.32320993436446943,
+        "max": 0.4720152361260716
+      },
+      "predictive_loss": {
+        "min": 0.0021247213058290804,
+        "median": 0.19520102060226363,
+        "p90": 0.28711213710934597,
+        "p95": 0.37147008032949597,
+        "max": 0.3857894294711022
+      },
+      "predictive_success_at_least_065": 0,
+      "predictive_loss_above_02": 192,
+      "positive_gain_and_predictive_loss_above_02": 183,
+      "robust_success_lower": {
+        "min": 4.860399242556544e-05,
+        "median": 0.018807187538940152,
+        "p90": 0.0831817193537096,
+        "p95": 0.12542482767883092,
+        "max": 0.2910177085317021
+      },
+      "robust_loss_upper": {
+        "min": 0.0021247213058290804,
+        "median": 0.4958804846192919,
+        "p90": 0.7395630144268627,
+        "p95": 0.8570869687163798,
+        "max": 0.8570869687163798
+      },
+      "robust_success_at_least_065": 0,
+      "robust_loss_above_02": 360
+    },
+    "robust_interventional_calibration": {
+      "nominations": 384,
+      "executed": 0,
+      "predicted_gain_positive": 372,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.25,
+        "p90": 0.4375,
+        "p95": 0.5,
+        "max": 0.6875
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.0625,
+        "max": 0.125
+      },
+      "raw_success_at_least_065": 3,
+      "raw_loss_above_02": 0,
+      "calibration_supported": 384,
+      "predictive_success": {
+        "min": 0.00047519865400844514,
+        "median": 0.15305095366803384,
+        "p90": 0.28419477839562185,
+        "p95": 0.32320993436446943,
+        "max": 0.4720152361260716
+      },
+      "predictive_loss": {
+        "min": 0.0021247213058290804,
+        "median": 0.19520102060226363,
+        "p90": 0.28711213710934597,
+        "p95": 0.37147008032949597,
+        "max": 0.3857894294711022
+      },
+      "predictive_success_at_least_065": 0,
+      "predictive_loss_above_02": 192,
+      "positive_gain_and_predictive_loss_above_02": 183,
+      "robust_success_lower": {
+        "min": 4.860399242556544e-05,
+        "median": 0.018807187538940152,
+        "p90": 0.0831817193537096,
+        "p95": 0.12542482767883092,
+        "max": 0.2910177085317021
+      },
+      "robust_loss_upper": {
+        "min": 0.0021247213058290804,
+        "median": 0.4958804846192919,
+        "p90": 0.7395630144268627,
+        "p95": 0.8570869687163798,
+        "max": 0.8570869687163798
+      },
+      "robust_success_at_least_065": 0,
+      "robust_loss_above_02": 360
+    },
+    "sequential_verification": {
+      "nominations": 384,
+      "executed": 3,
+      "predicted_gain_positive": 372,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.25,
+        "p90": 0.4375,
+        "p95": 0.5531249999999979,
+        "max": 0.6875
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.0625,
+        "max": 0.125
+      },
+      "raw_success_at_least_065": 4,
+      "raw_loss_above_02": 0
+    },
+    "no_latent_physical": {
+      "nominations": 384,
+      "executed": 0,
+      "predicted_gain_positive": 369,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.25,
+        "p90": 0.4375,
+        "p95": 0.5,
+        "max": 0.625
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.125,
+        "max": 0.1875
+      },
+      "raw_success_at_least_065": 0,
+      "raw_loss_above_02": 0
+    },
+    "B_natural_origins": {
+      "nominations": 384,
+      "executed": 0,
+      "predicted_gain_positive": 363,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.25,
+        "p90": 0.4375,
+        "p95": 0.5,
+        "max": 0.5625
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.0625,
+        "max": 0.125
+      },
+      "raw_success_at_least_065": 0,
+      "raw_loss_above_02": 0
+    },
+    "C_interventional": {
+      "nominations": 384,
+      "executed": 0,
+      "predicted_gain_positive": 363,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.25,
+        "p90": 0.4375,
+        "p95": 0.5,
+        "max": 0.5625
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.0625,
+        "max": 0.1875
+      },
+      "raw_success_at_least_065": 0,
+      "raw_loss_above_02": 0
+    },
+    "D_interventional_sequence": {
+      "nominations": 384,
+      "executed": 0,
+      "predicted_gain_positive": 363,
+      "raw_success": {
+        "min": 0.0,
+        "median": 0.28125,
+        "p90": 0.4375,
+        "p95": 0.5,
+        "max": 0.5625
+      },
+      "raw_loss": {
+        "min": 0.0,
+        "median": 0.0,
+        "p90": 0.0625,
+        "p95": 0.0625,
+        "max": 0.1875
+      },
+      "raw_success_at_least_065": 0,
+      "raw_loss_above_02": 0
+    }
+  },
+  "neutral_mechanism": {
+    "effect_multiplier_in_generator": 0.0,
+    "recorded_calibration_targets": {
+      "natural": {
+        "nominations": 256,
+        "won": 0,
+        "harmed": 0
+      },
+      "interventional": {
+        "nominations": 256,
+        "won": 0,
+        "harmed": 0
+      }
+    },
+    "ideal_strict_success_probability": 0.0,
+    "equal_mixture_strict_success_upper_ceiling_if_other_components_perfect": 0.6666666666666666,
+    "sum_of_other_two_success_probabilities_needed_for_065_gate": 1.95,
+    "ideal_worst_mechanism_strict_success_probability": 0.0,
+    "note": "Analytic consequences of this neutral synthetic mechanism, not fitted probability bounds."
+  },
+  "policy_outcomes": {
+    "sites": 8,
+    "paired_guards_per_arm": 24,
+    "total_episode_rows": 264,
+    "arms": {
+      "maintain": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      },
+      "fixed_initial": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      },
+      "replan_raw": {
+        "interventions": 4,
+        "gain_guard": {
+          "estimate": -21.875,
+          "ci95": [
+            -65.625,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": -33.125,
+          "ci95": [
+            -99.375,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.041666666666666664,
+          "ci95": [
+            0.0,
+            0.125
+          ]
+        },
+        "local_harm_executed": 1
+      },
+      "natural_calibration": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      },
+      "interventional_calibration": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      },
+      "robust_interventional_calibration": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      },
+      "sequential_verification": {
+        "interventions": 3,
+        "gain_guard": {
+          "estimate": -21.875,
+          "ci95": [
+            -65.625,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": -33.125,
+          "ci95": [
+            -99.375,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.041666666666666664,
+          "ci95": [
+            0.0,
+            0.125
+          ]
+        },
+        "local_harm_executed": 1
+      },
+      "no_latent_physical": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      },
+      "B_natural_origins": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      },
+      "C_interventional": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      },
+      "D_interventional_sequence": {
+        "interventions": 0,
+        "gain_guard": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "gain_guard_plus_tail": {
+          "estimate": 0.0,
+          "ci95": [
+            0.0,
+            0.0
+          ]
+        },
+        "whole_guard_loss_fraction": {
+          "estimate": 0.0,
+          "ci95": null,
+          "interval_reason": "constant_site_event_metric_bootstrap_cannot_bound_unseen_risk"
+        },
+        "local_harm_executed": 0
+      }
+    }
+  },
+  "four_selected_plan_verifications": [
+    {
+      "site": 30303,
+      "mechanism": "standard",
+      "tick": 5,
+      "executed": true,
+      "n_samples": 64,
+      "family_size": 4,
+      "alpha_per_statement": 0.00078125,
+      "max_exceedances": 1,
+      "max_cp_upper_bound": 0.13905952756342588,
+      "retrospective_fixed_plan_H4": {
+        "won": false,
+        "harmed": true,
+        "gain": -645.0,
+        "delta_by_unit": [
+          0.0,
+          0.0,
+          0.0,
+          645.0
+        ]
+      }
+    },
+    {
+      "site": 30303,
+      "mechanism": "neutral",
+      "tick": 5,
+      "executed": true,
+      "n_samples": 64,
+      "family_size": 4,
+      "alpha_per_statement": 0.00078125,
+      "max_exceedances": 1,
+      "max_cp_upper_bound": 0.13905952756342588,
+      "retrospective_fixed_plan_H4": {
+        "won": false,
+        "harmed": false,
+        "gain": -0.0,
+        "delta_by_unit": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "site": 30303,
+      "mechanism": "neutral",
+      "tick": 14,
+      "executed": false,
+      "n_samples": 64,
+      "family_size": 4,
+      "alpha_per_statement": 0.00078125,
+      "max_exceedances": 5,
+      "max_cp_upper_bound": 0.23927714596636895,
+      "retrospective_fixed_plan_H4": {
+        "won": false,
+        "harmed": false,
+        "gain": -0.0,
+        "delta_by_unit": [
+          0.0,
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "site": 30303,
+      "mechanism": "reversed",
+      "tick": 5,
+      "executed": true,
+      "n_samples": 64,
+      "family_size": 4,
+      "alpha_per_statement": 0.00078125,
+      "max_exceedances": 1,
+      "max_cp_upper_bound": 0.13905952756342588,
+      "retrospective_fixed_plan_H4": {
+        "won": true,
+        "harmed": false,
+        "gain": 210.0,
+        "delta_by_unit": [
+          0.0,
+          0.0,
+          0.0,
+          -210.0
+        ]
+      }
+    }
+  ],
+  "interpretation_limits": [
+    "Ready means at least six training sites per tick/first-or-later/mechanism stratum; it is not local state-action or exact intervention-depth support.",
+    "The two 768-case OOF aggregate Brier scores have different case distributions. Only 408 recorded nominations are identical across corpora; on those the interventional calibrator is slightly worse for both events.",
+    "Natural calibration has no later-decision map: applying its frozen model to all 360 later exploratory cases returns no probability. Interventional OOF coverage is 360/360, under a coarse pooled-later support rule.",
+    "An equally weighted mixture at fixed raw scores is an explicit predictive estimator; it need not equal the conditional event probability of the empirical trajectory mixture.",
+    "All calibrated evaluation branches have 384 supported nominations but zero success scores reaching the unchanged 0.65 gate. Positive expected gain alone cannot pass this gate.",
+    "The neutral synthetic mechanism makes strict success zero. A perfect equal-mixture predictor can reach at most 2/3, and a perfect worst-mechanism strict-success envelope is zero. This is a gate/estimand compatibility issue, not evidence that enriched trajectories cannot help.",
+    "B, C, D and the no-latent arm all abstain, so their equal policy outcomes do not establish equal model quality or demonstrate value from the new pretraining.",
+    "The selected-plan CP verifier removes one neutral, ineffective action but retains the realized harmful action. Conditional Monte Carlo coverage does not guarantee no evaluator loss or qualify a whole-guard policy.",
+    "Eight calibration sites and eight evaluation sites with dependent mechanism/episode trajectories provide exploratory evidence; no new weights, causal validity, clinical validity or policy risk are qualified."
+  ]
+}
