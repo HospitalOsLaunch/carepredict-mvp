@@ -18,6 +18,7 @@ from .contract import PROVENANCES
 from .env import (
     TOTALS,
     DigitalTwin,
+    Patient,
     Policy,
     TwinConfig,
     TwinState,
@@ -352,10 +353,73 @@ def causal_alignment(
     }
 
 
+class _RequestLog(DigitalTwin):
+    """Twin that records, for every early downstream request that shortened a stay, the
+    request hour, the new exit and the exit under usual practice (diagnostic only)."""
+
+    def __init__(self, episode: Episode, config: TwinConfig) -> None:
+        super().__init__(episode, config)
+        self.effective: list[tuple[int, int, int]] = []
+
+    def _clear(self, state: TwinState, patient: Patient, t: int) -> None:
+        requested, before = patient.requested_h, patient.aval_left
+        super()._clear(state, patient, t)
+        if requested is not None and patient.need_aval and patient.aval_left < before:
+            self.effective.append((requested, t + patient.aval_left, t + before))
+
+
+def request_timing(
+    episodes: list[Episode], factory: PolicyFactory, config: TwinConfig, horizon_h: int
+) -> dict[str, Any]:
+    """How much of the effect of `demander_aval` the evaluation and a `horizon_h` branch can
+    see (review R1, M1): the bed-hours freed by effective early requests (between the new
+    exit and the usual exit) that fall within `horizon_h` hours of the request and within
+    the evaluated episode, and the true-need requests still pending at the episode end,
+    whose cost is counted and whose benefit never is."""
+    requests = pending = 0
+    freed = in_episode = in_horizon = 0.0
+    lead: list[int] = []
+    for episode in episodes:
+        twin = _RequestLog(episode, config)
+        state = twin.reset()
+        twin.rollout(state, factory(twin))
+        requests += int(state.totals["requests"])
+        pending += sum(
+            1
+            for unit in state.units
+            for p in unit
+            if p.requested_h is not None and p.need_aval and p.cleared_h is None
+        )
+        for requested, new_exit, usual_exit in twin.effective:
+            freed += usual_exit - new_exit
+            in_episode += max(0, min(usual_exit, episode.hours) - new_exit)
+            in_horizon += max(0, min(usual_exit, requested + horizon_h) - new_exit)
+            lead.append(new_exit - requested)
+    return {
+        "horizon_h": horizon_h,
+        "episodes": len(episodes),
+        "requests": requests,
+        "effective_requests": len(lead),
+        "pending_true_need_at_end": pending,
+        "freed_bed_h": freed,
+        "share_freed_within_episode": in_episode / freed if freed else None,
+        "share_freed_within_horizon": in_horizon / freed if freed else None,
+        "share_new_exit_beyond_horizon": float(np.mean(np.asarray(lead) > horizon_h))
+        if lead
+        else None,
+        "median_request_to_new_exit_h": float(np.median(lead)) if lead else None,
+    }
+
+
 def oracle(horizon_h: int = 24, base: PolicyFactory | None = None) -> PolicyFactory:
     """Rollout policy (Bertsekas): at every hour, a one-step lookahead over all feasible
     actions with the twin, each followed by the `base` policy (usual practice by default)
     for the rest of `horizon_h` hours; the best action is played (first one on ties).
+
+    Clairvoyant (review R1, minor 7): on a replayed test week the branches run on the
+    realized future of that week (arrivals, durations, exogenous draws), which no deployable
+    policy knows; a planner would have to simulate sampled futures instead. A reference for
+    what perfect lookahead over `horizon_h` hours gives, not an attainable policy.
 
     Not an upper bound. Because the twin is deterministic given its exogenous draws and the
     base policies are functions of the state, the rollout is at least as good as `base` when

@@ -19,13 +19,21 @@ carries the unit clinical medians of past data only, for the downstream-request 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field, replace
 from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .calibrate import QUANTILES, RecordSet, TwinCalibration, clinical_medians
+from .calibrate import (
+    QUANTILES,
+    PatientRecord,
+    RecordSet,
+    TwinCalibration,
+    clinical_medians,
+    destination_probability,
+)
 from .contract import DESTINATIONS, PROVENANCES
 
 FAMILIES = ("nominal", "epidemie", "crise_aval", "fermeture_lits")
@@ -164,6 +172,33 @@ def _uniforms(rng: np.random.Generator) -> tuple[float, float, float]:
     return float(rng.random()), float(rng.random()), float(rng.random())
 
 
+UNKNOWN_DESTINATION_FALLBACK = DESTINATIONS.index("autre")
+
+
+def destination_drawer(
+    records: RecordSet, rng: np.random.Generator
+) -> Callable[[PatientRecord], int]:
+    """Destination of a record as it is known at the end of `records`: the recorded one for
+    a completed stay; for a stay still in progress at the extraction or as-of cutoff (a
+    censored record), a draw from the destination shares of the completed stays of its
+    requested unit, because a destination is only known at the exit (review R1, minor 4).
+    `autre` if no share survives the small-cell suppression. Draws only for censored
+    records, in the order of the calls."""
+    shares: list[NDArray[np.float64]] = []
+
+    def draw(record: PatientRecord) -> int:
+        if not record.censored:
+            return record.destination
+        if not shares:
+            shares.append(destination_probability(records)[0])
+        row = shares[0][record.unit]
+        if row.sum() <= 0:
+            return UNKNOWN_DESTINATION_FALLBACK
+        return int(rng.choice(len(row), p=row / row.sum()))
+
+    return draw
+
+
 def snapshot(
     records: RecordSet,
     hour: int,
@@ -173,13 +208,16 @@ def snapshot(
     """Observed census and queue at the start of `hour` (abduction of the initial state).
 
     Remaining durations follow the twin's own clock: a patient admitted at a with clinical c
-    and downstream delay v clears at d = a + c and leaves at e = d + v."""
+    and downstream delay v clears at d = a + c and leaves at e = d + v. The destination of a
+    stay in progress at the end of `records` is drawn (`destination_drawer`)."""
     if hour < 168 * records.burn_in_weeks:
         raise ValueError("no complete census before the end of the extraction burn-in")
     out: list[InitialPatient] = []
+    known = destination_drawer(records, rng)
     for i, r in enumerate(records.records):
         a, d = r.observed_admission_h, r.observed_admission_h + r.clinical_h
-        aval = r.aval_h if aval_scale is None else round(r.aval_h * aval_scale[r.destination])
+        destination = known(r)
+        aval = r.aval_h if aval_scale is None else round(r.aval_h * aval_scale[destination])
         e = d + aval
         if a < hour <= e:
             u_effect, u_signal, u_host = _uniforms(rng)
@@ -194,7 +232,7 @@ def snapshot(
                     admitted_h=a - hour,
                     cleared_h=d - hour if d <= hour - 1 else None,
                     u_effect=u_effect,
-                    destination=r.destination,
+                    destination=destination,
                     u_signal=u_signal,
                     u_host=u_host,
                 )
@@ -212,7 +250,7 @@ def snapshot(
                     admitted_h=0,
                     cleared_h=None,
                     u_effect=u_effect,
-                    destination=r.destination,
+                    destination=destination,
                     u_signal=u_signal,
                     u_host=u_host,
                 )
@@ -271,9 +309,11 @@ def _episode(
     )
 
 
-def _raws(records: RecordSet, shift: int = 0) -> list[_Raw]:
+def _raws(
+    records: RecordSet, destination: Callable[[PatientRecord], int], shift: int = 0
+) -> list[_Raw]:
     return [
-        _Raw(r.arrival_h + shift, r.unit, r.provenance, r.clinical_h, r.aval_h, r.destination)
+        _Raw(r.arrival_h + shift, r.unit, r.provenance, r.clinical_h, r.aval_h, destination(r))
         for r in records.records
     ]
 
@@ -315,7 +355,7 @@ def replay_episode(
     rng = np.random.default_rng(seed)
     spec = {"source": "replay", "start_week": start_week, "weeks": weeks, "tail_h": tail_h}
     return _episode(
-        _raws(window),
+        _raws(window, destination_drawer(records, rng)),
         records.capacity,
         window.hours,
         168 * warmup_weeks,
@@ -345,7 +385,9 @@ def stressed_replay(
     rng = np.random.default_rng(seed)
     warmup = 168 * warmup_weeks
     initial = snapshot(records, lo, rng, perturbation.aval_scale)
-    raws = _perturb(_raws(window), perturbation, warmup, window.hours, rng)
+    raws = _perturb(
+        _raws(window, destination_drawer(records, rng)), perturbation, warmup, window.hours, rng
+    )
     spec = {
         "source": "replay_stressed",
         "start_week": start_week,
@@ -385,9 +427,10 @@ def bootstrap_episode(
         raise ValueError("no usable week to draw after the burn-in")
     drawn = [int(w) for w in rng.integers(records.burn_in_weeks, high, size=total)]
     raws: list[_Raw] = []
+    known = destination_drawer(records, rng)
     for slot, week in enumerate(drawn):
         window = records.window(168 * week, 168 * (week + 1))
-        raws.extend(_raws(window, shift=168 * slot))
+        raws.extend(_raws(window, known, shift=168 * slot))
     hours, warmup = 168 * total, 168 * warmup_weeks
     initial = snapshot(records, 168 * drawn[0], rng, perturbation.aval_scale)
     raws = _perturb(raws, perturbation, warmup, hours, rng)

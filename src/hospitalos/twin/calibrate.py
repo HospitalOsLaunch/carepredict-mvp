@@ -306,18 +306,7 @@ def calibrate(records: RecordSet, k_min: int = 5) -> TwinCalibration:
         cell = [float(r.aval_h) for r in complete if r.destination == d]
         aval[d], was_pooled = _quantiles(cell, all_aval)
         pooled["aval"] += int(was_pooled)
-    dest_counts = np.zeros((units, n_dest))
-    for r in records.records:
-        dest_counts[r.unit, r.destination] += 1
-    global_dest = dest_counts.sum(axis=0)
-    probability = np.zeros_like(dest_counts)
-    pooled["destination"] = 0
-    for u in range(units):
-        row = np.where(dest_counts[u] >= k_min, dest_counts[u], 0.0)
-        if row.sum() < k_min:
-            row = np.where(global_dest >= k_min, global_dest, 0.0)
-            pooled["destination"] += 1
-        probability[u] = row / max(row.sum(), 1.0)
+    probability, pooled["destination"] = destination_probability(records, k_min)
     return TwinCalibration(
         capacity=records.capacity,
         arrival_rate=rate,
@@ -329,6 +318,31 @@ def calibrate(records: RecordSet, k_min: int = 5) -> TwinCalibration:
         pooled_cells=pooled,
         clinical_median_h=clinical_medians(records, k_min=k_min),
     )
+
+
+def destination_probability(records: RecordSet, k_min: int = 5) -> tuple[NDArray[np.float64], int]:
+    """Destination shares per requested unit (unit x destination) and the number of units
+    pooled over the site.
+
+    Completed stays only: the destination of a stay still in progress at the extraction (or
+    as-of cutoff) is only known at its exit, after that date (review R1, minor 4). Cells
+    under `k_min` stays are suppressed; a unit with fewer than `k_min` kept stays gets the
+    site distribution."""
+    units, n_dest = len(records.units), len(DESTINATIONS)
+    counts = np.zeros((units, n_dest))
+    for r in records.records:
+        if not r.censored:
+            counts[r.unit, r.destination] += 1
+    site = counts.sum(axis=0)
+    probability = np.zeros_like(counts)
+    pooled = 0
+    for u in range(units):
+        row = np.where(counts[u] >= k_min, counts[u], 0.0)
+        if row.sum() < k_min:
+            row = np.where(site >= k_min, site, 0.0)
+            pooled += 1
+        probability[u] = row / max(row.sum(), 1.0)
+    return probability, pooled
 
 
 def clinical_medians(

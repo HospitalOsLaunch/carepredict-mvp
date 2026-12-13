@@ -59,7 +59,7 @@ from .contract import (
     write_export,
 )
 from .demo_export import PROFILES, generate
-from .env import DigitalTwin, Policy, TwinConfig, sample_effects, usual_practice
+from .env import ACTION_TYPES, DigitalTwin, Policy, TwinConfig, sample_effects, usual_practice
 from .evaluate import (
     MISSPECIFICATIONS,
     applicable_overrides,
@@ -69,6 +69,7 @@ from .evaluate import (
     holm,
     oracle,
     paired_evaluation,
+    request_timing,
     sanitize,
     sensitivity,
 )
@@ -80,7 +81,7 @@ from .policy import (
     request_rule,
 )
 from .pseudonymize import PseudonymizationPolicy, Pseudonymizer, load_key
-from .sdpo import SDPOConfig, TrainingResult, train_sdpo
+from .sdpo import HINTS, SDPOConfig, TrainingResult, train_sdpo
 
 PolicyFactory = Callable[[DigitalTwin], Policy]
 RuleParams = Mapping[str, float]
@@ -94,8 +95,6 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "grpo": {"rl_weight": 1.0},  # scalar counterfactual reward only
     "sdpo_pur": {"rl_weight": 0.0},
     "sc_sdpo": {"pass_rate_alpha": 0.5},
-    # INTEGRATION: needs SDPOConfig.learn_hint_weights (method worker). Until that field
-    # exists the variant is skipped and reported (`skipped_variants`); nothing to plug here.
     "professeur_fige": {"learn_hint_weights": False},
     "indice_complet": {"hint": "full"},  # v1 ablation, not preregistered: opt-in only
 }
@@ -108,6 +107,8 @@ PREREGISTERED_RULE_FAMILIES = (
     "regle_demande_aval",
     "regle_combinee",
 )
+DISTILLED_LEARNED_BETA = (MAIN, "sdpo_pur", "sc_sdpo")  # distillation with learned beta
+REQUEST_TIMING_POLICIES = (BEST_RULE, "regle_combinee", MAIN)  # review R1, M1 diagnostic
 ROBUST_POLICIES = (USUAL, BEST_RULE, "grpo", MAIN)  # preregistration S5
 WEIGHT_SENSITIVITY_POLICIES = (MAIN, "grpo")  # preregistration S4
 TIE_BREAK = (
@@ -134,6 +135,25 @@ class PipelineConfig:
 
 def _digest(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+# -- random streams -------------------------------------------------------------------------
+STREAM_REPLAY, STREAM_STRESS, STREAM_TUNING, STREAM_CLUSTER = 1, 2, 3, 4
+
+
+def derive_seed(*keys: int) -> int:
+    """63-bit seed of one stream from non-negative integer keys (purpose, seed, week...)
+    through numpy's `SeedSequence`: distinct keys give independent streams. Replaces
+    `seed + offset`, under which week w + 1 of one seed reused the draws of week w of the
+    next seed, and the three profiles of a seed shared every stream (review R1, minor 3)."""
+    state = np.random.SeedSequence(list(keys)).generate_state(1, dtype=np.uint64)
+    return int(state[0]) >> 1
+
+
+def cluster_seed(profile: str, seed: int) -> int:
+    """Seed of the tuning, replay, training and effect-prior streams of one campaign cluster;
+    the synthetic export itself keeps `seed` (profile A unchanged)."""
+    return derive_seed(STREAM_CLUSTER, seed, int.from_bytes(profile.encode(), "big"))
 
 
 # -- data -----------------------------------------------------------------------------------
@@ -178,7 +198,7 @@ def prepare(
             w,
             1,
             tail_h=pipeline.tail_h,
-            seed=pipeline.seed + w,
+            seed=derive_seed(STREAM_REPLAY, pipeline.seed, w),
             median_cutoff_h=168 * split,
         )
         for w in weeks
@@ -186,23 +206,43 @@ def prepare(
     return Prepared(export, records, train, split, config, weeks, episodes)
 
 
-def fidelity_gate(prepared: Prepared, pipeline: PipelineConfig) -> dict[str, Any]:
-    """Usual-practice replay of the test weeks against the observed census and queue."""
-    rows = [
-        {"week": w, **fidelity(prepared.records, 168 * w, ep, prepared.twin_config)}
+def _fidelity_rows(prepared: Prepared, config: TwinConfig) -> list[dict[str, Any]]:
+    return [
+        {"week": w, **fidelity(prepared.records, 168 * w, ep, config)}
         for w, ep in zip(prepared.test_weeks, prepared.test_episodes, strict=True)
     ]
+
+
+def _fidelity_summary(rows: Sequence[Mapping[str, Any]]) -> tuple[float, float | None]:
     mae = float(np.mean([r["census_relative_mae"] for r in rows]))
     queue_twin = sum(r["twin_queue_h"] for r in rows)
     queue_observed = sum(r["observed_queue_h"] for r in rows)
-    ratio = queue_twin / queue_observed if queue_observed else None
+    return mae, (queue_twin / queue_observed if queue_observed else None)
+
+
+def fidelity_gate(prepared: Prepared, pipeline: PipelineConfig) -> dict[str, Any]:
+    """Usual-practice replay of the test weeks against the observed census and queue.
+
+    Also reports the bench v1 usual practice (every patient hosted after the median delay)
+    on the same weeks: bench v2 item 3 claims that per-patient delays correct the v1
+    underestimation of the wait, which only this comparison can check (review R1, minor
+    1). The gate itself uses the v2 twin only."""
+    rows = _fidelity_rows(prepared, prepared.twin_config)
+    mae, ratio = _fidelity_summary(rows)
     low, high = pipeline.fidelity_queue_ratio
     ok = mae <= pipeline.fidelity_max_relative_mae and (ratio is not None and low <= ratio <= high)
+    v1_mae, v1_ratio = _fidelity_summary(
+        _fidelity_rows(prepared, replace(prepared.twin_config, hosting_delay_quantiles=()))
+    )
     return {
         "relative_census_mae": mae,
         "queue_ratio_twin_over_observed": ratio,
         "pass": ok,
         "weeks": rows,
+        "v1_median_rule": {
+            "relative_census_mae": v1_mae,
+            "queue_ratio_twin_over_observed": v1_ratio,
+        },
     }
 
 
@@ -307,6 +347,7 @@ class TunedRules:
     best_training_reward: float
     policies: dict[str, PolicyFactory]  # tuned grid point of every family
     families: dict[str, dict[str, Any]] = field(default_factory=dict)
+    ties: tuple[dict[str, Any], ...] = ()  # other grid points tied with the best rule
 
     @property
     def best_policy(self) -> PolicyFactory:
@@ -318,10 +359,15 @@ class TunedRules:
                 "family": self.best_family,
                 "params": dict(self.best_params),
                 "training_reward": self.best_training_reward,
+                "tied_with": [dict(t) for t in self.ties],
             },
             "families": self.families,
             "tie_break": TIE_BREAK,
         }
+
+
+def _tied(a: float, b: float) -> bool:
+    return abs(a - b) <= 1e-9 * max(1.0, abs(a), abs(b))
 
 
 def episode_reward(episode: Episode, policy: PolicyFactory, config: TwinConfig) -> float:
@@ -337,8 +383,10 @@ def tune_rules(
     """Mean reward of every grid point of every family on the given (training) episodes.
 
     Best rule: argmax of the mean training reward over all families and grid points, ties
-    broken deterministically by `TIE_BREAK` (earlier family, then later grid point). The
-    caller must pass training episodes only: this function never sees a test week."""
+    broken deterministically by `TIE_BREAK` (earlier family, then later grid point). Ties
+    are reported (`tied_best_points` per family, `ties` of the best rule): a tied axis is
+    not binding on the tuning episodes (review R1, minor 2). The caller must pass training
+    episodes only: this function never sees a test week."""
     if not families or not episodes:
         raise ValueError("at least one rule family and one tuning episode are required")
     candidates: list[tuple[float, int, int]] = []
@@ -356,6 +404,7 @@ def tune_rules(
         summary[family.name] = {
             "best_params": dict(family.grid[gi]),
             "best_training_reward": rewards[gi],
+            "tied_best_points": sum(_tied(r, rewards[gi]) for r in rewards),
             "grid": [
                 {"params": dict(params), "training_reward": reward}
                 for params, reward in zip(family.grid, rewards, strict=True)
@@ -364,12 +413,18 @@ def tune_rules(
         candidates += [(reward, -fi, i) for i, reward in enumerate(rewards)]
     reward, neg_fi, gi = max(candidates)
     best = families[-neg_fi]
+    ties = tuple(
+        {"family": families[-f].name, "params": dict(families[-f].grid[i])}
+        for r, f, i in candidates
+        if (f, i) != (neg_fi, gi) and _tied(r, reward)
+    )
     return TunedRules(
         best_family=best.name,
         best_params=dict(best.grid[gi]),
         best_training_reward=reward,
         policies=policies,
         families=summary,
+        ties=ties,
     )
 
 
@@ -395,10 +450,24 @@ def protocol_training_arguments(
     }
 
 
-def training_protocol(arguments: Mapping[str, Any]) -> dict[str, Any]:
+def training_protocol(
+    trained: Mapping[str, TrainingResult], continuation: str = BEST_RULE
+) -> dict[str, Any]:
+    """What the learned methods were actually trained with, read back from each training
+    result (not rebuilt from a fresh call, which could never disagree; review R1, minor 5):
+    `continuation` names the factory the caller supplied."""
+    variants: dict[str, dict[str, Any]] = {}
+    for name, result in trained.items():
+        supplied = result.config.get("continuation") == "supplied"
+        variants[name] = {
+            "continuation": continuation if supplied else str(result.config.get("continuation")),
+            "effect_prior": bool(result.config.get("effect_prior")),
+        }
+    used = sorted({str(v["continuation"]) for v in variants.values()})
     return {
-        "continuation": BEST_RULE if "continuation" in arguments else USUAL,
-        "effect_prior": "config_sampler" in arguments,
+        "continuation": used[0] if len(used) == 1 else "mixte",
+        "effect_prior": bool(variants) and all(v["effect_prior"] for v in variants.values()),
+        "variants": variants,
     }
 
 
@@ -508,7 +577,8 @@ def run(
         train, pipeline.parametric_share, last_week=split - 1, tail_h=pipeline.tail_h
     )
     families = rule_families(pipeline.thresholds, pipeline.request_fractions)
-    tuning = make_tuning_episodes(factory, pipeline.tuning_episodes, pipeline.seed + 7)
+    tuning_seed = derive_seed(STREAM_TUNING, pipeline.seed)
+    tuning = make_tuning_episodes(factory, pipeline.tuning_episodes, tuning_seed)
     tuned = tune_rules(families, tuning, config)
     for name, entry in tuned.families.items():
         log(f"{name}: {entry['best_params']} tuned on training episodes")
@@ -539,7 +609,7 @@ def run(
             1,
             scenarios[i % 2],
             tail_h=pipeline.tail_h,
-            seed=pipeline.seed + 100 + w,
+            seed=derive_seed(STREAM_STRESS, pipeline.seed, w),
             median_cutoff_h=168 * prepared.split,
         )
         for i, w in enumerate(prepared.test_weeks)
@@ -566,6 +636,12 @@ def run(
             config,
             baseline=BEST_RULE,
         )
+    log("timing of the delayed downstream-request lever (review R1, M1)")
+    timing = {
+        name: request_timing(test_episodes, policies[name], config, sdpo.horizon_h)
+        for name in REQUEST_TIMING_POLICIES
+        if name in policies
+    }
     alignment = {
         name: causal_alignment(
             result.policy,
@@ -620,16 +696,14 @@ def run(
         "sdpo_config": asdict(sdpo),
         "variants": {name: VARIANTS.get(name, {}) for name in trained},
         "skipped_variants": skipped_variants,
-        "training_protocol": training_protocol(
-            protocol_training_arguments(tuned.best_policy, config)
-        ),
+        "training_protocol": training_protocol(trained),
         "pipeline_config": asdict(pipeline),
         "fidelity": gate,
         "rules": {
             **tuned.summary(),
             "tuning_episodes": {
                 "count": len(tuning),
-                "seed": pipeline.seed + 7,
+                "seed": tuning_seed,
                 "labels": [episode.label for episode in tuning],
             },
             "unregistered_preregistered_families": [
@@ -641,6 +715,7 @@ def run(
                 "history": result.history,
                 "branch_hours": result.branch_hours,
                 "hint_weights": np.asarray(result.hint_weights).tolist(),
+                "config": result.config,
             }
             for name, result in trained.items()
         },
@@ -649,6 +724,7 @@ def run(
         "misspecification": misspecified,
         "skipped_misspecifications": skipped_misspecifications,
         "oracle_subset": oracle_summary,
+        "request_timing": timing,
         "causal_alignment": alignment,
         "outlier_weight_sensitivity": weight_sensitivity,
     }
@@ -690,6 +766,20 @@ def _policy_table(block: dict[str, Any], metrics: tuple[str, ...]) -> list[str]:
     return lines
 
 
+def _v1_fidelity_line(fid: Mapping[str, Any]) -> list[str]:
+    v1 = fid.get("v1_median_rule")
+    if not v1:
+        return []
+    return [
+        "",
+        "Même rejeu avec la pratique habituelle du banc v1 (hébergement après le délai médian) : "
+        f"erreur relative du recensement {v1['relative_census_mae']:.1%}, heures d'attente "
+        f"jumeau / observées {_optional(v1['queue_ratio_twin_over_observed'], '{:.2f}')} "
+        "(item 3 du banc v2 : les délais tirés par patient devaient corriger la "
+        "sous-estimation de l'attente).",
+    ]
+
+
 def render(report: dict[str, Any]) -> str:
     split, fid = report["split"], report["fidelity"]
     verdict = "PASSE" if fid["pass"] else "ÉCHEC — résultats non interprétables"
@@ -710,6 +800,7 @@ def render(report: dict[str, Any]) -> str:
         "",
         f"Erreur relative du recensement {fid['relative_census_mae']:.1%} ; heures d'attente "
         f"jumeau / observées {_optional(fid['queue_ratio_twin_over_observed'], '{:.2f}')}.",
+        *_v1_fidelity_line(fid),
         "",
         "| Semaine | MAE recensement (patients/unité-heure) | Erreur relative "
         "| Attente observée (patient-h) | Attente jumeau (patient-h) |",
@@ -728,18 +819,26 @@ def render(report: dict[str, Any]) -> str:
         "## Règles réglées sur les épisodes d'apprentissage "
         f"({rules['tuning_episodes']['count']} épisodes, jamais le test)",
         "",
-        "| Famille | Meilleur point de grille | Récompense moyenne d'apprentissage |",
-        "|---|---|---|",
+        "| Famille | Meilleur point de grille | Récompense moyenne d'apprentissage "
+        "| Points ex aequo |",
+        "|---|---|---|---|",
     ]
     for name, entry in rules["families"].items():
         lines.append(
-            f"| {name} | {_params(entry['best_params'])} | {entry['best_training_reward']:+.1f} |"
+            f"| {name} | {_params(entry['best_params'])} | {entry['best_training_reward']:+.1f} "
+            f"| {entry.get('tied_best_points', '—')} / {len(entry['grid'])} |"
         )
     lines += [
         "",
         f"Meilleure règle (`{BEST_RULE}`, comparateur de toutes les comparaisons appariées) : "
         f"{best['family']} ({_params(best['params'])}). Départage : {rules['tie_break']}.",
     ]
+    if best.get("tied_with"):
+        lines.append(
+            f"Ex aequo sur les épisodes de réglage ({len(best['tied_with'])}) : "
+            + "; ".join(f"{t['family']} ({_params(t['params'])})" for t in best["tied_with"])
+            + ". Un axe ex aequo n'est pas contraignant : la valeur retenue vient du départage."
+        )
     if rules["unregistered_preregistered_families"]:
         lines.append(
             "Familles préenregistrées absentes de ce banc : "
@@ -763,7 +862,11 @@ def render(report: dict[str, Any]) -> str:
     for title, key in (
         ("Semaines de test réelles rejouées", "held_out_real_weeks"),
         ("Semaines de test sous stress (augmentation)", "held_out_stressed_weeks"),
-        ("Sous-ensemble avec l'oracle de déroulement sur la meilleure règle", "oracle_subset"),
+        (
+            "Sous-ensemble avec l'oracle de déroulement sur la meilleure règle (clairvoyant : "
+            "branches sur le futur réalisé de la semaine de test)",
+            "oracle_subset",
+        ),
     ):
         block = report.get(key)
         if block:
@@ -821,6 +924,33 @@ def render(report: dict[str, Any]) -> str:
                     lines.append(
                         f"| {key} | {rule} | {name} | {_fmt(values['reward'], 'baseline')} |"
                     )
+    timing = report.get("request_timing")
+    if timing:
+        lines += [
+            "",
+            "## Levier différé `demander_aval` : ce que voient l'évaluation et l'horizon",
+            "",
+            "Lits-heures libérés par les demandes anticipées efficaces (entre la nouvelle sortie "
+            "et la sortie en pratique habituelle), semaines de test. Les demandes sur besoin "
+            "vrai encore en attente à la fin de l'épisode coûtent sans bénéfice compté.",
+            "",
+            "| Politique | Demandes | Efficaces | En attente à la fin | Lits-h libérés "
+            "| Dans l'épisode | Dans l'horizon | Sortie au-delà de l'horizon "
+            "| Médiane demande → sortie (h) |",
+            "|---|---|---|---|---|---|---|---|---|",
+        ]
+        for name, entry in timing.items():
+            lines.append(
+                f"| {name} | {entry['requests']} | {entry['effective_requests']} | "
+                f"{entry['pending_true_need_at_end']} | {entry['freed_bed_h']:.0f} | "
+                f"{_optional(entry['share_freed_within_episode'], '{:.0%}')} | "
+                f"{_optional(entry['share_freed_within_horizon'], '{:.0%}')} | "
+                f"{_optional(entry['share_new_exit_beyond_horizon'], '{:.0%}')} | "
+                f"{_optional(entry['median_request_to_new_exit_h'], '{:.0f}')} |"
+            )
+        horizon = next(iter(timing.values()))["horizon_h"]
+        lines.append("")
+        lines.append(f"Horizon contrefactuel de l'entraînement : {horizon} h.")
     lines += [
         "",
         "## Alignement contrefactuel (états de test visités en pratique habituelle)",
@@ -890,23 +1020,67 @@ class CampaignConfig:
     jobs: int = 4
 
 
-PREREGISTERED_CAMPAIGN: dict[str, Any] = {
-    "profiles": ("A", "B", "C"),
-    "seeds": (0, 1, 2),
-    "weeks": 30,
+# Frozen snapshot of the preregistered plan (review R1, minor 5): every value a run records
+# is compared to it, so that any override (CLI, code default, variant table) is declared.
+FROZEN_CAMPAIGN: dict[str, Any] = {"profiles": ("A", "B", "C"), "seeds": (0, 1, 2), "weeks": 30}
+FROZEN_PIPELINE: dict[str, Any] = {
     "test_weeks": 11,
     "tail_h": 72,
+    "parametric_share": 0.3,
+    "oracle_episodes": 2,
     "tuning_episodes": 8,
     "thresholds": HOSTING_THRESHOLDS_H,
     "request_fractions": REQUEST_FRACTIONS,
     "outlier_weight_grid": (2.0, 6.0, 12.0),
+    "fidelity_max_relative_mae": 0.15,
+    "fidelity_queue_ratio": (0.67, 1.5),
+}
+FROZEN_SDPO: dict[str, Any] = {
     "iterations": 12,
     "episodes_per_iteration": 4,
-    "group_size": 6,
-    "horizon_h": 72,
+    "rollout_hours": 168,
     "feedback_every_h": 6,
+    "horizon_h": 72,
+    "group_size": 6,
+    "success_margin": 1.0,
+    "reward_scale": 4.0,
+    "clip_ratio": 0.2,
+    "hint": "group",
     "rl_weight": 0.5,
+    "divergence": "reverse_kl",
+    "pass_rate_alpha": None,
+    "teacher_ema": 0.3,
+    "hint_prior": (2.0, 1.0),
+    "learn_hint_weights": True,
+    "hint_learning_rate": 0.25,
+    "learning_rate": 0.5,
+    "epochs": 25,
+    "l2": 1e-3,
 }
+FROZEN_TWIN: dict[str, Any] = {  # base values; outlier_after_h and the quantiles are fitted
+    "outlier_los_factor": 1.15,
+    "expedite_hours": 24,
+    "expedite_success": 0.6,
+    "expedite_budget_per_day": 4,
+    "surge_max": 2,
+    "surge_duration_h": 24,
+    "w_wait": 1.0,
+    "w_outlier": 2.0,
+    "w_cancel": 4.0,
+    "w_surge_h": 0.4,
+    "w_expedite": 0.5,
+    "request_budget_per_day": 4,
+    "orientation_accuracy": 0.8,
+    "offer_held": False,
+    "w_request": 0.5,
+}
+FROZEN_VARIANTS: dict[str, dict[str, Any]] = {
+    "grpo": {"rl_weight": 1.0},
+    "sdpo_pur": {"rl_weight": 0.0},
+    "sc_sdpo": {"pass_rate_alpha": 0.5},
+    "professeur_fige": {"learn_hint_weights": False},
+}
+PREREGISTERED_CAMPAIGN: dict[str, Any] = {**FROZEN_CAMPAIGN, **FROZEN_PIPELINE, **FROZEN_SDPO}
 PRIMARY_CRITERION = """\
 Δ = récompense(hybride RL + SDPO) − récompense(meilleure règle), apparié par semaine de test
 (fenêtre plus queue de 72 h), poids de base, configuration de base.
@@ -923,7 +1097,13 @@ SECONDARY = (
     ("S2_sc_sdpo", "sc_sdpo", BEST_RULE, "SC-SDPO − meilleure règle"),
     ("S2_grpo", "grpo", BEST_RULE, "GRPO − meilleure règle"),
     ("S2_professeur_fige", "professeur_fige", BEST_RULE, "professeur figé − meilleure règle"),
-    ("S3", MAIN, "professeur_fige", "hybride − professeur figé (apport de l'apprentissage des β)"),
+    (
+        "S3",
+        MAIN,
+        "professeur_fige",
+        "hybride − professeur figé (β croissant par construction − β figé ; pas une lecture "
+        "des indices apprise des données)",
+    ),
 )
 DECLARED_CHOICES = (
     "Meilleure règle : " + TIE_BREAK + ". La règle aval experte non réglée (`regle_aval`) reste "
@@ -939,9 +1119,18 @@ DECLARED_CHOICES = (
     "autres sont listées comme non applicables.",
     "Profils : B = 0,7 × lits, arrivées × 0,62, aval × 1,5 ; C = 1,4 × lits, urgences × 1,36, "
     "programmé × 1,5 en volume. Facteurs d'arrivée choisis pour une occupation proche de A "
-    "(≈ 87 % mesurés sur 30 semaines, graines 0–2).",
-    "Graine d'une grappe : la même graine sert à l'export de substitution, au réglage, à "
-    "l'entraînement et aux tirages des rejeux.",
+    "(≈ 87 % mesurés sur les 30 semaines des graines 0–2, semaines de test comprises ; "
+    "occupation seulement, aucune information de résultat).",
+    "Graines : l'export de substitution d'une grappe utilise sa graine (0, 1 ou 2) ; les flux "
+    "de réglage, de rejeu (par semaine), de stress, d'entraînement et de l'a priori sur les "
+    "effets sont dérivés par `SeedSequence` de (usage, graine, profil, semaine), donc "
+    "indépendants entre grappes et entre semaines. Correction de la revue R1 (mineur 3) : "
+    "l'exécution 1 partageait ces flux entre les profils d'une même graine et décalait les "
+    "semaines d'une graine sur la suivante.",
+    "Destination d'un séjour en cours à la coupure (ou à l'extraction) : inconnue à cette "
+    "date, donc exclue des parts calibrées et tirée des parts des séjours terminés de son "
+    "unité. Correction de la revue R1 (mineur 4) : l'exécution 1 utilisait, pour une centaine "
+    "de patients des épisodes d'apprentissage, la destination réalisée après la coupure.",
     "Une grappe en erreur d'exécution arrête la campagne : aucune exclusion hors porte de "
     "fidélité.",
     "Épisodes d'apprentissage : une semaine de préchauffage, une semaine de décision et une "
@@ -957,8 +1146,42 @@ DECLARED_CHOICES = (
     "médiane de l'unité qui l'accueille.",
     "Méthode : l'a priori sur les effets est tiré sur un flux aléatoire séparé dérivé de la "
     "graine (mêmes effets tirés pour toutes les variantes) ; pas d'Adam pour β mais un pas "
-    "normalisé de 0,25 par itération (moyenne / moyenne quadratique des gradients par état). "
-    "Les poids β montent en partie par construction (l'indice contient la récompense).",
+    "normalisé par itération (moyenne / moyenne quadratique des gradients par état). "
+    "Changements de méthode depuis la v1, non préenregistrés (revue R1, mineur 6) : β est une "
+    "matrice 4 × 2 (un poids par type d'action et par indice) au lieu d'un vecteur de 2 "
+    "partagé, et le pas vaut 0,25 au lieu de 0,5.",
+    "β croissant par construction (revue R1, M2) : le gradient de J sur l'indice « solution » "
+    "vaut q_w (r_w − V) ≥ 0, car r_w est la meilleure des récompenses évaluées, et la somme "
+    "sur les types du gradient sur l'indice « retour » vaut Var_q(r) ≥ 0. S3 et "
+    "S2_professeur_fige opposent donc un professeur qui s'affûte selon un calendrier fixe à un "
+    "professeur figé ; ils ne mesurent pas une lecture des indices apprise des données (part "
+    "des pas de β ≥ 0 rapportée ci-dessus). J est dérivé en (θ_T, β), la distillation utilise "
+    "(θ_T, β_T). Correctif possible, hors de cette campagne : évaluer J sur une moitié du "
+    "groupe et construire l'indice sur l'autre.",
+    "Limite (revue R1, M1) : l'horizon contrefactuel de 72 h et la queue de 72 h, "
+    "préenregistrés, ne voient qu'une petite partie de l'effet du levier différé "
+    "`demander_aval` (diagnostic `request_timing` ci-dessus). Mesuré en revue sur "
+    "l'exécution 1 (A0, B0, C0, `regle_combinee`) : 4 à 13 % des lits-heures libérés par une "
+    "demande efficace tombent dans les 72 h qui suivent la demande, 39 à 52 % dans l'épisode "
+    "évalué, et 30 à 35 demandes sur besoin vrai par grappe restent en attente à la fin. Les "
+    "cibles apprises (Q de la règle sur 72 h) sont presque aveugles à ce levier, alors que les "
+    "règles sont réglées sur un retour qui en voit environ la moitié : la comparaison "
+    "principale est biaisée contre les méthodes apprises sur ce levier, et un ÉCHEC ne dit "
+    "pas que l'anticipation est sans valeur. Exécution exploratoire déclarée à part "
+    "(horizon et queue de 168 h).",
+    "Grille `regle_demande_aval(f)` peu contraignante (revue R1, mineur 2) : avec 4 demandes "
+    "par jour, le budget est épuisé chaque nuit pour presque tout f ; les ex aequo de réglage "
+    "sont signalés, et la valeur de f retenue vient alors du départage.",
+    "Item 3 du banc v2 : la fidélité de la pratique habituelle du banc v1 (délai médian) est "
+    "rapportée à côté de celle du banc v2, sur les mêmes semaines (revue R1, mineur 1) ; la "
+    "porte n'utilise que le banc v2.",
+    "Oracle de déroulement : clairvoyant, ses branches jouent le futur réalisé de la semaine "
+    "de test (revue R1, mineur 7). C'est la valeur d'une anticipation parfaite sur l'horizon, "
+    "pas une politique atteignable.",
+    "Écarts au plan : les paramètres de campagne, de `PipelineConfig`, de `SDPOConfig`, les "
+    "valeurs de base de `TwinConfig` et les surcharges des variantes enregistrés dans chaque "
+    "rapport sont comparés à un instantané figé ; la continuation et l'a priori sont relus "
+    "dans les résultats d'entraînement (revue R1, mineur 5).",
 )
 
 
@@ -1018,8 +1241,8 @@ def run_campaign(
             profile,
             seed,
             campaign.weeks,
-            replace(sdpo, seed=seed),
-            replace(pipeline, seed=seed),
+            replace(sdpo, seed=cluster_seed(profile, seed)),
+            replace(pipeline, seed=cluster_seed(profile, seed)),
         )
         for profile in campaign.profiles
         for seed in campaign.seeds
@@ -1101,29 +1324,43 @@ def campaign_deviations(
     reports: Sequence[Mapping[str, Any]],
     skipped_secondary: Sequence[str],
 ) -> list[str]:
-    """Every difference between this campaign and the preregistered plan, in French."""
-    actual = {
-        "profiles": campaign.profiles,
-        "seeds": campaign.seeds,
-        "weeks": campaign.weeks,
-        "test_weeks": pipeline.test_weeks,
-        "tail_h": pipeline.tail_h,
-        "tuning_episodes": pipeline.tuning_episodes,
-        "thresholds": pipeline.thresholds,
-        "request_fractions": pipeline.request_fractions,
-        "outlier_weight_grid": pipeline.outlier_weight_grid,
-        "iterations": sdpo.iterations,
-        "episodes_per_iteration": sdpo.episodes_per_iteration,
-        "group_size": sdpo.group_size,
-        "horizon_h": sdpo.horizon_h,
-        "feedback_every_h": sdpo.feedback_every_h,
-        "rl_weight": sdpo.rl_weight,
-    }
-    out = [
-        f"Paramètre `{name}` = {_show(actual[name])} au lieu de {_show(expected)} (préenregistré)."
-        for name, expected in PREREGISTERED_CAMPAIGN.items()
-        if _as_tuple(actual[name]) != _as_tuple(expected)
-    ]
+    """Every difference between this campaign and the preregistered plan, in French: the
+    settings passed and, for each cluster report, the configurations it recorded."""
+    out = _differences(asdict(campaign), FROZEN_CAMPAIGN, "")
+    out += _differences(asdict(pipeline), FROZEN_PIPELINE, "")
+    out += _differences(asdict(sdpo), FROZEN_SDPO, "")
+    passed = {**asdict(pipeline), **asdict(sdpo)}
+    for scope, key, frozen in (
+        ("pipeline", "pipeline_config", FROZEN_PIPELINE),
+        ("méthode", "sdpo_config", FROZEN_SDPO),
+        ("jumeau", "twin_config", FROZEN_TWIN),
+    ):
+        for report in reports:
+            if key not in report:
+                continue
+            recorded = report[key]
+            # already declared above when the value passed differs from the plan, unless
+            # the run recorded something else than what was passed
+            out += _differences(
+                recorded,
+                {
+                    name: expected
+                    for name, expected in frozen.items()
+                    if name not in passed
+                    or _as_tuple(passed[name]) == _as_tuple(expected)
+                    or _as_tuple(recorded.get(name)) != _as_tuple(passed[name])
+                },
+                f", {scope} enregistré dans un rapport",
+            )
+    for report in reports:
+        for name, overrides in report.get("variants", {}).items():
+            expected = FROZEN_VARIANTS.get(name)
+            if expected is not None and overrides != expected:
+                out.append(
+                    f"Variante `{name}` entraînée avec {overrides} au lieu de {expected} "
+                    "(préenregistré)."
+                )
+    out = list(dict.fromkeys(out))
     missing = [v for v in PREREGISTERED_VARIANTS if v not in pipeline.variants]
     if missing:
         out.append(f"Variantes préenregistrées non demandées : {', '.join(missing)}.")
@@ -1167,6 +1404,15 @@ def campaign_deviations(
     return out
 
 
+def _differences(actual: Mapping[str, Any], frozen: Mapping[str, Any], scope: str) -> list[str]:
+    return [
+        f"Paramètre `{name}` = {_show(actual.get(name))} au lieu de {_show(expected)} "
+        f"(préenregistré{scope})."
+        for name, expected in frozen.items()
+        if _as_tuple(actual.get(name)) != _as_tuple(expected)
+    ]
+
+
 def _as_tuple(value: Any) -> tuple[Any, ...]:
     return tuple(value) if isinstance(value, tuple | list) else (value,)
 
@@ -1203,9 +1449,11 @@ def pool_campaign(
                 "pass": gate["pass"],
                 "relative_census_mae": gate["relative_census_mae"],
                 "queue_ratio_twin_over_observed": gate["queue_ratio_twin_over_observed"],
+                "v1_median_rule": gate.get("v1_median_rule"),
             },
             "retained": bool(gate["pass"]),
             "best_rule": report["rules"]["best"],
+            "best_rule_ties": len(report["rules"]["best"].get("tied_with", [])),
             "test_episodes": report["held_out_real_weeks"]["episodes"],
             "primary_delta": delta,
         }
@@ -1271,6 +1519,26 @@ def pool_campaign(
             )
         }
         alignment[name]["clusters"] = sum(1 for e in entries if e)
+    timing: dict[str, Any] = {}
+    for name in REQUEST_TIMING_POLICIES:
+        entries = [(r.get("request_timing") or {}).get(name) for r in reports]
+        if entries and all(entries):
+            timing[name] = {
+                "clusters": len(entries),
+                "horizon_h": entries[0]["horizon_h"],
+                **{
+                    metric: _mean_of([e[metric] for e in entries])
+                    for metric in (
+                        "requests",
+                        "effective_requests",
+                        "pending_true_need_at_end",
+                        "share_freed_within_episode",
+                        "share_freed_within_horizon",
+                        "share_new_exit_beyond_horizon",
+                        "median_request_to_new_exit_h",
+                    )
+                },
+            }
     oracle_pool = None
     if reports and all(r.get("oracle_subset") for r in reports):
         oracle_pool = {
@@ -1298,12 +1566,63 @@ def pool_campaign(
             "S5_misspecification": robustness,
             "S6_alignment": alignment,
             "oracle_subset": oracle_pool,
+            "request_timing": timing,
+            "hint_weight_steps": hint_weight_steps(reports),
+            "fidelity_item3": fidelity_item3(rows),
         },
         "deviations": campaign_deviations(campaign, sdpo, pipeline, reports, skipped_secondary),
         "declared_choices": list(DECLARED_CHOICES),
     }
     clean: dict[str, Any] = sanitize(summary)
     return clean
+
+
+def hint_weight_steps(reports: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Sign of every per-iteration change of beta (from the prior) of the distilled variants
+    that learn it (review R1, M2): all non-negative means beta rose by construction."""
+    non_negative = total = 0
+    for report in reports:
+        prior = (report.get("sdpo_config") or {}).get("hint_prior")
+        for name in DISTILLED_LEARNED_BETA:
+            history = ((report.get("training") or {}).get(name) or {}).get("history")
+            if not prior or not history:
+                continue
+            for kind in ACTION_TYPES:
+                for h, hint in enumerate(HINTS):
+                    previous = float(prior[h])
+                    for entry in history:
+                        value = float(entry[f"hint_weight_{kind}_{hint}"])
+                        non_negative += value - previous >= -1e-12
+                        total += 1
+                        previous = value
+    return {"variants": list(DISTILLED_LEARNED_BETA), "non_negative": non_negative, "total": total}
+
+
+def fidelity_item3(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
+    """Bench v2 item 3 against the v1 usual practice, on the retained clusters (review R1,
+    minor 1): queue-hour ratio closer to 1, and census error, cluster by cluster."""
+    pairs = [
+        (row["fidelity"], row["fidelity"]["v1_median_rule"])
+        for row in rows
+        if row["retained"] and row["fidelity"].get("v1_median_rule")
+    ]
+    pairs = [(v2, v1) for v2, v1 in pairs if v2["queue_ratio_twin_over_observed"] is not None]
+    pairs = [(v2, v1) for v2, v1 in pairs if v1["queue_ratio_twin_over_observed"] is not None]
+    if not pairs:
+        return None
+    return {
+        "clusters": len(pairs),
+        "mean_queue_ratio_v2": _mean_of([v2["queue_ratio_twin_over_observed"] for v2, _ in pairs]),
+        "mean_queue_ratio_v1": _mean_of([v1["queue_ratio_twin_over_observed"] for _, v1 in pairs]),
+        "queue_ratio_v2_closer_to_one": sum(
+            abs(v2["queue_ratio_twin_over_observed"] - 1)
+            < abs(v1["queue_ratio_twin_over_observed"] - 1)
+            for v2, v1 in pairs
+        ),
+        "census_mae_v2_lower": sum(
+            v2["relative_census_mae"] < v1["relative_census_mae"] for v2, v1 in pairs
+        ),
+    }
 
 
 def _in_all(reports: Sequence[Mapping[str, Any]], scenario: str) -> bool:
@@ -1345,21 +1664,40 @@ def render_campaign(summary: Mapping[str, Any]) -> str:
         "## Grappes",
         "",
         "| Grappe | Profil | Graine | Erreur rel. recensement | Ratio file jumeau/observé "
-        "| Retenue | Meilleure règle | Δ hybride − meilleure règle | Semaines de test "
-        "| Durée (s) |",
-        "|---|---|---|---|---|---|---|---|---|---|",
+        "| Ratio file v1 | Retenue | Meilleure règle | Ex aequo | Δ hybride − meilleure règle "
+        "| Semaines de test | Durée (s) |",
+        "|---|---|---|---|---|---|---|---|---|---|---|---|",
     ]
     for row in summary["clusters"]:
         fid, best = row["fidelity"], row["best_rule"]
+        v1 = fid.get("v1_median_rule") or {}
         lines.append(
             f"| {row['cluster']} | {row['profile']} | {row['seed']} | "
             f"{fid['relative_census_mae']:.1%} | "
             f"{_optional(fid['queue_ratio_twin_over_observed'], '{:.2f}')} | "
+            f"{_optional(v1.get('queue_ratio_twin_over_observed'), '{:.2f}')} | "
             f"{'oui' if row['retained'] else 'non'} | "
-            f"{best['family']} ({_params(best['params'])}) | "
+            f"{best['family']} ({_params(best['params'])}) | {row.get('best_rule_ties', '—')} | "
             f"{_optional(row['primary_delta'], '{:+.1f}')} | {row['test_episodes']} | "
             f"{_optional(row['elapsed_s'], '{:.0f}')} |"
         )
+    lines += [
+        "",
+        "Ex aequo : autres points de grille de même récompense de réglage que la meilleure règle "
+        "(la valeur retenue vient alors du départage). Ratio file v1 : même rejeu avec la "
+        "pratique habituelle du banc v1 (délai médian).",
+    ]
+    item3 = summary["descriptive"].get("fidelity_item3")
+    if item3:
+        lines += [
+            "",
+            "Item 3 du banc v2 (délai d'hébergement tiré par patient au lieu de la médiane) : "
+            f"ratio moyen des heures de file {item3['mean_queue_ratio_v2']:.3f} contre "
+            f"{item3['mean_queue_ratio_v1']:.3f} au banc v1 ; plus proche de 1 dans "
+            f"{item3['queue_ratio_v2_closer_to_one']} grappes sur {item3['clusters']} ; erreur "
+            f"de recensement plus faible dans {item3['census_mae_v2_lower']} grappes sur "
+            f"{item3['clusters']}.",
+        ]
     lines += ["", "## Exclusions", ""]
     if summary["excluded"]:
         lines += [f"- {e['cluster']} : {e['reason']}." for e in summary["excluded"]]
@@ -1381,6 +1719,15 @@ def render_campaign(summary: Mapping[str, Any]) -> str:
             f"{_optional(entry['p_value'], '{:.3f}')} | {entry['p_holm']:.3f} | "
             f"{'oui' if entry['reject'] else 'non'} |"
         )
+    steps = summary["descriptive"].get("hint_weight_steps")
+    if steps and steps["total"]:
+        lines += [
+            "",
+            f"Pas de β ≥ 0 : {steps['non_negative']} sur {steps['total']} (variantes "
+            f"{', '.join(steps['variants'])}, toutes grappes et itérations) : β croît par "
+            "construction (voir les choix déclarés), S3 ne mesure pas une lecture des indices "
+            "apprise des données.",
+        ]
     descriptive = summary["descriptive"]
     lines += [
         "",
@@ -1421,7 +1768,38 @@ def render_campaign(summary: Mapping[str, Any]) -> str:
             f"{_optional(entry['mean_regret_policy'], '{:.2f}')} | "
             f"{_optional(entry['mean_regret_no_action'], '{:.2f}')} |"
         )
-    lines += ["", "### Oracle de déroulement sur la meilleure règle (hors critère)", ""]
+    timing = descriptive.get("request_timing")
+    if timing:
+        lines += [
+            "",
+            "### Levier différé `demander_aval` : ce que voient l'évaluation et l'horizon "
+            "(revue R1, M1)",
+            "",
+            "Moyennes sur les grappes, semaines de test. Lits-heures libérés par les demandes "
+            "anticipées efficaces, entre la nouvelle sortie et la sortie en pratique habituelle.",
+            "",
+            "| Politique | Demandes | Efficaces | En attente à la fin | Libérés dans l'épisode "
+            "| Libérés dans l'horizon | Sortie au-delà de l'horizon "
+            "| Médiane demande → sortie (h) |",
+            "|---|---|---|---|---|---|---|---|",
+        ]
+        for name, entry in timing.items():
+            lines.append(
+                f"| {name} | {_optional(entry['requests'], '{:.0f}')} | "
+                f"{_optional(entry['effective_requests'], '{:.0f}')} | "
+                f"{_optional(entry['pending_true_need_at_end'], '{:.0f}')} | "
+                f"{_optional(entry['share_freed_within_episode'], '{:.0%}')} | "
+                f"{_optional(entry['share_freed_within_horizon'], '{:.0%}')} | "
+                f"{_optional(entry['share_new_exit_beyond_horizon'], '{:.0%}')} | "
+                f"{_optional(entry['median_request_to_new_exit_h'], '{:.0f}')} |"
+            )
+        lines += ["", f"Horizon contrefactuel : {next(iter(timing.values()))['horizon_h']} h."]
+    lines += [
+        "",
+        "### Oracle de déroulement sur la meilleure règle (hors critère ; clairvoyant : ses "
+        "branches jouent le futur réalisé de la semaine de test)",
+        "",
+    ]
     if descriptive["oracle_subset"]:
         lines += ["| Politique | Δ vs meilleure règle (sous-ensemble) |", "|---|---|"]
         for name, entry in descriptive["oracle_subset"].items():
