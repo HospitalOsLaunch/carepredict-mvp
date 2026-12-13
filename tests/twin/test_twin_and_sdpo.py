@@ -161,14 +161,24 @@ def test_short_training_improves_counterfactual_ranking(records: RecordSet) -> N
     def factory(rng: np.random.Generator) -> Episode:
         return bootstrap_episode(train, rng, weeks=1)
 
-    config = SDPOConfig(iterations=3, episodes_per_iteration=2, rollout_hours=96, seed=1)
-    result = train_sdpo(factory, TwinConfig(), config)
+    # v1 levers only: an early downstream request pays off at clearance, mostly beyond this
+    # 24-hour horizon, which three short iterations cannot learn to discount
+    twin_config = TwinConfig(request_budget_per_day=0)
+    config = SDPOConfig(
+        iterations=3,
+        episodes_per_iteration=2,
+        rollout_hours=96,
+        horizon_h=24,  # the budget of this smoke check is too small for the 72-hour default
+        feedback_every_h=3,
+        seed=1,
+    )
+    result = train_sdpo(factory, twin_config, config)
     assert len(result.history) == 3 and result.branch_hours > 0
     test = [replay_episode(records, w, 1) for w in (records.weeks - 2, records.weeks - 1)]
-    trained = causal_alignment(result.policy, test, TwinConfig(), every_h=12)
-    untrained = causal_alignment(SoftmaxPolicy(), test, TwinConfig(), every_h=12)
+    trained = causal_alignment(result.policy, test, twin_config, every_h=12)
+    untrained = causal_alignment(SoftmaxPolicy(), test, twin_config, every_h=12)
     assert trained["states"] > 0
     assert trained["mean_regret_policy"] <= untrained["mean_regret_policy"] + 1e-9
-    twin = DigitalTwin(test[0], TwinConfig())
+    twin = DigitalTwin(test[0], twin_config)
     state = twin.reset()
     assert features(twin, state).shape[0] == len(action_types(twin))

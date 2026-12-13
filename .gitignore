@@ -68,3 +68,6 @@ runs/
 
 # Release secrets (operator-provided)
 deploy/nantes/.env.release
+
+# Claude Code agent worktrees (temporary, local only)
+.claude/worktrees/

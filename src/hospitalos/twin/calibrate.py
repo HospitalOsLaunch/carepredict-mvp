@@ -30,6 +30,7 @@ from .contract import DESTINATIONS, PROVENANCES, StayExport
 STANDARD = dt.timezone(dt.timedelta(hours=1), "CET")
 QUANTILES = np.linspace(0.025, 0.975, 39)
 MIN_QUANTILE_N = 20
+PROGRAMME = PROVENANCES.index("programme")
 
 
 @dataclass(frozen=True, slots=True)
@@ -189,6 +190,9 @@ def observed_occupancy(records: RecordSet) -> NDArray[np.int64]:
     return census
 
 
+CALIBRATION_SCHEMA = "HOSPITALOS_TWIN_CALIBRATION_2"
+
+
 @dataclass(frozen=True)
 class TwinCalibration:
     capacity: tuple[int, ...]
@@ -199,16 +203,18 @@ class TwinCalibration:
     k_min: int
     weeks: int
     pooled_cells: dict[str, int]
+    clinical_median_h: tuple[float, ...] = ()  # per requested unit, completed stays only
 
     def to_json(self) -> dict[str, Any]:
         return {
-            "schema": "HOSPITALOS_TWIN_CALIBRATION_1",
+            "schema": CALIBRATION_SCHEMA,
             "content": "aggregates only; cells below k pooled to coarser levels",
             "capacity": list(self.capacity),
             "arrival_rate": self.arrival_rate.round(6).tolist(),
             "clinical_quantiles": self.clinical_quantiles.round(3).tolist(),
             "aval_quantiles": self.aval_quantiles.round(3).tolist(),
             "destination_probability": self.destination_probability.round(6).tolist(),
+            "clinical_median_h": [round(m, 3) for m in self.clinical_median_h],
             "quantile_levels": QUANTILES.round(4).tolist(),
             "k_min": self.k_min,
             "weeks": self.weeks,
@@ -219,7 +225,7 @@ class TwinCalibration:
 
     @classmethod
     def from_json(cls, payload: dict[str, Any]) -> TwinCalibration:
-        if payload.get("schema") != "HOSPITALOS_TWIN_CALIBRATION_1":
+        if payload.get("schema") != CALIBRATION_SCHEMA:
             raise ValueError("unknown calibration schema")
         return cls(
             capacity=tuple(int(c) for c in payload["capacity"]),
@@ -232,6 +238,7 @@ class TwinCalibration:
             k_min=int(payload["k_min"]),
             weeks=int(payload["weeks"]),
             pooled_cells={str(k): int(v) for k, v in payload["pooled_cells"].items()},
+            clinical_median_h=tuple(float(m) for m in payload["clinical_median_h"]),
         )
 
     def save(self, path: Path) -> None:
@@ -320,16 +327,57 @@ def calibrate(records: RecordSet, k_min: int = 5) -> TwinCalibration:
         k_min=k_min,
         weeks=weeks,
         pooled_cells=pooled,
+        clinical_median_h=clinical_medians(records, k_min=k_min),
     )
+
+
+def clinical_medians(
+    records: RecordSet, before_h: int | None = None, k_min: int = 5
+) -> tuple[float, ...]:
+    """Median clinical duration (admission -> medical discharge decision) per requested unit.
+
+    Past data only: completed stays (a censored duration is a bound), and, when `before_h`
+    is given, only those whose observed exit precedes that hour on the records' grid. A unit
+    with fewer than `k_min` such stays gets the median pooled over every unit."""
+    complete = [
+        r
+        for r in records.records
+        if not r.censored and (before_h is None or r.observed_exit_h < before_h)
+    ]
+    if len(complete) < k_min:
+        raise ValueError("fewer than k completed stays to estimate unit clinical medians")
+    pooled = float(np.median([r.clinical_h for r in complete]))
+    medians = []
+    for u in range(len(records.units)):
+        values = [r.clinical_h for r in complete if r.unit == u]
+        medians.append(float(np.median(values)) if len(values) >= k_min else pooled)
+    return tuple(medians)
+
+
+def _hosting_waits(records: RecordSet) -> list[int]:
+    """Observed waits arrival -> admission of unscheduled stays hosted outside their unit."""
+    return [
+        r.observed_admission_h - r.arrival_h
+        for r in records.records
+        if r.observed_unit != r.unit and r.provenance != PROGRAMME
+    ]
 
 
 def usual_hosting_delay(records: RecordSet, k_min: int = 5) -> int | None:
     """Median observed wait before hosting outside the requested unit (usual practice)."""
-    waits: list[int] = [
-        r.observed_admission_h - r.arrival_h
-        for r in records.records
-        if r.observed_unit != r.unit and r.provenance != PROVENANCES.index("programme")
-    ]
+    waits = _hosting_waits(records)
     if len(waits) < k_min:
         return None
     return max(1, round(float(np.median(waits))))
+
+
+def hosting_delay_quantiles(records: RecordSet, k_min: int = 5) -> tuple[float, ...]:
+    """Trimmed quantile grid, at the levels `QUANTILES`, of the observed waits before hosting
+    outside the requested unit: the twin draws each patient's usual-practice hosting delay
+    from it (`TwinConfig.hosting_delay_quantiles`). Fit on training records only. Empty when
+    fewer than `k_min` hosted stays are observed."""
+    waits = _hosting_waits(records)
+    if len(waits) < k_min:
+        return ()
+    grid = np.quantile(np.asarray(waits, dtype=np.float64), QUANTILES)
+    return tuple(round(float(v), 3) for v in grid)

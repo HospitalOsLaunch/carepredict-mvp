@@ -10,6 +10,11 @@ extraction burn-in), never from an empty hospital: an empty start removes the lo
 makes the replayed hospital artificially decongested. Replays can carry a tail during which
 every policy reverts to usual practice, so that costs pushed past the decision window
 (longer stays of hosted patients, for instance) are still counted.
+
+Each patient carries three exogenous uniforms drawn from the episode generator, in a fixed
+order, before any simulation: `u_effect` (uncertain effect of an action), `u_signal` (is the
+predicted orientation right?) and `u_host` (usual-practice hosting delay). Each episode also
+carries the unit clinical medians of past data only, for the downstream-request lever.
 """
 
 from __future__ import annotations
@@ -20,7 +25,7 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
-from .calibrate import QUANTILES, RecordSet, TwinCalibration
+from .calibrate import QUANTILES, RecordSet, TwinCalibration, clinical_medians
 from .contract import DESTINATIONS, PROVENANCES
 
 FAMILIES = ("nominal", "epidemie", "crise_aval", "fermeture_lits")
@@ -35,6 +40,8 @@ class Arrival:
     aval_h: int
     destination: int
     u_effect: float  # common random number for the uncertain effect of an action
+    u_signal: float  # common random number: predicted orientation right if < accuracy
+    u_host: float  # common random number: quantile of the usual-practice hosting delay
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +58,9 @@ class InitialPatient:
     admitted_h: int
     cleared_h: int | None
     u_effect: float
+    destination: int
+    u_signal: float
+    u_host: float
 
 
 @dataclass(frozen=True)
@@ -62,6 +72,8 @@ class Episode:
     spec: dict[str, Any] = field(default_factory=dict)
     initial: tuple[InitialPatient, ...] = ()
     decision_end_h: int | None = None  # policies act before this hour; usual practice after
+    # median clinical duration per unit from past data only (observable aggregate)
+    clinical_median_h: tuple[float, ...] = ()
 
     @property
     def hours(self) -> int:
@@ -147,6 +159,11 @@ def _perturb(
     return out
 
 
+def _uniforms(rng: np.random.Generator) -> tuple[float, float, float]:
+    """Exogenous uniforms of one patient, always drawn in this order: effect, signal, host."""
+    return float(rng.random()), float(rng.random()), float(rng.random())
+
+
 def snapshot(
     records: RecordSet,
     hour: int,
@@ -165,6 +182,7 @@ def snapshot(
         aval = r.aval_h if aval_scale is None else round(r.aval_h * aval_scale[r.destination])
         e = d + aval
         if a < hour <= e:
+            u_effect, u_signal, u_host = _uniforms(rng)
             out.append(
                 InitialPatient(
                     pid=-1 - i,
@@ -175,10 +193,14 @@ def snapshot(
                     waited=0,
                     admitted_h=a - hour,
                     cleared_h=d - hour if d <= hour - 1 else None,
-                    u_effect=float(rng.random()),
+                    u_effect=u_effect,
+                    destination=r.destination,
+                    u_signal=u_signal,
+                    u_host=u_host,
                 )
             )
         elif r.arrival_h < hour <= a and r.provenance != PROVENANCES.index("programme"):
+            u_effect, u_signal, u_host = _uniforms(rng)
             out.append(
                 InitialPatient(
                     pid=-1 - i,
@@ -189,7 +211,10 @@ def snapshot(
                     waited=hour - r.arrival_h,
                     admitted_h=0,
                     cleared_h=None,
-                    u_effect=float(rng.random()),
+                    u_effect=u_effect,
+                    destination=r.destination,
+                    u_signal=u_signal,
+                    u_host=u_host,
                 )
             )
     return tuple(out)
@@ -203,6 +228,7 @@ def _episode(
     rng: np.random.Generator,
     label: str,
     spec: dict[str, Any],
+    clinical_median_h: tuple[float, ...],
     closures: tuple[tuple[int, int, int, int], ...] = (),
     initial: tuple[InitialPatient, ...] = (),
     decision_end_h: int | None = None,
@@ -213,6 +239,7 @@ def _episode(
     )
     for pid, raw in enumerate(raws):
         if 0 <= raw.hour < hours:
+            u_effect, u_signal, u_host = _uniforms(rng)
             by_hour[raw.hour].append(
                 Arrival(
                     pid=pid,
@@ -221,15 +248,26 @@ def _episode(
                     clinical_h=raw.clinical_h,
                     aval_h=raw.aval_h,
                     destination=raw.destination,
-                    u_effect=float(rng.random()),
+                    u_effect=u_effect,
+                    u_signal=u_signal,
+                    u_host=u_host,
                 )
             )
     cap = np.tile(np.asarray(capacity, dtype=np.int64)[:, None], (1, hours))
     for unit, start, end, beds in closures:
         lo, hi = warmup_h + start, min(hours, warmup_h + end)
         cap[unit, lo:hi] = np.maximum(1, cap[unit, lo:hi] - beds)
+    if len(clinical_median_h) != len(capacity):
+        raise ValueError("one clinical median per unit is required")
     return Episode(
-        tuple(tuple(h) for h in by_hour), cap, warmup_h, label, spec, initial, decision_end_h
+        tuple(tuple(h) for h in by_hour),
+        cap,
+        warmup_h,
+        label,
+        spec,
+        initial,
+        decision_end_h,
+        clinical_median_h,
     )
 
 
@@ -250,6 +288,14 @@ def _window(
     return records.window(lo, end), lo, 168 * (warmup_weeks + weeks)
 
 
+def _past_medians(records: RecordSet, start_h: int, cutoff_h: int | None) -> tuple[float, ...]:
+    """Unit clinical medians from stays completed before the episode start (or before an
+    earlier `cutoff_h`, e.g. the training cutoff): never from the replayed hours."""
+    if cutoff_h is not None and cutoff_h > start_h:
+        raise ValueError("clinical medians cannot use stays ending after the episode start")
+    return clinical_medians(records, before_h=start_h if cutoff_h is None else cutoff_h)
+
+
 def replay_episode(
     records: RecordSet,
     start_week: int,
@@ -257,10 +303,15 @@ def replay_episode(
     warmup_weeks: int = 0,
     tail_h: int = 0,
     seed: int = 0,
+    median_cutoff_h: int | None = None,
 ) -> Episode:
     """Exact replay of observed weeks from the observed state (abduction of every exogenous
-    term), optionally followed by `tail_h` hours under usual practice."""
+    term), optionally followed by `tail_h` hours under usual practice.
+
+    Unit clinical medians use stays completed before the episode start, or before
+    `median_cutoff_h` (an hour of `records`, at most the episode start) when given."""
     window, lo, decision_end = _window(records, start_week, weeks, warmup_weeks, tail_h)
+    medians = _past_medians(records, lo, median_cutoff_h)
     rng = np.random.default_rng(seed)
     spec = {"source": "replay", "start_week": start_week, "weeks": weeks, "tail_h": tail_h}
     return _episode(
@@ -271,6 +322,7 @@ def replay_episode(
         rng,
         f"replay:w{start_week}+{weeks}",
         spec,
+        medians,
         initial=snapshot(records, lo, rng),
         decision_end_h=decision_end,
     )
@@ -284,10 +336,12 @@ def stressed_replay(
     warmup_weeks: int = 0,
     tail_h: int = 0,
     seed: int = 0,
+    median_cutoff_h: int | None = None,
 ) -> Episode:
     """Observed weeks under an explicit stress; downstream delays of the patients already
-    present are scaled too."""
+    present are scaled too. Clinical medians as in `replay_episode` (past, unperturbed)."""
     window, lo, decision_end = _window(records, start_week, weeks, warmup_weeks, tail_h)
+    medians = _past_medians(records, lo, median_cutoff_h)
     rng = np.random.default_rng(seed)
     warmup = 168 * warmup_weeks
     initial = snapshot(records, lo, rng, perturbation.aval_scale)
@@ -306,6 +360,7 @@ def stressed_replay(
         rng,
         f"replay:{perturbation.family}",
         spec,
+        medians,
         perturbation.closures,
         initial,
         decision_end,
@@ -321,7 +376,8 @@ def bootstrap_episode(
     last_week: int | None = None,
 ) -> Episode:
     """Observed weeks drawn with replacement after the burn-in (and before `last_week`),
-    started from the observed state at the first drawn week, then perturbed."""
+    started from the observed state at the first drawn week, then perturbed. `records` are
+    training records: the unit clinical medians come from all their completed stays."""
     perturbation = perturbation or Perturbation()
     total = weeks + warmup_weeks
     high = records.weeks if last_week is None else last_week
@@ -344,6 +400,7 @@ def bootstrap_episode(
         rng,
         f"bootstrap:{perturbation.family}",
         spec,
+        clinical_medians(records),
         perturbation.closures,
         initial,
     )
@@ -362,7 +419,8 @@ def parametric_episode(
     initial: tuple[InitialPatient, ...] = (),
 ) -> Episode:
     """Generate from aggregates only (usable outside the enclave). Without an `initial`
-    census the hospital starts empty: use several warm-up weeks then."""
+    census the hospital starts empty: use several warm-up weeks then. The unit clinical
+    medians are the calibration's (training aggregates)."""
     perturbation = perturbation or Perturbation()
     total = weeks + warmup_weeks
     hours, warmup = 168 * total, 168 * warmup_weeks
@@ -392,6 +450,7 @@ def parametric_episode(
         rng,
         f"parametric:{perturbation.family}",
         spec,
+        calibration.clinical_median_h,
         perturbation.closures,
         initial,
     )
