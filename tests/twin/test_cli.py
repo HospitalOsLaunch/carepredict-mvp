@@ -29,8 +29,8 @@ def test_demo_chain_writes_report_without_identifiers(tmp_path: Path) -> None:
     assert report["status"] == "PROTOTYPE_UNVALIDATED"
     assert set(report["training"]) == {"hybride_rl_sdpo", "grpo"}
     assert report["interpretable"] == report["fidelity"]["pass"]
-    assert report["held_out_real_weeks"]["baseline"] == "regle_hebergement"
-    assert set(report["misspecification"]) and set(report["tuned_baselines"])
+    assert report["held_out_real_weeks"]["baseline"] == "meilleure_regle"
+    assert set(report["misspecification"]) and set(report["rules"]["families"])
     text = (results / "report.md").read_text() + (results / "calibration.json").read_text()
     assert "SEJ" not in text and "UF21" not in text
     pseudo = (work / "pseudonymise" / "sejours.csv").read_text()

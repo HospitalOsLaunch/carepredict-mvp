@@ -1,17 +1,18 @@
-"""Digital twin with hybrid RL + SDPO: demo-export, pseudonymize, calibrate, train, demo."""
+"""Digital twin with hybrid RL + SDPO: demo-export, pseudonymize, calibrate, train, demo and
+the preregistered multi-site campaign."""
 
 from __future__ import annotations
 
 import argparse
 import json
-import secrets
 import sys
 from pathlib import Path
 
 from .calibrate import calibrate, to_records
 from .contract import ContractError, load_export, parse_instant, require_pseudonymized, write_export
-from .demo_export import generate
-from .pipeline import PipelineConfig, run
+from .demo_export import PROFILES, generate
+from .pipeline import PREREGISTERED_VARIANTS, CampaignConfig, PipelineConfig, demo_chain, run
+from .pipeline import run_campaign as campaign_run
 from .pseudonymize import PseudonymizationPolicy, Pseudonymizer, load_key
 from .sdpo import SDPOConfig
 
@@ -47,6 +48,10 @@ def _calibrate(args: argparse.Namespace) -> None:
     print(str(args.output))
 
 
+def _floats(text: str) -> tuple[float, ...]:
+    return tuple(float(v) for v in text.split(",") if v.strip())
+
+
 def _sdpo_config(args: argparse.Namespace) -> SDPOConfig:
     return SDPOConfig(
         iterations=args.iterations,
@@ -56,7 +61,7 @@ def _sdpo_config(args: argparse.Namespace) -> SDPOConfig:
         group_size=args.group_size,
         rl_weight=args.rl_weight,
         divergence=args.divergence,
-        seed=args.seed,
+        seed=getattr(args, "seed", 0),
     )
 
 
@@ -67,7 +72,8 @@ def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
         parametric_share=args.parametric_share,
         variants=tuple(v for v in args.variants.split(",") if v),
         oracle_episodes=args.oracle_episodes,
-        seed=args.seed,
+        outlier_weight_grid=_floats(args.outlier_weights),
+        seed=getattr(args, "seed", 0),
     )
 
 
@@ -79,29 +85,39 @@ def _train(args: argparse.Namespace) -> None:
 def _demo(args: argparse.Namespace) -> None:
     """Whole chain on the synthetic stand-in, with a throwaway key."""
     work: Path = args.workdir
-    if work.exists() and any(work.iterdir()):
-        raise FileExistsError(work)
-    raw, pseudo = work / "brut_enclave", work / "pseudonymise"
-    print(json.dumps(generate(raw, weeks=args.weeks, seed=args.seed)))
-    key = work / "enclave_cle.bin"
-    key.write_bytes(secrets.token_hex(32).encode())
-    key.chmod(0o600)
-    export = load_export(raw / "sejours.csv", raw / "capacite.csv")
-    result, report = Pseudonymizer(load_key(key), "site-demo", PseudonymizationPolicy()).apply(
-        export
+    demo_chain(
+        work,
+        _sdpo_config(args),
+        _pipeline_config(args),
+        weeks=args.weeks,
+        seed=args.seed,
+        profile=args.profile,
     )
-    write_export(result, pseudo)
-    (pseudo / "pseudonymisation.json").write_text(json.dumps(report, indent=1) + "\n")
-    run(pseudo, work / "resultats", _sdpo_config(args), _pipeline_config(args))
     print(str(work / "resultats" / "report.md"))
 
 
-def _training_arguments(parser: argparse.ArgumentParser) -> None:
+def _campaign(args: argparse.Namespace) -> None:
+    """Preregistered campaign: (profile, seed) clusters in parallel, then pooled."""
+    profiles = tuple(v.strip() for v in args.profiles.split(",") if v.strip())
+    seeds = tuple(int(v) for v in args.seeds.split(",") if v.strip())
+    config = CampaignConfig(profiles=profiles, seeds=seeds, weeks=args.weeks, jobs=args.jobs)
+    campaign_run(args.workdir, config, _sdpo_config(args), _pipeline_config(args))
+    print(str(args.workdir / "campaign.md"))
+
+
+def _training_arguments(
+    parser: argparse.ArgumentParser,
+    test_weeks: int = 4,
+    outlier_weights: str = "",
+    seed: bool = True,
+) -> None:
+    """Training and evaluation options; defaults follow the preregistration (12 iterations x
+    4 episodes, groups of 6, 72 h counterfactual horizon, feedback every 6 h)."""
     parser.add_argument("--iterations", type=int, default=12)
     parser.add_argument("--episodes", type=int, default=4)
-    parser.add_argument("--feedback-every", type=int, default=3)
-    parser.add_argument("--horizon", type=int, default=24)
-    parser.add_argument("--test-weeks", type=int, default=4)
+    parser.add_argument("--feedback-every", type=int, default=6)
+    parser.add_argument("--horizon", type=int, default=72)
+    parser.add_argument("--test-weeks", type=int, default=test_weeks)
     parser.add_argument(
         "--tail", type=int, default=72, help="hours of usual practice after each test window"
     )
@@ -112,10 +128,17 @@ def _training_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--divergence", choices=("reverse_kl", "jsd"), default="reverse_kl")
     parser.add_argument(
         "--variants",
-        default="grpo,sdpo_pur,sc_sdpo,indice_complet",
-        help="comma-separated ablations trained next to the hybrid (empty for none)",
+        default=",".join(PREREGISTERED_VARIANTS),
+        help="comma-separated variants trained next to the hybrid (empty for none; "
+        "indice_complet is an opt-in v1 ablation)",
     )
-    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument(
+        "--outlier-weights",
+        default=outlier_weights,
+        help="comma-separated hosting weights of the S4 sensitivity (empty to skip)",
+    )
+    if seed:
+        parser.add_argument("--seed", type=int, default=0)
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -126,7 +149,8 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--output", type=Path, required=True)
     p.add_argument("--weeks", type=int, default=16)
     p.add_argument("--seed", type=int, default=7)
-    p.set_defaults(func=lambda a: print(json.dumps(generate(a.output, a.weeks, a.seed))))
+    p.add_argument("--profile", choices=sorted(PROFILES), default="A", help="site profile")
+    p.set_defaults(func=lambda a: print(json.dumps(generate(a.output, a.weeks, a.seed, a.profile))))
 
     p = sub.add_parser("pseudonymize", help="keyed pseudonymization (inside the enclave)")
     p.add_argument("--stays", type=Path, required=True)
@@ -157,8 +181,18 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("demo", help="whole chain on the synthetic stand-in")
     p.add_argument("--workdir", type=Path, required=True)
     p.add_argument("--weeks", type=int, default=16)
+    p.add_argument("--profile", choices=sorted(PROFILES), default="A", help="site profile")
     _training_arguments(p)
     p.set_defaults(func=_demo)
+
+    p = sub.add_parser("campaign", help="preregistered multi-site campaign (bench v2)")
+    p.add_argument("--workdir", type=Path, required=True)
+    p.add_argument("--profiles", default="A,B,C", help="comma-separated site profiles")
+    p.add_argument("--seeds", default="0,1,2", help="comma-separated seeds")
+    p.add_argument("--weeks", type=int, default=30, help="weeks per synthetic export")
+    p.add_argument("--jobs", type=int, default=4, help="clusters run in parallel")
+    _training_arguments(p, test_weeks=11, outlier_weights="2,6,12", seed=False)
+    p.set_defaults(func=_campaign)
 
     args = parser.parse_args(argv)
     try:

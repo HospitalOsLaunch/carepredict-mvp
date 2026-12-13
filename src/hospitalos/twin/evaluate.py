@@ -1,11 +1,12 @@
 """Offline evaluation: twin fidelity on held-out real weeks, paired policy comparison,
-robustness to misspecified twin hypotheses and alignment with twin counterfactuals."""
+robustness to misspecified twin hypotheses, alignment with twin counterfactuals, the rollout
+oracle, and the statistics pooled over clusters (Student interval, Holm correction)."""
 
 from __future__ import annotations
 
 import math
 from collections.abc import Callable, Mapping
-from dataclasses import replace
+from dataclasses import fields, replace
 from typing import Any
 
 import numpy as np
@@ -14,11 +15,33 @@ from numpy.typing import NDArray
 from .augment import Episode
 from .calibrate import RecordSet, observed_occupancy
 from .contract import PROVENANCES
-from .env import DigitalTwin, Policy, TwinConfig, TwinState, counterfactual_returns, usual_practice
+from .env import (
+    TOTALS,
+    DigitalTwin,
+    Policy,
+    TwinConfig,
+    TwinState,
+    counterfactual_returns,
+    usual_practice,
+)
 from .policy import SoftmaxPolicy, action_types, features
 
 PolicyFactory = Callable[[DigitalTwin], Policy]
-METRICS = ("ed_wait_h", "outliers", "cancellations", "surge_bed_h", "aval_bed_h", "expedites")
+# per-episode metrics of a paired block; downstream-request counters only where the twin has them
+METRICS = tuple(
+    metric
+    for metric in (
+        "ed_wait_h",
+        "outliers",
+        "cancellations",
+        "surge_bed_h",
+        "aval_bed_h",
+        "expedites",
+        "requests",
+        "requests_effective",
+    )
+    if metric in TOTALS
+)
 PROGRAMME = PROVENANCES.index("programme")
 # two-sided 97.5 % Student quantiles, df = 1..30
 T975 = (
@@ -28,12 +51,33 @@ T975 = (
 )  # fmt: skip
 # Alternative twin hypotheses: a policy trained under the base twin is re-evaluated under
 # each one without retraining (does its benefit survive a wrong action-effect model?).
+# An entry applies only if every key is a `TwinConfig` field (see `applicable_overrides`).
 MISSPECIFICATIONS: dict[str, dict[str, Any]] = {
     "hebergement_couteux": {"outlier_los_factor": 1.4},
     "aval_peu_efficace": {"expedite_success": 0.3, "expedite_hours": 12},
     "aval_tres_efficace": {"expedite_success": 0.9, "expedite_hours": 36},
     "lits_supp_moins_chers": {"w_surge_h": 0.1},
+    # preregistration S5 (bench v2 hypotheses)
+    "orientation_peu_fiable": {"orientation_accuracy": 0.6},
+    "offre_conservee": {"offer_held": True},
 }
+
+
+def applicable_overrides(
+    entries: Mapping[str, Mapping[str, Any]], target: type[Any]
+) -> tuple[dict[str, dict[str, Any]], dict[str, list[str]]]:
+    """Split override entries into those whose keys are all fields of the dataclass `target`
+    and the others, reported with their unknown keys instead of failing or being dropped."""
+    known = {f.name for f in fields(target)}
+    applied: dict[str, dict[str, Any]] = {}
+    skipped: dict[str, list[str]] = {}
+    for name, overrides in entries.items():
+        unknown = sorted(set(overrides) - known)
+        if unknown:
+            skipped[name] = unknown
+        else:
+            applied[name] = dict(overrides)
+    return applied, skipped
 
 
 def census_trace(twin: DigitalTwin, policy: Policy = usual_practice) -> NDArray[np.int64]:
@@ -88,6 +132,90 @@ def t_interval(values: NDArray[np.float64]) -> tuple[float | None, float | None]
     return float(values.mean() - half), float(values.mean() + half)
 
 
+def _betacf(a: float, b: float, x: float) -> float:
+    """Continued fraction of the incomplete beta function (modified Lentz)."""
+    tiny, qab, qap, qam = 1e-300, a + b, a + 1.0, a - 1.0
+    c, d = 1.0, 1.0 - qab * x / qap
+    d = 1.0 / (d if abs(d) > tiny else tiny)
+    h = d
+    for m in range(1, 400):
+        m2 = 2 * m
+        for numerator in (
+            m * (b - m) * x / ((qam + m2) * (a + m2)),
+            -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2)),
+        ):
+            d = 1.0 + numerator * d
+            d = 1.0 / (d if abs(d) > tiny else tiny)
+            c = 1.0 + numerator / c
+            c = c if abs(c) > tiny else tiny
+            h *= d * c
+        if abs(d * c - 1.0) < 1e-15:
+            break
+    return h
+
+
+def regularized_beta(a: float, b: float, x: float) -> float:
+    """I_x(a, b), the regularized incomplete beta function."""
+    if not 0.0 <= x <= 1.0:
+        raise ValueError("x must lie in [0, 1]")
+    if x in (0.0, 1.0):
+        return x
+    log_front = (
+        math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b)
+        + a * math.log(x) + b * math.log1p(-x)
+    )  # fmt: skip
+    if x < (a + 1.0) / (a + b + 2.0):
+        return math.exp(log_front) * _betacf(a, b, x) / a
+    return 1.0 - math.exp(log_front) * _betacf(b, a, 1.0 - x) / b
+
+
+def student_p_value(t: float, df: int) -> float:
+    """Two-sided p-value of a Student statistic: P(|T_df| >= |t|) = I_{df/(df+t^2)}(df/2, 1/2)."""
+    if df < 1:
+        raise ValueError("at least one degree of freedom")
+    return regularized_beta(df / 2.0, 0.5, df / (df + t * t))
+
+
+def cluster_test(values: list[float] | NDArray[np.float64]) -> dict[str, Any]:
+    """Mean over clusters, 95 % Student interval (n - 1 degrees of freedom) and two-sided
+    p-value of a zero mean. The cluster mean is the statistical unit; with fewer than two
+    clusters, or no spread, the interval or the p-value is undefined (None)."""
+    x = np.asarray(values, dtype=np.float64)
+    n = len(x)
+    low, high = t_interval(x)
+    sd = float(x.std(ddof=1)) if n >= 2 else None
+    p_value = None
+    if sd is not None and sd > 0:
+        p_value = student_p_value(float(x.mean()) / (sd / math.sqrt(n)), n - 1)
+    return {
+        "clusters": n,
+        "mean": float(x.mean()) if n else None,
+        "sd": sd,
+        "ci95": [low, high],
+        "p_value": p_value,
+        "values": x.tolist(),
+    }
+
+
+def holm(p_values: Mapping[str, float | None], alpha: float = 0.05) -> dict[str, dict[str, Any]]:
+    """Holm step-down correction over a family of hypotheses (family-wise error alpha).
+
+    Adjusted p of the i-th smallest p (1-based): max over j <= i of min(1, (m - j + 1) p_j);
+    a hypothesis is rejected when its adjusted p is <= alpha. A missing p-value (undefined
+    test) counts in the family as p = 1, so it can never make another test easier to pass.
+    Ties are ordered by name, which does not change the adjusted values."""
+    m = len(p_values)
+    ordered = sorted(
+        p_values.items(), key=lambda item: (1.0 if item[1] is None else item[1], item[0])
+    )
+    out: dict[str, dict[str, Any]] = {}
+    running = 0.0
+    for rank, (name, p) in enumerate(ordered):
+        running = max(running, min(1.0, (m - rank) * (1.0 if p is None else p)))
+        out[name] = {"p_value": p, "p_holm": running, "reject": running <= alpha}
+    return out
+
+
 def paired_evaluation(
     episodes: list[Episode],
     policies: Mapping[str, PolicyFactory],
@@ -98,8 +226,10 @@ def paired_evaluation(
     """Each policy on each episode with identical exogenous draws; deltas paired by episode.
     Policies act until the episode's decision end, usual practice runs the tail.
 
-    `baseline` names a second comparator (the strongest simple rule): a learned policy is
-    only worth its complexity if its paired delta against that rule excludes zero."""
+    `baseline` names a second comparator (the best tuned rule): a learned policy is only
+    worth its complexity if its paired delta against that rule excludes zero. Every metric
+    keeps its per-episode values (episode order of `episode_labels`), so that any pooled or
+    paired analysis can be recomputed exactly from the report."""
     totals: dict[str, list[dict[str, float]]] = {name: [] for name in policies}
     for episode in episodes:
         for name, factory in policies.items():
@@ -110,6 +240,7 @@ def paired_evaluation(
             totals[name].append(state.totals)
     summary: dict[str, Any] = {
         "episodes": len(episodes),
+        "episode_labels": [episode.label for episode in episodes],
         "reference": reference,
         "baseline": baseline if baseline in totals else None,
         "policies": {},
@@ -120,6 +251,7 @@ def paired_evaluation(
             values = np.asarray([row[metric] for row in rows])
             delta = values - np.asarray([row[metric] for row in totals[reference]])
             entry[metric] = {
+                "per_episode": values.tolist(),
                 "mean": float(values.mean()),
                 "delta_vs_reference": float(delta.mean()),
                 "delta_ci95": list(t_interval(delta)),
@@ -137,15 +269,22 @@ def sensitivity(
     episodes: list[Episode],
     policies: Mapping[str, PolicyFactory],
     config: TwinConfig,
-    alternatives: Mapping[str, dict[str, Any]] = MISSPECIFICATIONS,
+    alternatives: Mapping[str, Mapping[str, Any]] = MISSPECIFICATIONS,
+    baseline: str | None = None,
 ) -> dict[str, Any]:
-    """Paired evaluation of fixed policies under each alternative twin hypothesis."""
+    """Paired evaluation of fixed policies under each alternative twin hypothesis. Entries
+    must be applicable to `TwinConfig` (filter them first with `applicable_overrides`)."""
+    applied, skipped = applicable_overrides(alternatives, TwinConfig)
+    if skipped:
+        raise ValueError(f"overrides with unknown TwinConfig fields: {skipped}")
     return {
         name: {
             "overrides": overrides,
-            **paired_evaluation(episodes, policies, replace(config, **overrides)),
+            **paired_evaluation(
+                episodes, policies, replace(config, **overrides), baseline=baseline
+            ),
         }
-        for name, overrides in alternatives.items()
+        for name, overrides in applied.items()
     }
 
 
@@ -173,22 +312,25 @@ def causal_alignment(
     config: TwinConfig,
     every_h: int = 6,
     horizon_h: int = 24,
+    continuation: PolicyFactory | None = None,
 ) -> dict[str, Any]:
     """On held-out states visited under usual practice: does the policy rank actions like
-    their twin counterfactual effects, and what does its choice cost against the best one?
+    their twin counterfactual effects (each action followed by `continuation`, usual practice
+    by default), and what does its choice cost against the best one?
 
     Caveat: distilled variants are trained to match exactly this target on other states;
     a higher score shows they generalize their target, not that their decisions are better."""
     rank_corr, top1, regret, regret_none = [], [], [], []
     for episode in episodes:
         twin = DigitalTwin(episode, config)
+        follow = usual_practice if continuation is None else continuation(twin)
         kinds = action_types(twin)
         state: TwinState = twin.reset()
         start = state.t
         while state.t < min(episode.decision_end, episode.hours - horizon_h):
             mask = twin.mask(state)
             if (state.t - start) % every_h == 0 and mask.sum() > 2:
-                q = counterfactual_returns(twin, state, horizon_h)
+                q = counterfactual_returns(twin, state, horizon_h, follow)
                 logits = policy.logits(features(twin, state), kinds)
                 feasible = np.flatnonzero(mask)
                 value = spearman(logits[feasible], q[feasible])
@@ -210,15 +352,23 @@ def causal_alignment(
     }
 
 
-def oracle(horizon_h: int = 24) -> PolicyFactory:
-    """One-step counterfactual lookahead with the twin at every hour, usual practice after.
-    A strong reference, not an upper bound: it is myopic and ignores its own future actions."""
+def oracle(horizon_h: int = 24, base: PolicyFactory | None = None) -> PolicyFactory:
+    """Rollout policy (Bertsekas): at every hour, a one-step lookahead over all feasible
+    actions with the twin, each followed by the `base` policy (usual practice by default)
+    for the rest of `horizon_h` hours; the best action is played (first one on ties).
+
+    Not an upper bound. Because the twin is deterministic given its exogenous draws and the
+    base policies are functions of the state, the rollout is at least as good as `base` when
+    the horizon reaches the episode end (cost improvement); with a truncated horizon it is
+    a strong reference without that guarantee."""
 
     def factory(twin: DigitalTwin) -> Policy:
+        follow = usual_practice if base is None else base(twin)
+
         def act(state: TwinState) -> int:
             if twin.mask(state).sum() == 1:
                 return 0
-            return int(np.nanargmax(counterfactual_returns(twin, state, horizon_h)))
+            return int(np.nanargmax(counterfactual_returns(twin, state, horizon_h, follow)))
 
         return act
 

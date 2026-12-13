@@ -4,6 +4,12 @@ NOT real data. It imitates the shape of an E2 level-B extraction (local identifi
 Europe/Paris timestamps with minutes, a few malformed rows) and is produced by a placement
 process deliberately different from the twin's (random hosting thresholds, partial hosting
 acceptance), so that the fidelity check is not tautological.
+
+Site profiles (preregistered bench v2): A is the reference site; B is smaller with longer
+downstream delays; C is larger with more elective admissions. B and C scale beds, arrivals
+and delays of A, with arrival scales chosen so that occupancy stays close to A's (about 90 %).
+Profile A draws exactly the same random numbers as before profiles existed, so its export is
+byte-identical for a given seed.
 """
 
 from __future__ import annotations
@@ -12,6 +18,7 @@ import csv
 import datetime as dt
 import heapq
 import json
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -47,12 +54,74 @@ DIURNAL = np.array(
 WEEKDAY = np.array([1.12, 1.03, 1.0, 1.0, 1.02, 0.92, 0.91])
 
 
-def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
+@dataclass(frozen=True)
+class SiteProfile:
+    """Multipliers applied to the reference site A (1.0 everywhere for A)."""
+
+    label: str
+    description: str
+    bed_scale: float = 1.0
+    unscheduled_scale: float = 1.0  # emergency and transfer arrivals
+    elective_scale: float = 1.0
+    aval_scale: float = 1.0  # downstream delay after the medical discharge decision
+
+
+PROFILES = {
+    "A": SiteProfile("A", "profil actuel"),
+    # 0.7 x beds and 1.5 x downstream delays: arrivals scaled down to keep occupancy near A's
+    "B": SiteProfile(
+        "B",
+        "plus petit, aval plus long",
+        bed_scale=0.7,
+        unscheduled_scale=0.62,
+        elective_scale=0.62,
+        aval_scale=1.5,
+    ),
+    # 1.4 x beds and 1.5 x elective volume: emergency arrivals scaled to keep occupancy
+    "C": SiteProfile(
+        "C",
+        "plus grand, plus de programmé",
+        bed_scale=1.4,
+        unscheduled_scale=1.36,
+        elective_scale=1.5,
+    ),
+}
+
+
+def site_units(
+    profile: SiteProfile,
+) -> tuple[tuple[str, int, float, float, float, dict[str, float]], ...]:
+    """Units of a profile: code, beds, ED arrivals/h, electives/weekday, clinical median,
+    destination mix. Bed counts stay distinct so that unit order (by capacity) does not
+    depend on the pseudonymization key."""
+    units = tuple(
+        (
+            code,
+            round(beds * profile.bed_scale),
+            rate * profile.unscheduled_scale,
+            elective * profile.elective_scale,
+            median,
+            destinations,
+        )
+        for code, beds, rate, elective, median, destinations in UNITS
+    )
+    if len({beds for _, beds, *_ in units}) != len(units):
+        raise ValueError("bed counts of a profile must be distinct")
+    return units
+
+
+def generate(
+    output: Path, weeks: int = 16, seed: int = 7, profile: str = "A"
+) -> dict[str, int | str]:
+    if profile not in PROFILES:
+        raise ValueError(f"unknown site profile {profile!r} (expected one of {sorted(PROFILES)})")
+    site = PROFILES[profile]
+    units = site_units(site)
     rng = np.random.default_rng(seed)
     # a Monday at midnight standard time (01:00 summer time), the grid of the twin
     start = dt.datetime(2025, 9, 1, tzinfo=dt.timezone(dt.timedelta(hours=1)))
     hours = 168 * weeks
-    exits: list[list[int]] = [[] for _ in UNITS]  # heap of exit hours per unit
+    exits: list[list[int]] = [[] for _ in units]  # heap of exit hours per unit
     queue: list[tuple[int, int, int, float, int, str, int]] = []
     rows: list[list[str]] = []
     pid = 0
@@ -64,16 +133,16 @@ def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
     def free(u: int, hour: int) -> int:
         while exits[u] and exits[u][0] <= hour:
             heapq.heappop(exits[u])
-        return UNITS[u][1] - len(exits[u])
+        return units[u][1] - len(exits[u])
 
     def admit(u_req: int, u_host: int, arrival: int, hour: int, prov: str, clinical: int) -> None:
         nonlocal pid
-        code, *_rest, destinations = UNITS[u_req]
+        code, *_rest, destinations = units[u_req]
         names = list(destinations)
         dest = str(rng.choice(names, p=[destinations[n] for n in names]))
         if u_host != u_req:
             clinical = int(clinical * 1.1)
-        aval = max(0, int(rng.lognormal(np.log(AVAL_MEDIAN_H[dest]), 0.7)))
+        aval = max(0, int(rng.lognormal(np.log(AVAL_MEDIAN_H[dest] * site.aval_scale), 0.7)))
         decision, exit_ = hour + clinical, hour + clinical + aval
         heapq.heappush(exits[u_host], exit_)
         pid += 1
@@ -82,19 +151,19 @@ def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
         known_exit = stamp(exit_, m) if exit_ < hours else ""
         known_decision = stamp(decision, m) if decision < hours else ""
         rows.append(
-            [f"SEJ{pid:07d}", code, UNITS[u_host][0], prov, stamp(arrival, m), stamp(hour, m),
+            [f"SEJ{pid:07d}", code, units[u_host][0], prov, stamp(arrival, m), stamp(hour, m),
              known_exit, dest, known_decision]
         )  # fmt: skip
 
     for hour in range(hours):
         day, hod = divmod(hour, 24)
         weekday = day % 7
-        for u, (_code, _beds, rate, elective, median, _d) in enumerate(UNITS):
+        for u, (_code, _beds, rate, elective, median, _d) in enumerate(units):
             lam = rate * DIURNAL[hod] * WEEKDAY[weekday]
             for _ in range(int(rng.poisson(lam))):
                 clinical = max(2, int(rng.lognormal(np.log(median), 0.6)))
                 queue.append((hour, u, clinical, float(rng.uniform(3, 9)), 0, "urgences", 0))
-            if rng.random() < 0.01:
+            if rng.random() < 0.01 * site.unscheduled_scale:
                 clinical = max(2, int(rng.lognormal(np.log(median), 0.6)))
                 queue.append((hour, u, clinical, float(rng.uniform(3, 9)), 0, "transfert", 0))
             if weekday < 5 and 8 <= hod < 11:
@@ -109,7 +178,7 @@ def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
                 admit(u, u, arrival, hour, prov, clinical)
                 continue
             if hour - arrival >= threshold and rng.random() < 0.7:
-                others = [v for v in range(len(UNITS)) if v != u and free(v, hour) > 0]
+                others = [v for v in range(len(units)) if v != u and free(v, hour) > 0]
                 if others:
                     host = max(others, key=lambda v: free(v, hour))
                     admit(u, host, arrival, hour, prov, clinical)
@@ -129,11 +198,12 @@ def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
     with (output / "capacite.csv").open("w", newline="", encoding="utf-8") as handle:
         writer = csv.writer(handle)
         writer.writerow(CAPACITY_REQUIRED)
-        writer.writerows((code, beds) for code, beds, *_ in UNITS)
+        writer.writerows((code, beds) for code, beds, *_ in units)
     extraction_end = (start + dt.timedelta(hours=hours)).isoformat()
     (output / "extraction.json").write_text(json.dumps({"extraction_end": extraction_end}) + "\n")
     manifest = {
         "nature": "synthetic_stand_in_not_real_data",
+        "profile": asdict(site),
         "weeks": weeks,
         "seed": seed,
         "stays": len(rows),
@@ -142,4 +212,4 @@ def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
         "still_waiting_at_end": len(queue),
     }
     (output / "MANIFEST.json").write_text(json.dumps(manifest, indent=1) + "\n")
-    return {"stays": len(rows), "malformed_rows": malformed}
+    return {"profile": profile, "stays": len(rows), "malformed_rows": malformed}
