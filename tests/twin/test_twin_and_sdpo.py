@@ -161,7 +161,14 @@ def test_short_training_improves_counterfactual_ranking(records: RecordSet) -> N
     def factory(rng: np.random.Generator) -> Episode:
         return bootstrap_episode(train, rng, weeks=1)
 
-    config = SDPOConfig(iterations=3, episodes_per_iteration=2, rollout_hours=96, seed=1)
+    config = SDPOConfig(
+        iterations=3,
+        episodes_per_iteration=2,
+        rollout_hours=96,
+        horizon_h=24,  # the budget of this smoke check is too small for the 72-hour default
+        feedback_every_h=3,
+        seed=1,
+    )
     result = train_sdpo(factory, TwinConfig(), config)
     assert len(result.history) == 3 and result.branch_hours > 0
     test = [replay_episode(records, w, 1) for w in (records.weeks - 2, records.weeks - 1)]
