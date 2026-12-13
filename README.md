@@ -91,9 +91,10 @@ Les world models et la prévision restent de la R&D, derrière l'interface du pl
   direct, en synthétique (`docs/howm_int1/RAPPORT_INT1.md`).
 - **Jumeau numérique + SDPO** : séjours pseudonymisés (HMAC, décalage de dates), augmentation
   ancrée sur les semaines observées, contrefactuels appariés, distillation d'un professeur guidé par
-  des indices privilégiés ; démontré sur un export de substitution seulement. Après revue critique,
-  aucune variante apprise (hybride, GRPO, SDPO) ne bat une règle d'hébergement à un seuil réglé
-  (écarts appariés dans les IC 95 %, trois graines) (`docs/twin/README.md`).
+  des indices privilégiés ; démontré sur des exports de substitution seulement. Banc v2
+  préenregistré (levier d'aval à effet différé, 9 grappes, deux revues hostiles) : l'hybride
+  RL + SDPO fait moins bien que la meilleure règle réglée, Δ = −10,4 [−20,7 ; −0,05] par semaine
+  de test, soit un ÉCHEC du critère (`docs/twin/BANC_V2.md`).
 - **Correctifs du 23 novembre** sur les campagnes de filtrage (`docs/research/CORRECTIFS_2026-11-23.md`).
 
 L'ancien README (CarePredict) est archivé dans `docs/carepredict/README_CAREPREDICT_2026-10.md`.

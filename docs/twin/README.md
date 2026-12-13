@@ -7,12 +7,19 @@ aucune commande et ne prend aucune décision clinique.
 
 Code : `src/hospitalos/twin/` · tests : `tests/twin/` · CI : `.github/workflows/digital-twin.yml`.
 
-**Conclusion actuelle, après revue critique** : la chaîne est saine et le jumeau reproduit
-l'export de substitution (recensement à 1,5 % près). En revanche, **aucune variante apprise
-(hybride RL + SDPO, GRPO, SDPO pur, SC-SDPO, indice complet) ne bat une règle à un seul paramètre**,
-« héberger la tête de file après 1 h », réglée sur les semaines d'apprentissage. Les écarts appariés
-contre cette règle restent dans les IC 95 % sur les trois graines. Les résultats publiés avant la
-revue étaient faussés par une fuite d'information et par un état initial tronqué (voir ci-dessous).
+**Conclusion actuelle (banc v2, campagne préenregistrée, décembre 2026)** : sur un banc qui ajoute
+un levier à effet différé (demande d'aval anticipée sous orientation incertaine), l'hybride
+RL + SDPO fait **moins bien que la meilleure règle simple réglée** : Δ = −10,4 [−20,7 ; −0,05]
+patient-heures équivalentes par semaine de test, 9 grappes (3 profils de site × 3 graines). C'est un
+**ÉCHEC** du critère préenregistré. La distillation et l'apprentissage des poids d'indices
+n'apportent rien de mesurable. L'horizon contrefactuel préenregistré de 72 h ne voit qu'une petite
+partie de l'effet du levier différé : ce verdict ne dit donc pas que l'anticipation est sans
+valeur. Détails, boucle d'agents, revues hostiles et limites : [`BANC_V2.md`](BANC_V2.md).
+
+Les sections ci-dessous décrivent la chaîne et le **banc v1** (historique). Sur le banc v1, aucune
+variante apprise ne battait la règle à un paramètre « héberger la tête de file après 1 h » ; les
+résultats publiés avant la première revue étaient faussés par une fuite d'information et par un état
+initial tronqué.
 
 ## Objectif
 
@@ -21,7 +28,7 @@ Entraîner une politique d'aide à la décision (lits, aval, hébergement) à ra
 rien ? ». Le raisonnement repose sur un jumeau numérique ancré dans des séjours réels pseudonymisés,
 puis augmentés. La politique distillée n'a plus besoin du jumeau au moment de la décision.
 
-## Revue critique (posture : chercheur ML senior hostile) et correctifs appliqués
+## Revue critique du banc v1 (posture : chercheur ML senior hostile) et correctifs appliqués
 
 Classement par gravité. Les correctifs de code sont couverts par `tests/twin/`, surtout
 `test_review_fixes.py`.
@@ -251,7 +258,7 @@ pour KL inverse et JSD et pour λ ∈ {0 ; 0,5 ; 1}.
   une référence forte, pas une borne.
 - **Ablations** : `grpo` (retour scalaire seul), `sdpo_pur`, `sc_sdpo`, `indice_complet`.
 
-## Résultats sur l'export de substitution (après revue)
+## Résultats du banc v1 sur l'export de substitution (historique, après revue)
 
 Commande : `python -m hospitalos.twin demo --seed {0,1,2}` (16 semaines : 2 de préchauffage,
 9 d'apprentissage, 4 de test, 1 de queue ; 12 itérations × 4 épisodes augmentés ; ≈ 35 s par graine
@@ -338,13 +345,15 @@ Lecture :
 
 ## Prochaines étapes
 
-1. Avant tout site réel : un banc où une règle simple **ne suffit pas**. Par exemple des leviers à
-   effet différé (aval demandé tôt, effet 48 h plus tard), des arbitrages entre unités, et une
-   récompense qui pénalise réellement l'hébergement (coût de qualité fixé avec les équipes). Sinon,
-   SDPO n'a rien à apporter.
-2. Augmenter le nombre de semaines de test (8 à 12) ou rejouer plusieurs sites pour descendre le
-   plancher de bruit, et préenregistrer le critère : écart apparié contre la meilleure règle réglée,
-   IC excluant zéro.
+1. Fait (banc v2, `BANC_V2.md`) : levier à effet différé, 3 profils de site × 3 graines,
+   11 semaines de test, critère préenregistré contre la meilleure règle réglée. Résultat : ÉCHEC.
+   Pour une v3, préenregistrer un horizon et une queue qui couvrent l'effet du levier (≥ 168 h, ou
+   une valeur terminale des demandes en cours), un budget de demandes qui ne sature pas, et une
+   estimation de J sur une moitié du groupe distincte de celle qui construit l'indice (pour que β
+   puisse baisser).
+2. Remplacer la politique linéaire par une politique capable d'absorber l'amélioration du
+   déroulement (l'oracle clairvoyant fait +26 contre la règle, l'élève −11), ou planifier en ligne
+   sur des futurs simulés plutôt que distiller.
 3. Exécuter la chaîne dans l'enclave d'un partenaire sur un export réel de niveau B, après accord
    DPO et cadre MR-004 ; ne sortir que `calibration.json` et le rapport, après contrôle des petits
    effectifs. Ne lire les écarts de politique que si la porte de fidélité passe.
