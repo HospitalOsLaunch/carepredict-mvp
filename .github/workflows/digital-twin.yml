@@ -1,0 +1,39 @@
+name: digital-twin
+
+on:
+  pull_request:
+    paths:
+      - "src/hospitalos/twin/**"
+      - "tests/twin/**"
+      - "src/hospitalos/hybrid/source_contract.py"
+      - ".github/workflows/digital-twin.yml"
+  push:
+    branches: ["main"]
+
+jobs:
+  twin:
+    runs-on: ubuntu-24.04
+    env:
+      PYTHONPATH: src:.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install locked environment
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --require-hashes -r requirements.lock
+          python -m pip install --no-deps -e .
+      - name: Lint
+        run: |
+          python -m ruff check src/hospitalos/twin tests/twin
+          python -m ruff format --check src/hospitalos/twin tests/twin
+      - name: Type-check
+        run: python -m mypy --strict src/hospitalos/twin tests/twin
+      - name: Test
+        run: python -m pytest -q tests/twin
+      - name: Short end-to-end chain on the synthetic stand-in
+        run: >-
+          python -m hospitalos.twin demo --workdir runs/twin-demo --weeks 10
+          --iterations 3 --episodes 2 --test-weeks 2 --oracle-episodes 1

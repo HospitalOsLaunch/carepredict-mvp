@@ -80,6 +80,7 @@ restante : [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md).
 | `deploy/` | enveloppe de déploiement et compose de release | maintenu |
 | `src/hospitalos/{howm,howm2,howmint,bfrag*,p5}`, `scripts/int1`, `scripts/filter_*`, `scripts/plan48`, `evidence/` | **recherche** (world models, filtrage, campagnes gelées et leurs preuves) | gelé, non lint |
 | `src/hospitalos/{dynamics,encoders,training,eval}`, `rs_jepa/` | prévision CarePredict v2 (TS-JEPA, RSSM) | historique |
+| `src/hospitalos/twin` | **recherche** : jumeau numérique sur séjours pseudonymisés, apprentissage contrefactuel hybride RL + SDPO | maintenu, lint |
 
 ## Recherche
 
@@ -88,6 +89,9 @@ Les world models et la prévision restent de la R&D, derrière l'interface du pl
 - **Prévision de charge v2** : ne bat pas les références naïves (`docs/v2_findings.md`).
 - **World model INT-1** : +3,5 % d'attente face à la règle historique, +0,4 % face au meilleur modèle
   direct, en synthétique (`docs/howm_int1/RAPPORT_INT1.md`).
+- **Jumeau numérique + SDPO** : séjours pseudonymisés (HMAC, décalage de dates), augmentation
+  ancrée sur les semaines observées, contrefactuels appariés, distillation d'un professeur guidé par
+  des indices privilégiés ; démontré sur un export de substitution seulement (`docs/twin/README.md`).
 - **Correctifs du 23 novembre** sur les campagnes de filtrage (`docs/research/CORRECTIFS_2026-11-23.md`).
 
 L'ancien README (CarePredict) est archivé dans `docs/carepredict/README_CAREPREDICT_2026-10.md`.
