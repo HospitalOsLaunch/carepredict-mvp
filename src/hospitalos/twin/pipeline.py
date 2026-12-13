@@ -43,7 +43,14 @@ from .augment import (
     snapshot,
     stressed_replay,
 )
-from .calibrate import RecordSet, as_of, calibrate, to_records, usual_hosting_delay
+from .calibrate import (
+    RecordSet,
+    as_of,
+    calibrate,
+    hosting_delay_quantiles,
+    to_records,
+    usual_hosting_delay,
+)
 from .contract import (
     DESTINATIONS,
     StayExport,
@@ -52,7 +59,7 @@ from .contract import (
     write_export,
 )
 from .demo_export import PROFILES, generate
-from .env import DigitalTwin, Policy, TwinConfig, usual_practice
+from .env import DigitalTwin, Policy, TwinConfig, sample_effects, usual_practice
 from .evaluate import (
     MISSPECIFICATIONS,
     applicable_overrides,
@@ -65,7 +72,13 @@ from .evaluate import (
     sanitize,
     sensitivity,
 )
-from .policy import expert_rule, hosting_and_downstream_rule, hosting_rule
+from .policy import (
+    combined_rule,
+    expert_rule,
+    hosting_and_downstream_rule,
+    hosting_rule,
+    request_rule,
+)
 from .pseudonymize import PseudonymizationPolicy, Pseudonymizer, load_key
 from .sdpo import SDPOConfig, TrainingResult, train_sdpo
 
@@ -155,14 +168,20 @@ def prepare(
     hosting = usual_hosting_delay(train)
     if hosting is not None:
         config = replace(config, outlier_after_h=hosting)
-    # INTEGRATION: bench v2 item 3 (per-patient hosting delay drawn from the training
-    # distribution): import `hosting_delay_quantiles` from .calibrate and add
-    #     config = replace(config, hosting_delay_quantiles=hosting_delay_quantiles(train))
+    # bench v2 item 3: per-patient hosting delay drawn from the training distribution
+    config = replace(config, hosting_delay_quantiles=hosting_delay_quantiles(train))
     weeks = tuple(range(split, records.weeks - 1))
-    # INTEGRATION: bench v2 rule medians from training data only: pass
-    # `median_cutoff_h=168 * split` to this replay_episode call and to stressed_replay in run.
+    # rule medians from training data only (stays completed before the split)
     episodes = tuple(
-        replay_episode(records, w, 1, tail_h=pipeline.tail_h, seed=pipeline.seed + w) for w in weeks
+        replay_episode(
+            records,
+            w,
+            1,
+            tail_h=pipeline.tail_h,
+            seed=pipeline.seed + w,
+            median_cutoff_h=168 * split,
+        )
+        for w in weeks
     )
     return Prepared(export, records, train, split, config, weeks, episodes)
 
@@ -188,22 +207,37 @@ def fidelity_gate(prepared: Prepared, pipeline: PipelineConfig) -> dict[str, Any
 
 
 def episode_factory(
-    train: RecordSet, share: float, last_week: int
+    train: RecordSet, share: float, last_week: int, tail_h: int = 72
 ) -> Callable[[np.random.Generator], Episode]:
     """Augmented training episodes from training records only, each started from an
-    observed census: week-block bootstrap or aggregate generation, then perturbed."""
+    observed census: week-block bootstrap or aggregate generation, then perturbed.
+
+    Each episode is one warm-up week, one decision week and a `tail_h` tail under usual
+    practice, like the test weeks: without the tail, counterfactual feedback with a 72-hour
+    horizon could never be collected on Friday to Sunday (declared fix, integration)."""
     calibration = calibrate(train)
+
+    def with_tail(episode: Episode) -> Episode:
+        end = episode.warmup_h + 168 + tail_h
+        return replace(
+            episode,
+            arrivals=episode.arrivals[:end],
+            capacity=episode.capacity[:, :end],
+            decision_end_h=episode.warmup_h + 168,
+        )
 
     def make(rng: np.random.Generator) -> Episode:
         perturbation = sample_perturbation(rng, len(train.units), 168)
         if rng.random() < share:
             week = int(rng.integers(train.burn_in_weeks, last_week))
             initial = snapshot(train, 168 * week, rng, perturbation.aval_scale)
-            return parametric_episode(
-                calibration, rng, weeks=1, perturbation=perturbation, initial=initial
+            return with_tail(
+                parametric_episode(
+                    calibration, rng, weeks=2, perturbation=perturbation, initial=initial
+                )
             )
-        return bootstrap_episode(
-            train, rng, weeks=1, perturbation=perturbation, last_week=last_week
+        return with_tail(
+            bootstrap_episode(train, rng, weeks=2, perturbation=perturbation, last_week=last_week)
         )
 
     return make
@@ -252,18 +286,16 @@ def rule_families(
             lambda p: hosting_and_downstream_rule(int(p["threshold_h"])),
             parameter_grid(threshold_h=thresholds),
         ),
-        # INTEGRATION: bench v2 rules (bench worker), preregistered grids. Import
-        # `request_rule, combined_rule` from .policy and append:
-        # RuleFamily(
-        #     "regle_demande_aval",
-        #     lambda p: request_rule(p["fraction"]),
-        #     parameter_grid(fraction=fractions),
-        # ),
-        # RuleFamily(
-        #     "regle_combinee",
-        #     lambda p: combined_rule(int(p["threshold_h"]), p["fraction"]),
-        #     parameter_grid(threshold_h=thresholds, fraction=fractions),
-        # ),
+        RuleFamily(
+            "regle_demande_aval",
+            lambda p: request_rule(p["fraction"]),
+            parameter_grid(fraction=fractions),
+        ),
+        RuleFamily(
+            "regle_combinee",
+            lambda p: combined_rule(int(p["threshold_h"]), p["fraction"]),
+            parameter_grid(threshold_h=thresholds, fraction=fractions),
+        ),
     ]
     return tuple(families)
 
@@ -356,14 +388,11 @@ def protocol_training_arguments(
     """Extra `train_sdpo` arguments of the bench v2 protocol (preregistration): branches
     continued by the best tuned rule, and training under the declared effect prior around
     `twin_config` (the base configuration, or the S4 configuration of another weight)."""
-    # INTEGRATION: train_sdpo(..., *, continuation=, config_sampler=) (method worker) and
-    # env.sample_effects(rng, base) (bench worker): import sample_effects from .env and
-    #     return {
-    #         "continuation": continuation,
-    #         "config_sampler": lambda rng: sample_effects(rng, twin_config),
-    #     }
     # The report records the wiring under "training_protocol" (the campaign flags it).
-    return {}
+    return {
+        "continuation": continuation,
+        "config_sampler": lambda rng: sample_effects(rng, twin_config),
+    }
 
 
 def training_protocol(arguments: Mapping[str, Any]) -> dict[str, Any]:
@@ -475,7 +504,9 @@ def run(
         f"{'PASS' if gate['pass'] else 'FAIL'}"
     )
 
-    factory = episode_factory(train, pipeline.parametric_share, last_week=split - 1)
+    factory = episode_factory(
+        train, pipeline.parametric_share, last_week=split - 1, tail_h=pipeline.tail_h
+    )
     families = rule_families(pipeline.thresholds, pipeline.request_fractions)
     tuning = make_tuning_episodes(factory, pipeline.tuning_episodes, pipeline.seed + 7)
     tuned = tune_rules(families, tuning, config)
@@ -501,7 +532,6 @@ def run(
     log("paired evaluation on held-out real weeks (with tail)")
     held_out = paired_evaluation(test_episodes, policies, config, baseline=BEST_RULE)
     scenarios = stress_scenarios()
-    # INTEGRATION: pass `median_cutoff_h=168 * split` here too (training-only rule medians).
     stress_episodes = [
         stressed_replay(
             records,
@@ -510,6 +540,7 @@ def run(
             scenarios[i % 2],
             tail_h=pipeline.tail_h,
             seed=pipeline.seed + 100 + w,
+            median_cutoff_h=168 * prepared.split,
         )
         for i, w in enumerate(prepared.test_weeks)
     ]
@@ -913,6 +944,21 @@ DECLARED_CHOICES = (
     "l'entraînement et aux tirages des rejeux.",
     "Une grappe en erreur d'exécution arrête la campagne : aucune exclusion hors porte de "
     "fidélité.",
+    "Épisodes d'apprentissage : une semaine de préchauffage, une semaine de décision et une "
+    "queue de 72 h en pratique habituelle (comme le test). Défaut corrigé à l'intégration, avant "
+    "toute exécution : sans queue, l'horizon de 72 h empêchait tout retour contrefactuel du "
+    "vendredi au dimanche.",
+    "Banc v2 : une offre d'aval qui arrive à l'heure même de la décision médicale compte comme "
+    "arrivée avant (perdue si `offer_held` est faux) ; les budgets quotidiens sont rechargés à "
+    "chaque heure t ≡ 0 (mod 24), état initial compris.",
+    "Délai d'hébergement : quantiles 2,5–97,5 % des attentes observées des patients hébergés "
+    "(apprentissage, k ≥ 5), arrondis à l'heure. Médianes de durée clinique par unité demandée, "
+    "calculées sur les séjours terminés avant la coupure ; un patient hébergé est comparé à la "
+    "médiane de l'unité qui l'accueille.",
+    "Méthode : l'a priori sur les effets est tiré sur un flux aléatoire séparé dérivé de la "
+    "graine (mêmes effets tirés pour toutes les variantes) ; pas d'Adam pour β mais un pas "
+    "normalisé de 0,25 par itération (moyenne / moyenne quadratique des gradients par état). "
+    "Les poids β montent en partie par construction (l'indice contient la récompense).",
 )
 
 
