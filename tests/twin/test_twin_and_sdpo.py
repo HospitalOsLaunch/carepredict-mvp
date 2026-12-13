@@ -77,15 +77,19 @@ def test_actions_change_outcomes_only_through_the_twin(records: RecordSet) -> No
 def test_fidelity_and_paired_evaluation(records: RecordSet) -> None:
     config = TwinConfig()
     episode = replay_episode(records, 3, 1)
-    report = fidelity(records.window(168 * 2, 168 * 4), episode, config)
-    assert report["census_relative_mae"] < 0.5
+    report = fidelity(records, 168 * 3, episode, config)
+    assert report["census_relative_mae"] < 0.08  # anchored on the observed census
+    assert 0.5 < report["queue_ratio_twin_over_observed"] < 2.0
     result = paired_evaluation(
         [episode, replay_episode(records, 4, 1)],
         {"pratique_habituelle": lambda twin: usual_practice, "regle_experte": expert_rule},
         config,
+        baseline="regle_experte",
     )
     reference = result["policies"]["pratique_habituelle"]["ed_wait_h"]
-    assert reference["delta_vs_reference"] == 0.0
+    rule = result["policies"]["regle_experte"]["ed_wait_h"]
+    assert reference["delta_vs_reference"] == 0.0 and rule["delta_vs_baseline"] == 0.0
+    assert reference["delta_vs_baseline"] == pytest.approx(-rule["delta_vs_reference"])
 
 
 def _sample(records: RecordSet, config: SDPOConfig) -> tuple[DigitalTwin, Sample]:

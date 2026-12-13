@@ -4,6 +4,12 @@ Augmentation stays anchored on real records: bootstrap episodes reuse whole obse
 (arrival sequences, clinical durations, downstream delays) and perturbations (surge,
 duration jitter, downstream crisis, bed closures) are explicit, seeded and recorded in the
 episode specification. Held-out evaluation uses exact replays of later weeks only.
+
+Every episode starts from an observed state (census and queue at a real hour after the
+extraction burn-in), never from an empty hospital: an empty start removes the long stays and
+makes the replayed hospital artificially decongested. Replays can carry a tail during which
+every policy reverts to usual practice, so that costs pushed past the decision window
+(longer stays of hosted patients, for instance) are still counted.
 """
 
 from __future__ import annotations
@@ -15,7 +21,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .calibrate import QUANTILES, RecordSet, TwinCalibration
-from .contract import DESTINATIONS
+from .contract import DESTINATIONS, PROVENANCES
 
 FAMILIES = ("nominal", "epidemie", "crise_aval", "fermeture_lits")
 
@@ -31,6 +37,22 @@ class Arrival:
     u_effect: float  # common random number for the uncertain effect of an action
 
 
+@dataclass(frozen=True, slots=True)
+class InitialPatient:
+    """A patient present at the episode start: in a bed (host >= 0) or waiting (host = -1).
+    Hours are relative to the episode start; remaining durations are exogenous terms."""
+
+    pid: int
+    unit_req: int
+    host: int
+    clinical_left: int
+    aval_left: int
+    waited: int
+    admitted_h: int
+    cleared_h: int | None
+    u_effect: float
+
+
 @dataclass(frozen=True)
 class Episode:
     arrivals: tuple[tuple[Arrival, ...], ...]  # indexed by hour
@@ -38,10 +60,16 @@ class Episode:
     warmup_h: int
     label: str
     spec: dict[str, Any] = field(default_factory=dict)
+    initial: tuple[InitialPatient, ...] = ()
+    decision_end_h: int | None = None  # policies act before this hour; usual practice after
 
     @property
     def hours(self) -> int:
         return len(self.arrivals)
+
+    @property
+    def decision_end(self) -> int:
+        return self.hours if self.decision_end_h is None else self.decision_end_h
 
     @property
     def units(self) -> int:
@@ -119,6 +147,54 @@ def _perturb(
     return out
 
 
+def snapshot(
+    records: RecordSet,
+    hour: int,
+    rng: np.random.Generator,
+    aval_scale: tuple[float, ...] | None = None,
+) -> tuple[InitialPatient, ...]:
+    """Observed census and queue at the start of `hour` (abduction of the initial state).
+
+    Remaining durations follow the twin's own clock: a patient admitted at a with clinical c
+    and downstream delay v clears at d = a + c and leaves at e = d + v."""
+    if hour < 168 * records.burn_in_weeks:
+        raise ValueError("no complete census before the end of the extraction burn-in")
+    out: list[InitialPatient] = []
+    for i, r in enumerate(records.records):
+        a, d = r.observed_admission_h, r.observed_admission_h + r.clinical_h
+        aval = r.aval_h if aval_scale is None else round(r.aval_h * aval_scale[r.destination])
+        e = d + aval
+        if a < hour <= e:
+            out.append(
+                InitialPatient(
+                    pid=-1 - i,
+                    unit_req=r.unit,
+                    host=r.observed_unit,
+                    clinical_left=max(0, d - hour + 1),
+                    aval_left=e - max(d, hour - 1),
+                    waited=0,
+                    admitted_h=a - hour,
+                    cleared_h=d - hour if d <= hour - 1 else None,
+                    u_effect=float(rng.random()),
+                )
+            )
+        elif r.arrival_h < hour <= a and r.provenance != PROVENANCES.index("programme"):
+            out.append(
+                InitialPatient(
+                    pid=-1 - i,
+                    unit_req=r.unit,
+                    host=-1,
+                    clinical_left=r.clinical_h,
+                    aval_left=aval,
+                    waited=hour - r.arrival_h,
+                    admitted_h=0,
+                    cleared_h=None,
+                    u_effect=float(rng.random()),
+                )
+            )
+    return tuple(out)
+
+
 def _episode(
     raws: list[_Raw],
     capacity: tuple[int, ...],
@@ -128,9 +204,13 @@ def _episode(
     label: str,
     spec: dict[str, Any],
     closures: tuple[tuple[int, int, int, int], ...] = (),
+    initial: tuple[InitialPatient, ...] = (),
+    decision_end_h: int | None = None,
 ) -> Episode:
     by_hour: list[list[Arrival]] = [[] for _ in range(hours)]
-    raws = sorted(raws, key=lambda r: (r.hour, r.unit, r.provenance, r.clinical_h, r.aval_h))
+    raws = sorted(
+        raws, key=lambda r: (r.hour, r.unit, r.provenance, r.clinical_h, r.aval_h, r.destination)
+    )
     for pid, raw in enumerate(raws):
         if 0 <= raw.hour < hours:
             by_hour[raw.hour].append(
@@ -148,7 +228,9 @@ def _episode(
     for unit, start, end, beds in closures:
         lo, hi = warmup_h + start, min(hours, warmup_h + end)
         cap[unit, lo:hi] = np.maximum(1, cap[unit, lo:hi] - beds)
-    return Episode(tuple(tuple(h) for h in by_hour), cap, warmup_h, label, spec)
+    return Episode(
+        tuple(tuple(h) for h in by_hour), cap, warmup_h, label, spec, initial, decision_end_h
+    )
 
 
 def _raws(records: RecordSet, shift: int = 0) -> list[_Raw]:
@@ -158,22 +240,39 @@ def _raws(records: RecordSet, shift: int = 0) -> list[_Raw]:
     ]
 
 
-def replay_episode(
-    records: RecordSet, start_week: int, weeks: int, warmup_weeks: int = 1, seed: int = 0
-) -> Episode:
-    """Exact replay of observed weeks (abduction: exogenous terms are the observed ones)."""
-    if start_week < warmup_weeks or start_week + weeks > records.weeks:
-        raise ValueError("replay window outside the recorded weeks")
+def _window(
+    records: RecordSet, start_week: int, weeks: int, warmup_weeks: int, tail_h: int
+) -> tuple[RecordSet, int, int]:
     lo = 168 * (start_week - warmup_weeks)
-    window = records.window(lo, 168 * (start_week + weeks))
+    end = 168 * (start_week + weeks) + tail_h
+    if start_week - warmup_weeks < records.burn_in_weeks or end > records.hours:
+        raise ValueError("replay window outside the usable recorded weeks")
+    return records.window(lo, end), lo, 168 * (warmup_weeks + weeks)
+
+
+def replay_episode(
+    records: RecordSet,
+    start_week: int,
+    weeks: int,
+    warmup_weeks: int = 0,
+    tail_h: int = 0,
+    seed: int = 0,
+) -> Episode:
+    """Exact replay of observed weeks from the observed state (abduction of every exogenous
+    term), optionally followed by `tail_h` hours under usual practice."""
+    window, lo, decision_end = _window(records, start_week, weeks, warmup_weeks, tail_h)
+    rng = np.random.default_rng(seed)
+    spec = {"source": "replay", "start_week": start_week, "weeks": weeks, "tail_h": tail_h}
     return _episode(
         _raws(window),
         records.capacity,
         window.hours,
         168 * warmup_weeks,
-        np.random.default_rng(seed),
+        rng,
         f"replay:w{start_week}+{weeks}",
-        {"source": "replay", "start_week": start_week, "weeks": weeks, "seed": seed},
+        spec,
+        initial=snapshot(records, lo, rng),
+        decision_end_h=decision_end,
     )
 
 
@@ -182,20 +281,21 @@ def stressed_replay(
     start_week: int,
     weeks: int,
     perturbation: Perturbation,
-    warmup_weeks: int = 1,
+    warmup_weeks: int = 0,
+    tail_h: int = 0,
     seed: int = 0,
 ) -> Episode:
-    """Observed weeks under an explicit stress; the warm-up weeks stay as observed except
-    for duration and downstream perturbations, which apply to every stay."""
-    if start_week < warmup_weeks or start_week + weeks > records.weeks:
-        raise ValueError("replay window outside the recorded weeks")
-    window = records.window(168 * (start_week - warmup_weeks), 168 * (start_week + weeks))
+    """Observed weeks under an explicit stress; downstream delays of the patients already
+    present are scaled too."""
+    window, lo, decision_end = _window(records, start_week, weeks, warmup_weeks, tail_h)
     rng = np.random.default_rng(seed)
     warmup = 168 * warmup_weeks
+    initial = snapshot(records, lo, rng, perturbation.aval_scale)
     raws = _perturb(_raws(window), perturbation, warmup, window.hours, rng)
     spec = {
         "source": "replay_stressed",
         "start_week": start_week,
+        "tail_h": tail_h,
         "perturbation": asdict(perturbation),
     }
     return _episode(
@@ -207,6 +307,8 @@ def stressed_replay(
         f"replay:{perturbation.family}",
         spec,
         perturbation.closures,
+        initial,
+        decision_end,
     )
 
 
@@ -216,16 +318,22 @@ def bootstrap_episode(
     weeks: int,
     warmup_weeks: int = 1,
     perturbation: Perturbation | None = None,
+    last_week: int | None = None,
 ) -> Episode:
-    """Concatenate observed weeks drawn with replacement, then apply a perturbation."""
+    """Observed weeks drawn with replacement after the burn-in (and before `last_week`),
+    started from the observed state at the first drawn week, then perturbed."""
     perturbation = perturbation or Perturbation()
     total = weeks + warmup_weeks
-    drawn = [int(w) for w in rng.integers(0, records.weeks, size=total)]
+    high = records.weeks if last_week is None else last_week
+    if high <= records.burn_in_weeks:
+        raise ValueError("no usable week to draw after the burn-in")
+    drawn = [int(w) for w in rng.integers(records.burn_in_weeks, high, size=total)]
     raws: list[_Raw] = []
     for slot, week in enumerate(drawn):
         window = records.window(168 * week, 168 * (week + 1))
         raws.extend(_raws(window, shift=168 * slot))
     hours, warmup = 168 * total, 168 * warmup_weeks
+    initial = snapshot(records, 168 * drawn[0], rng, perturbation.aval_scale)
     raws = _perturb(raws, perturbation, warmup, hours, rng)
     spec = {"source": "bootstrap", "weeks_drawn": drawn, "perturbation": asdict(perturbation)}
     return _episode(
@@ -237,6 +345,7 @@ def bootstrap_episode(
         f"bootstrap:{perturbation.family}",
         spec,
         perturbation.closures,
+        initial,
     )
 
 
@@ -250,8 +359,10 @@ def parametric_episode(
     weeks: int,
     warmup_weeks: int = 1,
     perturbation: Perturbation | None = None,
+    initial: tuple[InitialPatient, ...] = (),
 ) -> Episode:
-    """Generate from aggregates only (usable outside the enclave)."""
+    """Generate from aggregates only (usable outside the enclave). Without an `initial`
+    census the hospital starts empty: use several warm-up weeks then."""
     perturbation = perturbation or Perturbation()
     total = weeks + warmup_weeks
     hours, warmup = 168 * total, 168 * warmup_weeks
@@ -282,4 +393,5 @@ def parametric_episode(
         f"parametric:{perturbation.family}",
         spec,
         perturbation.closures,
+        initial,
     )

@@ -1,26 +1,30 @@
-"""Policies over twin states: usual practice, an expert rule and a linear softmax policy.
+"""Policies over twin states: usual practice, hand-written rules and a linear softmax policy.
 
 The softmax policy shares one weight vector per action type across units, so it applies
-to sites with a different number of units. It needs no twin at decision time.
+to sites with a different number of units. It needs no twin at decision time, and its
+features only use quantities observable at decision time (see `env`): no remaining length
+of stay, no remaining downstream delay.
 """
 
 from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 from numpy.typing import NDArray
 
-from .env import ACTION_TYPES, DigitalTwin, TwinState
+from .env import ACTION_TYPES, DigitalTwin, Policy, TwinState
+
+PolicyFactory = Callable[[DigitalTwin], Policy]
 
 FEATURES = (
     "occupation",
     "lits_libres",
-    "candidats_aval",
-    "attente_aval_max",
+    "sortants_en_attente",
+    "attente_aval_ecoulee_max",
     "file_demandee",
     "lits_supplementaires",
     "file_totale",
@@ -32,7 +36,7 @@ FEATURES = (
     "week_end",
     "biais",
     "libres_x_file",
-    "candidats_x_file",
+    "sortants_x_file",
     "aval_x_file",
     "file_demandee_x_sature",
 )
@@ -62,13 +66,11 @@ def features(twin: DigitalTwin, state: TwinState) -> NDArray[np.float64]:
     for u in range(U):
         cap = float(max(twin.episode.capacity[u, t], 1))
         free = max(twin.free_beds(state, u), 0) / cap
-        candidates = [
-            p
-            for p in state.units[u]
-            if not p.expedited and p.aval_left > 0 and p.clinical_left <= cfg.expedite_window_h
+        cleared = [
+            p.cleared_h for p in state.units[u] if not p.expedited and p.cleared_h is not None
         ]
-        near = len(candidates) / cap
-        longest = max((p.aval_left for p in candidates), default=0) / 72.0
+        near = len(cleared) / cap
+        longest = max((state.t - h for h in cleared), default=0) / 72.0
         req = requested[u] / cap
         unit = [
             len(state.units[u]) / cap,
@@ -120,7 +122,7 @@ class SoftmaxPolicy:
         logits = self.logits(features(twin, state), action_types(twin))
         return masked_softmax(logits, twin.mask(state))
 
-    def greedy(self, twin: DigitalTwin) -> Any:
+    def greedy(self, twin: DigitalTwin) -> Policy:
         kinds = action_types(twin)
 
         def act(state: TwinState) -> int:
@@ -129,13 +131,13 @@ class SoftmaxPolicy:
 
         return act
 
-    def sampler(self, twin: DigitalTwin, rng: np.random.Generator) -> Any:
+    def sampler(self, twin: DigitalTwin, rng: np.random.Generator) -> Policy:
         def act(state: TwinState) -> int:
             return int(rng.choice(twin.n_actions, p=self.probabilities(twin, state)))
 
         return act
 
-    def to_json(self) -> dict[str, Any]:
+    def to_json(self) -> dict[str, object]:
         return {
             "schema": "HOSPITALOS_TWIN_POLICY_1",
             "action_types": list(ACTION_TYPES),
@@ -154,7 +156,7 @@ class SoftmaxPolicy:
         return cls(np.asarray(payload["theta"], dtype=np.float64))
 
 
-def expert_rule(twin: DigitalTwin) -> Any:
+def expert_rule(twin: DigitalTwin) -> Policy:
     """Hand-written reference: anticipate downstream requests when beds are short."""
 
     def act(state: TwinState) -> int:
@@ -171,3 +173,39 @@ def expert_rule(twin: DigitalTwin) -> Any:
         return 0
 
     return act
+
+
+def _early_hosting(twin: DigitalTwin, state: TwinState, threshold_h: int) -> int:
+    """Host the head of the queue in the freest other unit once it has waited threshold_h."""
+    if not state.queue or state.queue[0].waited < threshold_h:
+        return 0
+    head = state.queue[0]
+    options = [(twin.free_beds(state, u), -u) for u in range(twin.U) if u != head.unit_req]
+    free, neg_unit = max(options, default=(0, 0))
+    action = twin.encode("heberger", -neg_unit)
+    return action if free > 0 and twin.mask(state)[action] else 0
+
+
+def hosting_rule(threshold_h: int) -> PolicyFactory:
+    """One-parameter baseline: host earlier than usual practice."""
+
+    def factory(twin: DigitalTwin) -> Policy:
+        return lambda state: _early_hosting(twin, state, threshold_h)
+
+    return factory
+
+
+def hosting_and_downstream_rule(threshold_h: int) -> PolicyFactory:
+    """Two-lever baseline: expedite downstream for the most requested full unit when patients
+    wait, otherwise host early."""
+
+    def factory(twin: DigitalTwin) -> Policy:
+        expedite = expert_rule(twin)
+
+        def act(state: TwinState) -> int:
+            action = expedite(state)
+            return action if action else _early_hosting(twin, state, threshold_h)
+
+        return act
+
+    return factory

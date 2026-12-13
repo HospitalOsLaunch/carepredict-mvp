@@ -9,6 +9,11 @@
 
 Pseudonymized data remain personal health data under the GDPR: this step reduces exposure,
 it does not anonymize. Processing stays within the partner framework (MR-004 or authorization).
+
+Threat model, stated plainly: the date shift is one secret offset per site, because the twin
+needs the relative timeline of concurrent stays. Anyone who knows the true date of a single
+stay (their own, a public event) recovers the offset for the whole site. The shift protects
+against casual reading; access control and the enclave are the actual protection.
 """
 
 from __future__ import annotations
@@ -16,6 +21,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import hmac
+import json
 import os
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -42,7 +48,7 @@ def load_key(path: Path | None = None) -> bytes:
     source = path or (Path(os.environ[KEY_ENV]) if KEY_ENV in os.environ else None)
     if source is None:
         raise ValueError(f"key file required (argument or {KEY_ENV})")
-    key = source.read_bytes().strip()
+    key = source.read_bytes().rstrip(b"\r\n")  # keep every other byte of a binary key
     if len(key) < MIN_KEY_BYTES:
         raise ValueError(f"pseudonymization key must hold at least {MIN_KEY_BYTES} bytes")
     return key
@@ -62,11 +68,12 @@ class Pseudonymizer:
         self._site = site_label
         self.policy = policy
 
-    def _digest(self, message: str) -> bytes:
-        return hmac.new(self._key, f"{self._site}|{message}".encode(), hashlib.sha256).digest()
+    def _digest(self, *parts: str) -> bytes:
+        message = json.dumps([self._site, *parts], ensure_ascii=False).encode()  # unambiguous
+        return hmac.new(self._key, message, hashlib.sha256).digest()
 
     def token(self, prefix: str, kind: str, value: str) -> str:
-        return f"{prefix}-{self._digest(f'{kind}|{value}').hex()[:16]}"
+        return f"{prefix}-{self._digest(kind, value).hex()[:16]}"
 
     @property
     def _shift(self) -> dt.timedelta:
@@ -103,7 +110,7 @@ class Pseudonymizer:
                     arrival=self._time(stay.arrival),
                     admission=self._time(stay.admission),
                     decision=decision,
-                    exit=self._time(stay.exit),
+                    exit=self._time(stay.exit) if stay.exit else None,
                     destination="autre" if stay.destination in rare else stay.destination,
                 )
             )
@@ -113,6 +120,7 @@ class Pseudonymizer:
         result = StayExport(
             stays=tuple(output),
             capacity={units[u]: beds for u, beds in export.capacity.items() if u in kept_units},
+            extraction_end=self._time(export.extraction_end),
         )
         report = {
             "schema": "HOSPITALOS_TWIN_PSEUDONYMIZATION_1",
@@ -123,6 +131,7 @@ class Pseudonymizer:
             "rows_valid_in": len(export.stays),
             "rows_rejected_at_load": export.rejected,
             "rows_out": len(output),
+            "rows_censored_in_progress": result.censored,
             "units_in": len(export.capacity),
             "units_removed_below_k": len(export.capacity) - len(kept_units),
             "rows_removed_with_units": len(export.stays) - len(stays),

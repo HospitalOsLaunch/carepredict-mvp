@@ -3,12 +3,16 @@
 One row per stay: request time, admission in the hosting unit, optional medical discharge
 decision, exit and destination. Free text and direct identifiers are refused by column name;
 values are validated row by row and rejected rows are counted by reason, never echoed.
+
+A stay still in progress at extraction time has an empty exit (right-censored). Dropping such
+rows would remove exactly the long stays of the last weeks, which are the test weeks.
 """
 
 from __future__ import annotations
 
 import csv
 import datetime as dt
+import json
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -49,7 +53,7 @@ class Stay:
     arrival: dt.datetime
     admission: dt.datetime
     decision: dt.datetime | None
-    exit: dt.datetime
+    exit: dt.datetime | None  # None: still present at extraction time (right-censored)
     destination: str
 
 
@@ -57,7 +61,12 @@ class Stay:
 class StayExport:
     stays: tuple[Stay, ...]
     capacity: dict[str, int]
+    extraction_end: dt.datetime
     rejected: dict[str, int] = field(default_factory=dict)
+
+    @property
+    def censored(self) -> int:
+        return sum(1 for s in self.stays if s.exit is None)
 
     @property
     def units(self) -> tuple[str, ...]:
@@ -106,7 +115,7 @@ def load_capacity(path: Path) -> dict[str, int]:
 def _stay(row: dict[str, str], units: set[str]) -> Stay | str:
     """Return a stay, or the rejection reason (a fixed label, never row content)."""
     values = {key: (row.get(key) or "").strip() for key in (*STAY_REQUIRED, *STAY_OPTIONAL)}
-    if any(not values[key] for key in STAY_REQUIRED):
+    if any(not values[key] for key in STAY_REQUIRED if key != "heure_sortie"):
         return "champ_obligatoire_vide"
     if not CODE_PATTERN.match(values["sejour_id"]):
         return "identifiant_invalide"
@@ -119,7 +128,7 @@ def _stay(row: dict[str, str], units: set[str]) -> Stay | str:
     try:
         arrival = parse_instant(values["heure_arrivee"])
         admission = parse_instant(values["heure_admission"])
-        exit_ = parse_instant(values["heure_sortie"])
+        exit_ = parse_instant(values["heure_sortie"]) if values["heure_sortie"] else None
         decision = (
             parse_instant(values["heure_decision_sortie"])
             if values["heure_decision_sortie"]
@@ -127,11 +136,12 @@ def _stay(row: dict[str, str], units: set[str]) -> Stay | str:
         )
     except ValueError:
         return "horodatage_invalide"
-    if not arrival <= admission <= exit_ or (
-        decision is not None and not admission <= decision <= exit_
+    last = exit_ or decision or admission
+    if not arrival <= admission <= last or (
+        decision is not None and not admission <= decision <= last
     ):
         return "chronologie_incoherente"
-    if (exit_ - arrival).total_seconds() > MAX_STAY_H * 3600:
+    if (last - arrival).total_seconds() > MAX_STAY_H * 3600:
         return "sejour_trop_long"
     return Stay(
         stay_id=values["sejour_id"],
@@ -146,8 +156,15 @@ def _stay(row: dict[str, str], units: set[str]) -> Stay | str:
     )
 
 
-def load_export(stays_path: Path, capacity_path: Path) -> StayExport:
+def load_export(
+    stays_path: Path, capacity_path: Path, extraction_end: dt.datetime | None = None
+) -> StayExport:
+    """Load a stay export. `extraction_end` bounds every timestamp; when omitted it is read
+    from `extraction.json` next to the stays, else taken as the latest timestamp (lower bound)."""
     capacity = load_capacity(capacity_path)
+    sidecar = stays_path.parent / "extraction.json"
+    if extraction_end is None and sidecar.exists():
+        extraction_end = parse_instant(json.loads(sidecar.read_text())["extraction_end"])
     rejected: Counter[str] = Counter()
     stays: list[Stay] = []
     seen: set[str] = set()
@@ -167,8 +184,21 @@ def load_export(stays_path: Path, capacity_path: Path) -> StayExport:
                 stays.append(result)
     if not stays:
         raise ContractError("no valid stay")
-    stays.sort(key=lambda stay: (stay.arrival, stay.stay_id))
-    return StayExport(stays=tuple(stays), capacity=capacity, rejected=dict(rejected))
+    latest = max(t for s in stays for t in (s.arrival, s.admission, s.decision, s.exit) if t)
+    if extraction_end is None:
+        extraction_end = latest
+    extraction_end = extraction_end.astimezone(dt.UTC)
+    kept = [
+        s
+        for s in stays
+        if max(t for t in (s.arrival, s.admission, s.decision, s.exit) if t) <= extraction_end
+    ]
+    if len(kept) < len(stays):
+        rejected["horodatage_posterieur_extraction"] += len(stays) - len(kept)
+    kept.sort(key=lambda stay: (stay.arrival, stay.stay_id))
+    return StayExport(
+        stays=tuple(kept), capacity=capacity, extraction_end=extraction_end, rejected=dict(rejected)
+    )
 
 
 def require_pseudonymized(export: StayExport) -> None:
@@ -194,7 +224,7 @@ def write_export(export: StayExport, directory: Path) -> None:
                     s.provenance,
                     s.arrival.isoformat(),
                     s.admission.isoformat(),
-                    s.exit.isoformat(),
+                    s.exit.isoformat() if s.exit else "",
                     s.destination,
                     s.decision.isoformat() if s.decision else "",
                 )
@@ -204,3 +234,6 @@ def write_export(export: StayExport, directory: Path) -> None:
         writer.writerow(CAPACITY_REQUIRED)
         for unit in sorted(export.capacity):
             writer.writerow((unit, export.capacity[unit]))
+    (directory / "extraction.json").write_text(
+        json.dumps({"extraction_end": export.extraction_end.isoformat()}) + "\n"
+    )

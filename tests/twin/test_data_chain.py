@@ -122,8 +122,11 @@ def test_calibration_preserves_volume_and_round_trips(records: RecordSet, tmp_pa
 
 def test_episodes_are_seeded_and_anchored(records: RecordSet) -> None:
     replay = replay_episode(records, 3, 1)
-    window = records.window(168 * 2, 168 * 4)
+    window = records.window(168 * 3, 168 * 4)
     assert sum(len(h) for h in replay.arrivals) == len(window.records)
+    assert replay.initial and replay.decision_end == replay.hours == 168
+    with pytest.raises(ValueError):
+        replay_episode(records, records.burn_in_weeks - 1, 1)  # no complete census yet
     a = bootstrap_episode(records, np.random.default_rng(5), weeks=1)
     b = bootstrap_episode(records, np.random.default_rng(5), weeks=1)
     assert a.spec == b.spec and a.arrivals == b.arrivals

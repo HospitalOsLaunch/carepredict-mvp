@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 from .calibrate import calibrate, to_records
-from .contract import ContractError, load_export, require_pseudonymized, write_export
+from .contract import ContractError, load_export, parse_instant, require_pseudonymized, write_export
 from .demo_export import generate
 from .pipeline import PipelineConfig, run
 from .pseudonymize import PseudonymizationPolicy, Pseudonymizer, load_key
@@ -19,13 +19,24 @@ from .sdpo import SDPOConfig
 def _pseudonymize(args: argparse.Namespace) -> None:
     if args.output.exists() and any(args.output.iterdir()):
         raise FileExistsError(args.output)
-    export = load_export(args.stays, args.capacity)
+    end = parse_instant(args.extraction_end) if args.extraction_end else None
+    export = load_export(args.stays, args.capacity, extraction_end=end)
     policy = PseudonymizationPolicy(k_min=args.k_min, max_shift_weeks=args.max_shift_weeks)
     result, report = Pseudonymizer(load_key(args.key_file), args.site_label, policy).apply(export)
     write_export(result, args.output)
     (args.output / "pseudonymisation.json").write_text(json.dumps(report, indent=1) + "\n")
     print(
-        json.dumps({k: report[k] for k in ("rows_valid_in", "rows_out", "units_removed_below_k")})
+        json.dumps(
+            {
+                k: report[k]
+                for k in (
+                    "rows_valid_in",
+                    "rows_out",
+                    "rows_censored_in_progress",
+                    "units_removed_below_k",
+                )
+            }
+        )
     )
 
 
@@ -52,6 +63,8 @@ def _sdpo_config(args: argparse.Namespace) -> SDPOConfig:
 def _pipeline_config(args: argparse.Namespace) -> PipelineConfig:
     return PipelineConfig(
         test_weeks=args.test_weeks,
+        tail_h=args.tail,
+        parametric_share=args.parametric_share,
         variants=tuple(v for v in args.variants.split(",") if v),
         oracle_episodes=args.oracle_episodes,
         seed=args.seed,
@@ -89,6 +102,10 @@ def _training_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--feedback-every", type=int, default=3)
     parser.add_argument("--horizon", type=int, default=24)
     parser.add_argument("--test-weeks", type=int, default=4)
+    parser.add_argument(
+        "--tail", type=int, default=72, help="hours of usual practice after each test window"
+    )
+    parser.add_argument("--parametric-share", type=float, default=0.3)
     parser.add_argument("--oracle-episodes", type=int, default=2)
     parser.add_argument("--group-size", type=int, default=6)
     parser.add_argument("--rl-weight", type=float, default=0.5, help="0 = pure SDPO, 1 = GRPO")
@@ -117,6 +134,10 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--key-file", type=Path)
     p.add_argument("--site-label", required=True)
     p.add_argument("--output", type=Path, required=True)
+    p.add_argument(
+        "--extraction-end",
+        help="ISO instant of the extraction (default: extraction.json next to the stays)",
+    )
     p.add_argument("--k-min", type=int, default=5)
     p.add_argument("--max-shift-weeks", type=int, default=26)
     p.set_defaults(func=_pseudonymize)

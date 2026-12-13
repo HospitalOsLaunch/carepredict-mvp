@@ -19,7 +19,16 @@ twin counterfactual advantage, and an attempt succeeds when r_i >= success_margi
   the right counterfactual answer); the student has no hint input at all.
 - Student loss: lambda * GRPO(r_i - mean r) + (1 - lambda) * w(s) * D(student || sg(teacher)),
   D = reverse KL (SDPO eq. 1) or Jensen-Shannon; w(s) = 1, or [p(1-p)]^alpha normalized over
-  states with 0 < p < 1 (SC-SDPO), p being the group pass rate.
+  states with 0 < p < 1 (SC-SDPO), p being the group pass rate. Rewards are advantages in
+  patient-hours divided by one fixed scale (no per-group std normalization, as in the SDPO
+  GRPO baseline); the GRPO term uses a PPO clipped ratio against the sampling policy because
+  each batch is reused for several epochs.
+
+Honest limitation of the adaptation: an LLM teacher reads its hint in context with abilities
+learned in pre-training; here the hint enters through two scalar weights beta, initialized
+at `hint_prior` and adjusted by RL. The teacher is therefore close to a fixed-form tilt of
+the reference policy by the hint. `hint_gain` (teacher minus student expected reward on the
+evaluated actions) is logged to check that the teacher is actually better than the student.
 
 The distilled student amortizes counterfactual reasoning: it needs no twin at decision time.
 """
@@ -50,7 +59,8 @@ class SDPOConfig:
     horizon_h: int = 24
     group_size: int = 6
     success_margin: float = 1.0  # patient-hours of disorganisation avoided versus no action
-    min_scale: float = 1.0
+    reward_scale: float = 4.0  # patient-hours per reward unit, fixed across states
+    clip_ratio: float = 0.2
     hint: Literal["group", "full"] = "group"
     rl_weight: float = 0.5  # lambda: 0 = pure SDPO, 1 = pure GRPO
     divergence: Literal["reverse_kl", "jsd"] = "reverse_kl"
@@ -74,6 +84,7 @@ class Sample:
     known: NDArray[np.bool_]  # actions whose counterfactual reward is known
     reward: NDArray[np.float64]  # scaled counterfactual advantage (0 where unknown)
     group: NDArray[np.int64]  # sampled actions
+    behavior: NDArray[np.float64]  # sampling distribution of the group (for the PPO ratio)
     pass_rate: float
     weight: float = 1.0
     teacher: NDArray[np.float64] = field(default_factory=lambda: np.zeros(0))
@@ -132,11 +143,15 @@ def student_loss_and_grad(
         if lam > 0:
             rewards = s.reward[s.group]
             advantage = rewards - rewards.mean()  # GRPO without std normalization
+            eps = config.clip_ratio
             for a, adv in zip(s.group, advantage, strict=True):
-                rl_total -= float(adv * np.log(p[a] + 1e-12)) / len(s.group)
-                onehot = np.zeros_like(p)
-                onehot[a] = 1.0
-                dlogits -= lam * adv * (onehot - p) / len(s.group)
+                ratio = p[a] / max(s.behavior[a], 1e-12)
+                clipped = float(np.clip(ratio, 1 - eps, 1 + eps))
+                rl_total -= min(ratio * adv, clipped * adv) / len(s.group)
+                if (adv >= 0 and ratio <= 1 + eps) or (adv < 0 and ratio >= 1 - eps):
+                    onehot = np.zeros_like(p)
+                    onehot[a] = 1.0
+                    dlogits -= lam * adv * ratio * (onehot - p) / len(s.group)
         if lam < 1 and s.weight > 0:
             value, g = divergence_and_grad(p, s.teacher, s.mask, config.divergence)
             sd_total += s.weight * value
@@ -148,6 +163,11 @@ def student_loss_and_grad(
     losses["total"] = lam * losses["rl"] + (1 - lam) * losses["distillation"]
     losses["total"] += 0.5 * config.l2 * float(np.sum(theta**2))
     return losses, grad / n + config.l2 * theta
+
+
+def known_value(logits: NDArray[np.float64], sample: Sample) -> float:
+    """Expected scaled reward of a policy restricted to the actions the twin evaluated."""
+    return float(np.dot(masked_softmax(logits, sample.known), sample.reward))
 
 
 def hint_gradient(
@@ -192,8 +212,7 @@ def collect_sample(
     known = np.zeros(twin.n_actions, dtype=bool)
     known[sorted(queried)] = True
     advantage = np.where(known, raw - raw[0], 0.0)
-    spread = float(np.std(advantage[known])) if known.sum() > 1 else 0.0
-    reward = advantage / max(spread, config.min_scale)
+    reward = advantage / config.reward_scale
     success = advantage[group] >= config.success_margin
     chi = np.zeros((twin.n_actions, len(HINTS)))
     if success.any():
@@ -208,6 +227,7 @@ def collect_sample(
         known=known,
         reward=reward,
         group=group.astype(np.int64),
+        behavior=p,
         pass_rate=float(success.mean()),
     )
     return sample, len(queried) * config.horizon_h
@@ -249,19 +269,30 @@ def train_sdpo(
             start = state.t
             end = min(twin.episode.hours, start + config.rollout_hours)
             while state.t < end:
-                if (state.t - start) % config.feedback_every_h == 0 and twin.mask(state).sum() > 1:
+                due = (state.t - start) % config.feedback_every_h == 0
+                # no feedback whose horizon would be cut by the episode end (biased to inaction)
+                full = state.t + config.horizon_h <= twin.episode.hours
+                if due and full and twin.mask(state).sum() > 1:
                     sample, cost = collect_sample(twin, state, student, rng, config, continuation)
                     samples.append(sample)
                     result.branch_hours += cost
                 twin.step(state, actor(state))
             twin.check(state)
             on_policy.append(state.totals)
+        if not samples:
+            raise RuntimeError("no feedback state collected; lengthen rollouts or episodes")
         if config.pass_rate_alpha is not None:
             pass_rate_weights(samples, config.pass_rate_alpha)
         hinted_value, beta_grad = hint_gradient(theta_t, beta, samples)
         beta = beta + config.hint_learning_rate * beta_grad
         for s in samples:
             s.teacher = masked_softmax(teacher_logits(theta_t, beta_t, s), s.mask)
+        teacher_value = float(
+            np.mean([known_value(teacher_logits(theta_t, beta_t, s), s) for s in samples])
+        )
+        student_value = float(
+            np.mean([known_value(student.logits(s.psi, s.kinds), s) for s in samples])
+        )
         theta = student.theta
         losses: dict[str, float] = {}
         for _ in range(config.epochs):
@@ -280,6 +311,9 @@ def train_sdpo(
             "samples": float(len(samples)),
             "pass_rate": float(np.mean([s.pass_rate for s in samples])) if samples else 0.0,
             "hinted_teacher_reward": hinted_value,
+            "teacher_known_reward": teacher_value,
+            "student_known_reward_before": student_value,
+            "hint_gain": teacher_value - student_value,
             "loss_rl": losses.get("rl", 0.0),
             "loss_distillation": losses.get("distillation", 0.0),
             "student_known_reward": float(np.nanmean(greedy_reward)) if samples else 0.0,
@@ -294,6 +328,7 @@ def train_sdpo(
             log(
                 f"iteration {iteration + 1}/{config.iterations}: pass={entry['pass_rate']:.2f} "
                 f"distil={entry['loss_distillation']:.3f} rl={entry['loss_rl']:.3f} "
-                f"wait={entry['on_policy_ed_wait_h']:.1f} h beta={np.round(beta, 2).tolist()}"
+                f"gain={entry['hint_gain']:+.3f} wait={entry['on_policy_ed_wait_h']:.1f} h "
+                f"beta={np.round(beta, 2).tolist()}"
             )
     return result

@@ -49,7 +49,8 @@ WEEKDAY = np.array([1.12, 1.03, 1.0, 1.0, 1.02, 0.92, 0.91])
 
 def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
     rng = np.random.default_rng(seed)
-    start = dt.datetime(2025, 9, 1, tzinfo=LOCAL)  # a Monday
+    # a Monday at midnight standard time (01:00 summer time), the grid of the twin
+    start = dt.datetime(2025, 9, 1, tzinfo=dt.timezone(dt.timedelta(hours=1)))
     hours = 168 * weeks
     exits: list[list[int]] = [[] for _ in UNITS]  # heap of exit hours per unit
     queue: list[tuple[int, int, int, float, int, str, int]] = []
@@ -77,9 +78,12 @@ def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
         heapq.heappush(exits[u_host], exit_)
         pid += 1
         m = int(rng.integers(0, 60))
+        # an extraction at the end of the period cannot know later decisions or exits
+        known_exit = stamp(exit_, m) if exit_ < hours else ""
+        known_decision = stamp(decision, m) if decision < hours else ""
         rows.append(
             [f"SEJ{pid:07d}", code, UNITS[u_host][0], prov, stamp(arrival, m), stamp(hour, m),
-             stamp(exit_, m), dest, stamp(decision, m)]
+             known_exit, dest, known_decision]
         )  # fmt: skip
 
     for hour in range(hours):
@@ -114,7 +118,7 @@ def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
         queue = waiting
     malformed = 0
     for row in rows:
-        if rng.random() < 0.004:
+        if row[6] and rng.random() < 0.004:
             row[6], row[5] = row[5], row[6]  # exit before admission
             malformed += 1
     output.mkdir(parents=True, exist_ok=True)
@@ -126,12 +130,15 @@ def generate(output: Path, weeks: int = 16, seed: int = 7) -> dict[str, int]:
         writer = csv.writer(handle)
         writer.writerow(CAPACITY_REQUIRED)
         writer.writerows((code, beds) for code, beds, *_ in UNITS)
+    extraction_end = (start + dt.timedelta(hours=hours)).isoformat()
+    (output / "extraction.json").write_text(json.dumps({"extraction_end": extraction_end}) + "\n")
     manifest = {
         "nature": "synthetic_stand_in_not_real_data",
         "weeks": weeks,
         "seed": seed,
         "stays": len(rows),
         "malformed_rows": malformed,
+        "in_progress_at_extraction": sum(1 for row in rows if not row[6]),
         "still_waiting_at_end": len(queue),
     }
     (output / "MANIFEST.json").write_text(json.dumps(manifest, indent=1) + "\n")

@@ -14,17 +14,20 @@ from __future__ import annotations
 
 import datetime as dt
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
-from zoneinfo import ZoneInfo
 
 import numpy as np
 from numpy.typing import NDArray
 
 from .contract import DESTINATIONS, PROVENANCES, StayExport
 
-LOCAL = ZoneInfo("Europe/Paris")
+# Fixed standard-time offset of the site (CET, no daylight saving) for the hour grid: a
+# whole-week pseudonymization shift then moves every instant by whole grid weeks, so the
+# records (and every result) do not depend on the secret shift. Local summer time is one
+# hour ahead of this grid; profiles are fitted and used on the same grid.
+STANDARD = dt.timezone(dt.timedelta(hours=1), "CET")
 QUANTILES = np.linspace(0.025, 0.975, 39)
 MIN_QUANTILE_N = 20
 
@@ -40,17 +43,22 @@ class PatientRecord:
     observed_admission_h: int
     observed_exit_h: int
     observed_unit: int
+    censored: bool = False  # still present at extraction (or as-of cutoff): exit is a bound
 
 
 @dataclass(frozen=True, slots=True)
 class RecordSet:
-    """Hour-indexed records of one site; hour 0 is a local Monday 00:00."""
+    """Hour-indexed records of one site; hour 0 is a local Monday 00:00.
+
+    The first `burn_in_weeks` weeks are left-truncated (stays admitted before the extraction
+    start are missing): they feed arrival statistics, never an initial census."""
 
     records: tuple[PatientRecord, ...]
     capacity: tuple[int, ...]
     units: tuple[str, ...]
     origin: dt.datetime
     hours: int
+    burn_in_weeks: int = 2
 
     @property
     def weeks(self) -> int:
@@ -71,6 +79,7 @@ class RecordSet:
                 observed_admission_h=r.observed_admission_h - start_h,
                 observed_exit_h=r.observed_exit_h - start_h,
                 observed_unit=r.observed_unit,
+                censored=r.censored,
             )
             for r in self.records
             if start_h <= r.arrival_h < end_h
@@ -81,6 +90,7 @@ class RecordSet:
             units=self.units,
             origin=self.origin + dt.timedelta(hours=start_h),
             hours=end_h - start_h,
+            burn_in_weeks=max(0, self.burn_in_weeks - start_h // 168),
         )
 
 
@@ -88,18 +98,42 @@ def _hours(value: dt.datetime, origin: dt.datetime) -> int:
     return int((value - origin).total_seconds() // 3600)
 
 
-def to_records(export: StayExport) -> RecordSet:
-    units = export.units
+def as_of(export: StayExport, cutoff: dt.datetime) -> StayExport:
+    """The export as it would have been extracted at `cutoff` (strict temporal split): later
+    stays disappear, later decisions and exits become unknown (right-censored)."""
+    stays = []
+    for s in export.stays:
+        if s.admission >= cutoff:  # not yet in a bed at the cutoff: unknown admission
+            continue
+        stays.append(
+            replace(
+                s,
+                decision=s.decision if s.decision and s.decision < cutoff else None,
+                exit=s.exit if s.exit and s.exit < cutoff else None,
+            )
+        )
+    return replace(export, stays=tuple(stays), extraction_end=cutoff)
+
+
+def to_records(export: StayExport, burn_in_weeks: int = 2) -> RecordSet:
+    """Hourly records on a standard-time grid starting on a Monday at midnight.
+
+    Invariant to the pseudonymization key and shift: units are ordered by capacity (then
+    label) and records canonically, so labels and stay order cannot change any result."""
+    units = tuple(sorted(export.units, key=lambda u: (-export.capacity[u], u)))
     index = {unit: i for i, unit in enumerate(units)}
-    first = min(s.arrival for s in export.stays).astimezone(LOCAL)
+    # Monday on or before the first arrival plus one hour: drops at most one hour of data
+    # instead of a whole week when the export starts at local midnight in summer time
+    first = (min(s.arrival for s in export.stays) + dt.timedelta(hours=1)).astimezone(STANDARD)
     monday = (first - dt.timedelta(days=first.weekday())).replace(
         hour=0, minute=0, second=0, microsecond=0
     )
     origin = monday.astimezone(dt.UTC)
     records = []
+    end_h = _hours(export.extraction_end, origin)
     for s in export.stays:
         admission = _hours(s.admission, origin)
-        exit_ = _hours(s.exit, origin)
+        exit_ = _hours(s.exit, origin) if s.exit else max(end_h, admission + 1)
         decision = _hours(s.decision, origin) if s.decision else exit_
         records.append(
             PatientRecord(
@@ -112,19 +146,36 @@ def to_records(export: StayExport) -> RecordSet:
                 observed_admission_h=admission,
                 observed_exit_h=max(exit_, admission + 1),
                 observed_unit=index[s.unit_admitted],
+                censored=s.exit is None,
             )
         )
-    last = max(r.arrival_h for r in records) + 1
-    hours = 168 * (last // 168)  # complete weeks only
-    kept = tuple(r for r in records if r.arrival_h < hours)
-    if hours < 168 * 2:
-        raise ValueError("at least two complete weeks of stays are required")
+    hours = 168 * (end_h // 168)  # complete weeks before the extraction end only
+    kept = tuple(
+        sorted(
+            (r for r in records if 0 <= r.arrival_h < hours),
+            key=lambda r: (
+                r.arrival_h,
+                r.unit,
+                r.provenance,
+                r.clinical_h,
+                r.aval_h,
+                r.destination,
+                r.observed_admission_h,
+                r.observed_exit_h,
+                r.observed_unit,
+                r.censored,
+            ),
+        )
+    )
+    if hours < 168 * (burn_in_weeks + 2):
+        raise ValueError("at least burn-in plus two complete weeks of stays are required")
     return RecordSet(
         records=kept,
         capacity=tuple(export.capacity[u] for u in units),
         units=units,
         origin=origin,
         hours=hours,
+        burn_in_weeks=burn_in_weeks,
     )
 
 
@@ -231,22 +282,21 @@ def calibrate(records: RecordSet, k_min: int = 5) -> TwinCalibration:
             hod = profile(by_hod[p, u], by_hod[p].sum(axis=0), by_hod.sum(axis=(0, 1)))
             dow = profile(by_dow[p, u], by_dow[p].sum(axis=0), by_dow.sum(axis=(0, 1)))
             rate[p, u] = total / (168 * weeks) * np.outer(dow, hod).reshape(168)
+    complete = [r for r in records.records if not r.censored]  # censored durations are bounds
     clinical = np.zeros((units, n_prov, len(QUANTILES)))
-    every = [float(r.clinical_h) for r in records.records]
+    every = [float(r.clinical_h) for r in complete]
     pooled["clinical"] = 0
     for u in range(units):
-        unit_values = [float(r.clinical_h) for r in records.records if r.unit == u]
+        unit_values = [float(r.clinical_h) for r in complete if r.unit == u]
         for p in range(n_prov):
-            cell = [
-                float(r.clinical_h) for r in records.records if (r.unit, r.provenance) == (u, p)
-            ]
+            cell = [float(r.clinical_h) for r in complete if (r.unit, r.provenance) == (u, p)]
             clinical[u, p], was_pooled = _quantiles(cell, unit_values, every)
             pooled["clinical"] += int(was_pooled)
     aval = np.zeros((n_dest, len(QUANTILES)))
-    all_aval = [float(r.aval_h) for r in records.records]
+    all_aval = [float(r.aval_h) for r in complete]
     pooled["aval"] = 0
     for d in range(n_dest):
-        cell = [float(r.aval_h) for r in records.records if r.destination == d]
+        cell = [float(r.aval_h) for r in complete if r.destination == d]
         aval[d], was_pooled = _quantiles(cell, all_aval)
         pooled["aval"] += int(was_pooled)
     dest_counts = np.zeros((units, n_dest))
@@ -275,7 +325,7 @@ def calibrate(records: RecordSet, k_min: int = 5) -> TwinCalibration:
 
 def usual_hosting_delay(records: RecordSet, k_min: int = 5) -> int | None:
     """Median observed wait before hosting outside the requested unit (usual practice)."""
-    waits = [
+    waits: list[int] = [
         r.observed_admission_h - r.arrival_h
         for r in records.records
         if r.observed_unit != r.unit and r.provenance != PROVENANCES.index("programme")

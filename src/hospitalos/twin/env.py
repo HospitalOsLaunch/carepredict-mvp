@@ -12,6 +12,11 @@ Structural causal model (per hour t):
 All randomness is in U, fixed before the run, so a cloned state followed by another action
 is an exact twin counterfactual (common random numbers). Action effect sizes are explicit
 hypotheses in `TwinConfig`, not quantities identified from the stay data.
+
+Observability: remaining clinical duration and remaining downstream delay are exogenous
+terms the hospital does not know. Policies, masks and action targeting only use what is
+observable at decision time: census, queue and waits, admission hour, and the hour of the
+medical discharge decision once it has been taken.
 """
 
 from __future__ import annotations
@@ -46,7 +51,6 @@ TOTALS = (
 class TwinConfig:
     outlier_after_h: int = 4
     outlier_los_factor: float = 1.15
-    expedite_window_h: int = 24  # may anticipate the request up to this many hours before clearance
     expedite_hours: int = 24
     expedite_success: float = 0.6
     expedite_budget_per_day: int = 4
@@ -70,6 +74,8 @@ class Patient:
         "outlier",
         "expedited",
         "u_effect",
+        "admitted_h",
+        "cleared_h",
     )
 
     def __init__(
@@ -89,11 +95,14 @@ class Patient:
         self.outlier = False
         self.expedited = False
         self.u_effect = u_effect
+        self.admitted_h = 0
+        self.cleared_h: int | None = None  # hour of the medical discharge decision (observable)
 
     def copy(self) -> Patient:
         other = Patient(self.pid, self.unit_req, self.clinical_left, self.aval_left, self.u_effect)
         other.host, other.waited = self.host, self.waited
         other.outlier, other.expedited = self.outlier, self.expedited
+        other.admitted_h, other.cleared_h = self.admitted_h, self.cleared_h
         return other
 
 
@@ -150,14 +159,14 @@ class DigitalTwin:
         return int(self.episode.capacity[unit, t]) + surge - len(state.units[unit])
 
     def _expedite_candidate(self, state: TwinState, unit: int) -> Patient | None:
-        window = self.config.expedite_window_h
-        best: Patient | None = None
-        for p in state.units[unit]:
-            if p.expedited or p.aval_left <= 0 or p.clinical_left > window:
-                continue
-            if best is None or (p.aval_left, -p.pid) > (best.aval_left, -best.pid):
-                best = p
-        return best
+        """Medically cleared patient still present, not yet expedited, waiting longest since
+        the discharge decision. Present and cleared implies a downstream wait is under way."""
+        ranked = [
+            (p.cleared_h, p.pid, p)
+            for p in state.units[unit]
+            if not p.expedited and p.cleared_h is not None
+        ]
+        return min(ranked, key=lambda item: (item[0], item[1]))[2] if ranked else None
 
     def _hosting_candidate(self, state: TwinState, unit: int) -> Patient | None:
         return next((p for p in state.queue if p.unit_req != unit), None)
@@ -178,6 +187,7 @@ class DigitalTwin:
         if self.free_beds(state, unit) <= 0:
             raise RuntimeError("admission without a free bed")
         patient.host = unit
+        patient.admitted_h = state.t
         if outlier:
             patient.outlier = True
             patient.clinical_left = math.ceil(
@@ -215,7 +225,19 @@ class DigitalTwin:
 
     # -- dynamics ------------------------------------------------------------------------
     def initial_state(self) -> TwinState:
-        return TwinState(t=0, units=[[] for _ in range(self.U)], queue=[], surge=[], budget=0)
+        """Observed state at the episode start (empty only for aggregate-only episodes)."""
+        state = TwinState(t=0, units=[[] for _ in range(self.U)], queue=[], surge=[], budget=0)
+        for init in self.episode.initial:
+            p = Patient(init.pid, init.unit_req, init.clinical_left, init.aval_left, init.u_effect)
+            p.waited, p.admitted_h, p.cleared_h = init.waited, init.admitted_h, init.cleared_h
+            if init.host < 0:
+                state.queue.append(p)
+            else:
+                p.host, p.outlier = init.host, init.host != init.unit_req
+                state.units[init.host].append(p)
+        state.totals["admissions"] = float(state.present())
+        state.totals["arrivals"] = float(state.present() + len(state.queue))
+        return state
 
     def done(self, state: TwinState) -> bool:
         return state.t >= self.episode.hours
@@ -234,6 +256,8 @@ class DigitalTwin:
             for p in state.units[u]:
                 if p.clinical_left > 0:
                     p.clinical_left -= 1
+                    if p.clinical_left == 0:
+                        p.cleared_h = t
                 elif p.aval_left > 0:
                     p.aval_left -= 1
                 if p.clinical_left == 0 and p.aval_left == 0:
@@ -309,10 +333,12 @@ class DigitalTwin:
         return state
 
     def rollout(self, state: TwinState, policy: Policy, hours: int | None = None) -> float:
+        """Run `policy` until the decision end, usual practice afterwards (tail)."""
         end = self.episode.hours if hours is None else min(self.episode.hours, state.t + hours)
+        decision_end = self.episode.decision_end
         total = 0.0
         while state.t < end:
-            total += self.step(state, policy(state))
+            total += self.step(state, policy(state) if state.t < decision_end else 0)
         return total
 
 
