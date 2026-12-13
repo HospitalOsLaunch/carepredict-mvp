@@ -164,7 +164,14 @@ def test_short_training_improves_counterfactual_ranking(records: RecordSet) -> N
     # v1 levers only: an early downstream request pays off at clearance, mostly beyond this
     # 24-hour horizon, which three short iterations cannot learn to discount
     twin_config = TwinConfig(request_budget_per_day=0)
-    config = SDPOConfig(iterations=3, episodes_per_iteration=2, rollout_hours=96, seed=1)
+    config = SDPOConfig(
+        iterations=3,
+        episodes_per_iteration=2,
+        rollout_hours=96,
+        horizon_h=24,  # the budget of this smoke check is too small for the 72-hour default
+        feedback_every_h=3,
+        seed=1,
+    )
     result = train_sdpo(factory, twin_config, config)
     assert len(result.history) == 3 and result.branch_hours > 0
     test = [replay_episode(records, w, 1) for w in (records.weeks - 2, records.weeks - 1)]
