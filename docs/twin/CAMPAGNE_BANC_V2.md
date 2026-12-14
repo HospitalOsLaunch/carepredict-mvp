@@ -1,4 +1,4 @@
-<!-- Exécution 2 du banc v2, code dd9a384 (corrections de la revue R1), campagne complète relancée : résultat de référence. Commande : python -m hospitalos.twin campaign --workdir DOSSIER --jobs 4 -->
+<!-- Exécution 2 du banc v2, code dd9a384 (corrections de la revue R1), campagne complète relancée : résultat de référence. Agrégation recalculée sans réentraînement avec le code final (commande repool : seul le diagnostic du levier différé change). Commande : python -m hospitalos.twin campaign --workdir DOSSIER --jobs 4 -->
 
 # Campagne préenregistrée du banc v2 : hybride RL + SDPO contre la meilleure règle
 
@@ -34,9 +34,9 @@ Statut : `PROTOTYPE_UNVALIDATED` · exports synthétiques de substitution unique
 | C_graine1 | C | 1 | 1.5% | 0.82 | 0.80 | oui | regle_hebergement (threshold_h = 1) | 1 | -14.9 | 11 | 208 |
 | C_graine2 | C | 2 | 1.4% | 0.83 | 0.85 | oui | regle_hebergement (threshold_h = 1) | 1 | -35.1 | 11 | 216 |
 
-Ex aequo : autres points de grille de même récompense de réglage que la meilleure règle (la valeur retenue vient alors du départage). Ratio file v1 : même rejeu avec la pratique habituelle du banc v1 (délai médian).
+Ex aequo : autres points de grille de même récompense de réglage que la meilleure règle (la valeur retenue vient alors du départage). La plupart sont structurels : h = 0 et h = 1 donnent la même politique, car tout patient encore en file à la décision a attendu au moins 1 h ; les autres viennent d'un axe non contraignant (f, budget de demandes saturé). Ratio file v1 : même rejeu avec la pratique habituelle du banc v1 (délai médian).
 
-Item 3 du banc v2 (délai d'hébergement tiré par patient au lieu de la médiane) : ratio moyen des heures de file 0.923 contre 0.913 au banc v1 ; plus proche de 1 dans 5 grappes sur 9 ; erreur de recensement plus faible dans 4 grappes sur 9.
+Item 3 du banc v2 (délai d'hébergement tiré par patient au lieu de la médiane) : ratio moyen des heures de file 0.923 contre 0.913 au banc v1 ; plus proche de 1 dans 5 grappes sur 9 ; erreur de recensement plus faible dans 4 grappes sur 9. Correction de la sous-estimation de l'attente : **non confirmée** ; le jumeau reste 8% sous l'attente observée (banc v1 : 9%).
 
 ## Exclusions
 
@@ -103,13 +103,13 @@ Pas de β ≥ 0 : 2587 sur 2592 (variantes hybride_rl_sdpo, sdpo_pur, sc_sdpo, t
 
 ### Levier différé `demander_aval` : ce que voient l'évaluation et l'horizon (revue R1, M1)
 
-Moyennes sur les grappes, semaines de test. Lits-heures libérés par les demandes anticipées efficaces, entre la nouvelle sortie et la sortie en pratique habituelle.
+Semaines de test. Demandes, efficaces et en attente : moyennes par grappe (zéros compris). Parts : lits-heures libérés par les demandes anticipées efficaces (entre la nouvelle sortie et la sortie en pratique habituelle), agrégés sur les grappes où la politique a des demandes efficaces, pondérés par ces lits-heures ; médiane : moyenne des médianes pondérée par les demandes efficaces.
 
-| Politique | Demandes | Efficaces | En attente à la fin | Libérés dans l'épisode | Libérés dans l'horizon | Sortie au-delà de l'horizon | Médiane demande → sortie (h) |
-|---|---|---|---|---|---|---|---|
-| meilleure_regle | 34 | 12 | 3 | 45% | 13% | 59% | 90 |
-| regle_combinee | 297 | 101 | 33 | 50% | 12% | 64% | 97 |
-| hybride_rl_sdpo | 182 | 61 | 27 | 49% | 10% | 70% | 99 |
+| Politique | Grappes avec demandes efficaces | Demandes | Efficaces | En attente à la fin | Libérés dans l'épisode | Libérés dans l'horizon | Sortie au-delà de l'horizon | Médiane demande → sortie (h) |
+|---|---|---|---|---|---|---|---|---|
+| meilleure_regle | 1 / 9 | 34 | 12 | 3 | 45% | 13% | 59% | 90 |
+| regle_combinee | 9 / 9 | 297 | 101 | 33 | 49% | 12% | 64% | 97 |
+| hybride_rl_sdpo | 7 / 9 | 182 | 61 | 27 | 47% | 9% | 70% | 101 |
 
 Horizon contrefactuel : 72 h.
 
@@ -139,9 +139,11 @@ Aucun.
 - Banc v2 : une offre d'aval qui arrive à l'heure même de la décision médicale compte comme arrivée avant (perdue si `offer_held` est faux) ; les budgets quotidiens sont rechargés à chaque heure t ≡ 0 (mod 24), état initial compris.
 - Délai d'hébergement : quantiles 2,5–97,5 % des attentes observées des patients hébergés (apprentissage, k ≥ 5), arrondis à l'heure. Médianes de durée clinique par unité demandée, calculées sur les séjours terminés avant la coupure ; un patient hébergé est comparé à la médiane de l'unité qui l'accueille.
 - Méthode : l'a priori sur les effets est tiré sur un flux aléatoire séparé dérivé de la graine (mêmes effets tirés pour toutes les variantes) ; pas d'Adam pour β mais un pas normalisé par itération (moyenne / moyenne quadratique des gradients par état). Changements de méthode depuis la v1, non préenregistrés (revue R1, mineur 6) : β est une matrice 4 × 2 (un poids par type d'action et par indice) au lieu d'un vecteur de 2 partagé, et le pas vaut 0,25 au lieu de 0,5.
-- β croissant par construction (revue R1, M2) : le gradient de J sur l'indice « solution » vaut q_w (r_w − V) ≥ 0, car r_w est la meilleure des récompenses évaluées, et la somme sur les types du gradient sur l'indice « retour » vaut Var_q(r) ≥ 0. S3 et S2_professeur_fige opposent donc un professeur qui s'affûte selon un calendrier fixe à un professeur figé ; ils ne mesurent pas une lecture des indices apprise des données (part des pas de β ≥ 0 rapportée ci-dessus). J est dérivé en (θ_T, β), la distillation utilise (θ_T, β_T). Correctif possible, hors de cette campagne : évaluer J sur une moitié du groupe et construire l'indice sur l'autre.
+- β croissant par construction (revue R1, M2) : le gradient de J sur l'indice « solution » vaut q_w (r_w − V) ≥ 0, car r_w est la meilleure des récompenses évaluées, et la somme sur les types du gradient sur l'indice « retour » vaut Var_q(r) ≥ 0. S3 oppose donc un professeur qui s'affûte selon un calendrier fixe à un professeur figé ; il ne mesure pas une lecture des indices apprise des données (part des pas de β ≥ 0 rapportée ci-dessus). S2_professeur_fige compare le professeur figé à la meilleure règle. J est dérivé en (θ_T, β), la distillation utilise (θ_T, β_T). Correctif possible, hors de cette campagne : évaluer J sur une moitié du groupe et construire l'indice sur l'autre.
 - Limite (revue R1, M1) : l'horizon contrefactuel de 72 h et la queue de 72 h, préenregistrés, ne voient qu'une petite partie de l'effet du levier différé `demander_aval` (diagnostic `request_timing` ci-dessus). Mesuré en revue sur l'exécution 1 (A0, B0, C0, `regle_combinee`) : 4 à 13 % des lits-heures libérés par une demande efficace tombent dans les 72 h qui suivent la demande, 39 à 52 % dans l'épisode évalué, et 30 à 35 demandes sur besoin vrai par grappe restent en attente à la fin. Les cibles apprises (Q de la règle sur 72 h) sont presque aveugles à ce levier, alors que les règles sont réglées sur un retour qui en voit environ la moitié : la comparaison principale est biaisée contre les méthodes apprises sur ce levier, et un ÉCHEC ne dit pas que l'anticipation est sans valeur. Exécution exploratoire déclarée à part (horizon et queue de 168 h).
 - Grille `regle_demande_aval(f)` peu contraignante (revue R1, mineur 2) : avec 4 demandes par jour, le budget est épuisé chaque nuit pour presque tout f ; les ex aequo de réglage sont signalés, et la valeur de f retenue vient alors du départage.
 - Item 3 du banc v2 : la fidélité de la pratique habituelle du banc v1 (délai médian) est rapportée à côté de celle du banc v2, sur les mêmes semaines (revue R1, mineur 1) ; la porte n'utilise que le banc v2.
 - Oracle de déroulement : clairvoyant, ses branches jouent le futur réalisé de la semaine de test (revue R1, mineur 7). C'est la valeur d'une anticipation parfaite sur l'horizon, pas une politique atteignable.
-- Écarts au plan : les paramètres de campagne, de `PipelineConfig`, de `SDPOConfig`, les valeurs de base de `TwinConfig` et les surcharges des variantes enregistrés dans chaque rapport sont comparés à un instantané figé ; la continuation et l'a priori sont relus dans les résultats d'entraînement (revue R1, mineur 5).
+- Écarts au plan : les paramètres de campagne, de `PipelineConfig`, de `SDPOConfig`, les valeurs de base de `TwinConfig` et les surcharges des variantes enregistrés dans chaque rapport sont comparés à un instantané figé ; la continuation et l'a priori sont relus dans les résultats d'entraînement (revue R1, mineur 5). Limite (revue R2, mineur 6) : toute continuation fournie est étiquetée `meilleure_regle`, et la configuration de chaque entraînement (S4 compris) n'est pas comparée au plan dans le code ; vérifiée en revue R2 : 0 écart sur 45 entraînements.
+- Destination tirée aussi dans les rejeux de test (revue R2, mineur 1, non corrigé) : la règle « destination inconnue pour un séjour en cours » s'applique aux séjours en cours à l'extraction des semaines de test, qui ne sont donc plus rejouées à l'identique, et le tirage n'est pas conditionné à l'observable (besoin d'aval vrai de 51–56 % chez les séjours censurés, contre 25–28 % dans les parts tirées). Mesuré en revue R2 : 22 à 70 destinations changent par grappe ; Δ principal −9,6 avec les destinations enregistrées contre −10,4 ; verdict inchangé. Non relancé : la boucle de revue s'est arrêtée (aucun défaut critique ni majeur au tour 2), et une correction choisie après lecture des résultats, qui favoriserait l'hybride, ne remplace pas le résultat préenregistré.
+- Part du levier différé dans l'écart (revue R2, mineur 2) : en masquant les demandes de l'hybride, Δ passe de −10,4 à −8,3 [−17,7 ; +1,1] ; environ 2 points viennent du levier, le reste de l'hébergement et de l'accélération d'aval. L'hybride s'en sert selon des logits proches de zéro (0 à 308 demandes par grappe) ; la meilleure règle ne demande que dans une grappe sur 9.

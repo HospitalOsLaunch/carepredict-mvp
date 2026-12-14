@@ -14,7 +14,9 @@ patient-heures équivalentes par semaine de test, 9 grappes (3 profils de site �
 **ÉCHEC** du critère préenregistré. La distillation et l'apprentissage des poids d'indices
 n'apportent rien de mesurable. L'horizon contrefactuel préenregistré de 72 h ne voit qu'une petite
 partie de l'effet du levier différé : ce verdict ne dit donc pas que l'anticipation est sans
-valeur. Détails, boucle d'agents, revues hostiles et limites : [`BANC_V2.md`](BANC_V2.md).
+valeur ; une exécution exploratoire à 168 h (hors critère) donne −6,2 [−32,4 ; +20,1], sans
+conclusion possible. Deux tours de revue hostile (le second sans défaut critique ni majeur).
+Détails, boucle d'agents, revues et limites : [`BANC_V2.md`](BANC_V2.md).
 
 Les sections ci-dessous décrivent la chaîne et le **banc v1** (historique). Sur le banc v1, aucune
 variante apprise ne battait la règle à un paramètre « héberger la tête de file après 1 h » ; les

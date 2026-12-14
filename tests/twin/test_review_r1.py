@@ -338,6 +338,7 @@ def test_campaign_report_shows_the_review_diagnostics() -> None:
         "requests": 40,
         "effective_requests": 10,
         "pending_true_need_at_end": 3,
+        "freed_bed_h": 200.0,
         "share_freed_within_episode": 0.5,
         "share_freed_within_horizon": 0.1,
         "share_new_exit_beyond_horizon": 0.6,
@@ -378,7 +379,69 @@ def test_campaign_report_shows_the_review_diagnostics() -> None:
     item3 = summary["descriptive"]["fidelity_item3"]
     assert item3["queue_ratio_v2_closer_to_one"] == 1 and item3["census_mae_v2_lower"] == 0
     assert summary["clusters"][0]["best_rule_ties"] == 1
-    assert summary["descriptive"]["request_timing"][BEST_RULE]["share_freed_within_horizon"] == 0.1
+    pooled = summary["descriptive"]["request_timing"][BEST_RULE]
+    assert pooled["share_freed_within_horizon"] == pytest.approx(0.1)
+    assert pooled["clusters_with_effective_requests"] == 2
     text = render_campaign(summary)
-    for needle in ("clairvoyant", "Ex aequo", "Item 3 du banc v2", "Levier différé", "β croissant"):
+    for needle in (
+        "clairvoyant",
+        "Ex aequo",
+        "Item 3 du banc v2",
+        "non confirmée",
+        "Levier différé",
+        "β croissant",
+    ):
         assert needle in text
+
+
+# -- re-pooling a finished campaign without retraining ---------------------------------------
+def test_repool_recomputes_a_finished_campaign(tmp_path: Path) -> None:
+    import json
+
+    from hospitalos.twin.__main__ import main
+    from hospitalos.twin.pipeline import repool_campaign
+
+    from .test_protocol_v2 import _cluster
+
+    clusters = [
+        _cluster("A_graine0", {MAIN: [4.0, 6.0], "grpo": [1.0, 2.0]}),
+        _cluster("A_graine1", {MAIN: [6.0, 9.0], "grpo": [2.0, 2.0]}),
+        _cluster("A_graine2", {MAIN: [-1.0, 3.0], "grpo": [0.0, 5.0]}),
+    ]
+    campaign = CampaignConfig(profiles=("A",), seeds=(0, 1, 2))
+    summary = pool_campaign(clusters, campaign, SDPOConfig(), PipelineConfig())
+    for cluster in clusters:
+        path = tmp_path / cluster["cluster"] / "chaine" / "resultats" / "report.json"
+        path.parent.mkdir(parents=True)
+        path.write_text(json.dumps(cluster["report"]))
+    (tmp_path / "campaign.json").write_text(json.dumps(summary))
+    again = repool_campaign(tmp_path, log=lambda _msg: None)
+    assert again == json.loads(json.dumps(summary))
+    main(["repool", "--workdir", str(tmp_path)])
+    assert json.loads((tmp_path / "campaign.json").read_text()) == again
+    assert "Verdict" in (tmp_path / "campaign.md").read_text()
+
+
+def test_pooled_request_timing_weights_shares_by_freed_bed_hours() -> None:
+    from hospitalos.twin.pipeline import pool_request_timing
+
+    def entry(effective: int, freed: float, share: float) -> dict[str, Any]:
+        return {
+            "horizon_h": 72,
+            "requests": 2 * effective,
+            "effective_requests": effective,
+            "pending_true_need_at_end": 1,
+            "freed_bed_h": freed,
+            "share_freed_within_episode": share,
+            "share_freed_within_horizon": share / 2,
+            "share_new_exit_beyond_horizon": share,
+            "median_request_to_new_exit_h": 10.0 * effective,
+        }
+
+    idle = {**entry(0, 0.0, 0.0), "share_freed_within_episode": None}
+    pooled = pool_request_timing([entry(1, 100.0, 0.2), entry(3, 300.0, 0.6), idle])
+    assert pooled["clusters"] == 3 and pooled["clusters_with_effective_requests"] == 2
+    assert pooled["share_freed_within_episode"] == pytest.approx((20 + 180) / 400)
+    assert pooled["share_new_exit_beyond_horizon"] == pytest.approx((0.2 + 1.8) / 4)
+    assert pooled["requests"] == pytest.approx(8 / 3)  # zeros included
+    assert pool_request_timing([idle])["share_freed_within_horizon"] is None

@@ -837,7 +837,8 @@ def render(report: dict[str, Any]) -> str:
         lines.append(
             f"Ex aequo sur les épisodes de réglage ({len(best['tied_with'])}) : "
             + "; ".join(f"{t['family']} ({_params(t['params'])})" for t in best["tied_with"])
-            + ". Un axe ex aequo n'est pas contraignant : la valeur retenue vient du départage."
+            + ". La valeur retenue vient du départage ; h = 0 et h = 1 sont la même politique "
+            "(tout patient en file à la décision a attendu au moins 1 h)."
         )
     if rules["unregistered_preregistered_families"]:
         lines.append(
@@ -1152,12 +1153,12 @@ DECLARED_CHOICES = (
     "partagé, et le pas vaut 0,25 au lieu de 0,5.",
     "β croissant par construction (revue R1, M2) : le gradient de J sur l'indice « solution » "
     "vaut q_w (r_w − V) ≥ 0, car r_w est la meilleure des récompenses évaluées, et la somme "
-    "sur les types du gradient sur l'indice « retour » vaut Var_q(r) ≥ 0. S3 et "
-    "S2_professeur_fige opposent donc un professeur qui s'affûte selon un calendrier fixe à un "
-    "professeur figé ; ils ne mesurent pas une lecture des indices apprise des données (part "
-    "des pas de β ≥ 0 rapportée ci-dessus). J est dérivé en (θ_T, β), la distillation utilise "
-    "(θ_T, β_T). Correctif possible, hors de cette campagne : évaluer J sur une moitié du "
-    "groupe et construire l'indice sur l'autre.",
+    "sur les types du gradient sur l'indice « retour » vaut Var_q(r) ≥ 0. S3 oppose donc un "
+    "professeur qui s'affûte selon un calendrier fixe à un professeur figé ; il ne mesure pas "
+    "une lecture des indices apprise des données (part des pas de β ≥ 0 rapportée ci-dessus). "
+    "S2_professeur_fige compare le professeur figé à la meilleure règle. J est dérivé en "
+    "(θ_T, β), la distillation utilise (θ_T, β_T). Correctif possible, hors de cette "
+    "campagne : évaluer J sur une moitié du groupe et construire l'indice sur l'autre.",
     "Limite (revue R1, M1) : l'horizon contrefactuel de 72 h et la queue de 72 h, "
     "préenregistrés, ne voient qu'une petite partie de l'effet du levier différé "
     "`demander_aval` (diagnostic `request_timing` ci-dessus). Mesuré en revue sur "
@@ -1181,7 +1182,24 @@ DECLARED_CHOICES = (
     "Écarts au plan : les paramètres de campagne, de `PipelineConfig`, de `SDPOConfig`, les "
     "valeurs de base de `TwinConfig` et les surcharges des variantes enregistrés dans chaque "
     "rapport sont comparés à un instantané figé ; la continuation et l'a priori sont relus "
-    "dans les résultats d'entraînement (revue R1, mineur 5).",
+    "dans les résultats d'entraînement (revue R1, mineur 5). Limite (revue R2, mineur 6) : "
+    "toute continuation fournie est étiquetée `meilleure_regle`, et la configuration de chaque "
+    "entraînement (S4 compris) n'est pas comparée au plan dans le code ; vérifiée en revue R2 : "
+    "0 écart sur 45 entraînements.",
+    "Destination tirée aussi dans les rejeux de test (revue R2, mineur 1, non corrigé) : la "
+    "règle « destination inconnue pour un séjour en cours » s'applique aux séjours en cours à "
+    "l'extraction des semaines de test, qui ne sont donc plus rejouées à l'identique, et le "
+    "tirage n'est pas conditionné à l'observable (besoin d'aval vrai de 51–56 % chez les "
+    "séjours censurés, contre 25–28 % dans les parts tirées). Mesuré en revue R2 : 22 à 70 "
+    "destinations changent par grappe ; Δ principal −9,6 avec les destinations enregistrées "
+    "contre −10,4 ; verdict inchangé. Non relancé : la boucle de revue s'est arrêtée (aucun "
+    "défaut critique ni majeur au tour 2), et une correction choisie après lecture des "
+    "résultats, qui favoriserait l'hybride, ne remplace pas le résultat préenregistré.",
+    "Part du levier différé dans l'écart (revue R2, mineur 2) : en masquant les demandes de "
+    "l'hybride, Δ passe de −10,4 à −8,3 [−17,7 ; +1,1] ; environ 2 points viennent du levier, "
+    "le reste de l'hébergement et de l'accélération d'aval. L'hybride s'en sert selon des "
+    "logits proches de zéro (0 à 308 demandes par grappe) ; la meilleure règle ne demande "
+    "que dans une grappe sur 9.",
 )
 
 
@@ -1275,6 +1293,40 @@ def run_campaign(
         f"primary criterion: {summary['primary']['verdict']} "
         f"(mean {summary['primary']['mean']}, ci95 {summary['primary']['ci95']})"
     )
+    return summary
+
+
+def _tuples(values: Mapping[str, Any]) -> dict[str, Any]:
+    return {k: tuple(v) if isinstance(v, list) else v for k, v in values.items()}
+
+
+def repool_campaign(workdir: Path, log: Callable[[str], None] = print) -> dict[str, Any]:
+    """Recompute the pooled summary of a finished campaign from its cluster reports with the
+    current pooling and rendering code, without retraining: the settings and cluster rows of
+    `campaign.json` give the configurations and metadata; `campaign.json` and `campaign.md`
+    are rewritten."""
+    previous = json.loads((workdir / "campaign.json").read_text())
+    settings = previous["settings"]
+    campaign = CampaignConfig(**_tuples(settings["campaign"]))
+    sdpo = SDPOConfig(**_tuples(settings["sdpo_config"]))
+    pipeline = PipelineConfig(**_tuples(settings["pipeline_config"]))
+    clusters = [
+        {
+            "cluster": row["cluster"],
+            "profile": row["profile"],
+            "seed": row["seed"],
+            "elapsed_s": row.get("elapsed_s"),
+            "raw_export_sha256": row.get("raw_export_sha256"),
+            "report": json.loads(
+                (workdir / row["cluster"] / "chaine" / "resultats" / "report.json").read_text()
+            ),
+        }
+        for row in previous["clusters"]
+    ]
+    summary = pool_campaign(clusters, campaign, sdpo, pipeline)
+    (workdir / "campaign.json").write_text(json.dumps(summary, indent=1, allow_nan=False) + "\n")
+    (workdir / "campaign.md").write_text(render_campaign(summary))
+    log(f"primary criterion: {summary['primary']['verdict']} (mean {summary['primary']['mean']})")
     return summary
 
 
@@ -1523,22 +1575,7 @@ def pool_campaign(
     for name in REQUEST_TIMING_POLICIES:
         entries = [(r.get("request_timing") or {}).get(name) for r in reports]
         if entries and all(entries):
-            timing[name] = {
-                "clusters": len(entries),
-                "horizon_h": entries[0]["horizon_h"],
-                **{
-                    metric: _mean_of([e[metric] for e in entries])
-                    for metric in (
-                        "requests",
-                        "effective_requests",
-                        "pending_true_need_at_end",
-                        "share_freed_within_episode",
-                        "share_freed_within_horizon",
-                        "share_new_exit_beyond_horizon",
-                        "median_request_to_new_exit_h",
-                    )
-                },
-            }
+            timing[name] = pool_request_timing([e for e in entries if e])
     oracle_pool = None
     if reports and all(r.get("oracle_subset") for r in reports):
         oracle_pool = {
@@ -1575,6 +1612,38 @@ def pool_campaign(
     }
     clean: dict[str, Any] = sanitize(summary)
     return clean
+
+
+def pool_request_timing(entries: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
+    """Pool the per-cluster `request_timing` of one policy: counts are means per cluster
+    (zeros included); shares are pooled over the clusters with effective requests, weighted
+    by their freed bed-hours (beyond-horizon share and median lead weighted by effective
+    requests), with that number of clusters reported (review R2, minor 3)."""
+    active = [e for e in entries if e["effective_requests"] and e["freed_bed_h"]]
+    freed = sum(e["freed_bed_h"] for e in active)
+    effective = sum(e["effective_requests"] for e in active)
+
+    def weighted(metric: str, weight: str, total: float) -> float | None:
+        if not total:
+            return None
+        return float(sum(e[metric] * e[weight] for e in active) / total)
+
+    return {
+        "clusters": len(entries),
+        "clusters_with_effective_requests": len(active),
+        "horizon_h": entries[0]["horizon_h"],
+        "requests": _mean_of([e["requests"] for e in entries]),
+        "effective_requests": _mean_of([e["effective_requests"] for e in entries]),
+        "pending_true_need_at_end": _mean_of([e["pending_true_need_at_end"] for e in entries]),
+        "share_freed_within_episode": weighted("share_freed_within_episode", "freed_bed_h", freed),
+        "share_freed_within_horizon": weighted("share_freed_within_horizon", "freed_bed_h", freed),
+        "share_new_exit_beyond_horizon": weighted(
+            "share_new_exit_beyond_horizon", "effective_requests", effective
+        ),
+        "median_request_to_new_exit_h": weighted(
+            "median_request_to_new_exit_h", "effective_requests", effective
+        ),
+    }
 
 
 def hint_weight_steps(reports: Sequence[Mapping[str, Any]]) -> dict[str, Any]:
@@ -1623,6 +1692,22 @@ def fidelity_item3(rows: Sequence[Mapping[str, Any]]) -> dict[str, Any] | None:
             v2["relative_census_mae"] < v1["relative_census_mae"] for v2, v1 in pairs
         ),
     }
+
+
+def _item3_conclusion(item3: Mapping[str, Any]) -> str:
+    """Descriptive reading of bench v2 item 3 (review R2, minor 5): the claimed correction of
+    the wait underestimation counts as confirmed only if the mean v2 ratio is within 5 % of 1
+    (threshold fixed after review R2, descriptive, no test)."""
+    v2, v1 = item3["mean_queue_ratio_v2"], item3["mean_queue_ratio_v1"]
+    if v2 is None or v1 is None:
+        return ""
+    if abs(v2 - 1) <= 0.05:
+        return "Correction de la sous-estimation de l'attente : confirmée (ratio moyen à ±5 %)."
+    return (
+        "Correction de la sous-estimation de l'attente : **non confirmée** ; le jumeau reste "
+        f"{abs(1 - v2):.0%} {'sous' if v2 < 1 else 'au-dessus de'} l'attente observée "
+        f"(banc v1 : {abs(1 - v1):.0%})."
+    )
 
 
 def _in_all(reports: Sequence[Mapping[str, Any]], scenario: str) -> bool:
@@ -1684,8 +1769,11 @@ def render_campaign(summary: Mapping[str, Any]) -> str:
     lines += [
         "",
         "Ex aequo : autres points de grille de même récompense de réglage que la meilleure règle "
-        "(la valeur retenue vient alors du départage). Ratio file v1 : même rejeu avec la "
-        "pratique habituelle du banc v1 (délai médian).",
+        "(la valeur retenue vient alors du départage). La plupart sont structurels : h = 0 et "
+        "h = 1 donnent la même politique, car tout patient encore en file à la décision a "
+        "attendu au moins 1 h ; les autres viennent d'un axe non contraignant (f, budget de "
+        "demandes saturé). Ratio file v1 : même rejeu avec la pratique habituelle du banc v1 "
+        "(délai médian).",
     ]
     item3 = summary["descriptive"].get("fidelity_item3")
     if item3:
@@ -1696,7 +1784,7 @@ def render_campaign(summary: Mapping[str, Any]) -> str:
             f"{item3['mean_queue_ratio_v1']:.3f} au banc v1 ; plus proche de 1 dans "
             f"{item3['queue_ratio_v2_closer_to_one']} grappes sur {item3['clusters']} ; erreur "
             f"de recensement plus faible dans {item3['census_mae_v2_lower']} grappes sur "
-            f"{item3['clusters']}.",
+            f"{item3['clusters']}. {_item3_conclusion(item3)}",
         ]
     lines += ["", "## Exclusions", ""]
     if summary["excluded"]:
@@ -1775,17 +1863,22 @@ def render_campaign(summary: Mapping[str, Any]) -> str:
             "### Levier différé `demander_aval` : ce que voient l'évaluation et l'horizon "
             "(revue R1, M1)",
             "",
-            "Moyennes sur les grappes, semaines de test. Lits-heures libérés par les demandes "
-            "anticipées efficaces, entre la nouvelle sortie et la sortie en pratique habituelle.",
+            "Semaines de test. Demandes, efficaces et en attente : moyennes par grappe (zéros "
+            "compris). Parts : lits-heures libérés par les demandes anticipées efficaces (entre "
+            "la nouvelle sortie et la sortie en pratique habituelle), agrégés sur les grappes où "
+            "la politique a des demandes efficaces, pondérés par ces lits-heures ; médiane : "
+            "moyenne des médianes pondérée par les demandes efficaces.",
             "",
-            "| Politique | Demandes | Efficaces | En attente à la fin | Libérés dans l'épisode "
-            "| Libérés dans l'horizon | Sortie au-delà de l'horizon "
-            "| Médiane demande → sortie (h) |",
-            "|---|---|---|---|---|---|---|---|",
+            "| Politique | Grappes avec demandes efficaces | Demandes | Efficaces "
+            "| En attente à la fin | Libérés dans l'épisode | Libérés dans l'horizon "
+            "| Sortie au-delà de l'horizon | Médiane demande → sortie (h) |",
+            "|---|---|---|---|---|---|---|---|---|",
         ]
         for name, entry in timing.items():
+            active = entry.get("clusters_with_effective_requests", "—")
             lines.append(
-                f"| {name} | {_optional(entry['requests'], '{:.0f}')} | "
+                f"| {name} | {active} / {entry['clusters']} | "
+                f"{_optional(entry['requests'], '{:.0f}')} | "
                 f"{_optional(entry['effective_requests'], '{:.0f}')} | "
                 f"{_optional(entry['pending_true_need_at_end'], '{:.0f}')} | "
                 f"{_optional(entry['share_freed_within_episode'], '{:.0%}')} | "

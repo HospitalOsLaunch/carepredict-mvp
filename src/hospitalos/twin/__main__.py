@@ -11,7 +11,14 @@ from pathlib import Path
 from .calibrate import calibrate, to_records
 from .contract import ContractError, load_export, parse_instant, require_pseudonymized, write_export
 from .demo_export import PROFILES, generate
-from .pipeline import PREREGISTERED_VARIANTS, CampaignConfig, PipelineConfig, demo_chain, run
+from .pipeline import (
+    PREREGISTERED_VARIANTS,
+    CampaignConfig,
+    PipelineConfig,
+    demo_chain,
+    repool_campaign,
+    run,
+)
 from .pipeline import run_campaign as campaign_run
 from .pseudonymize import PseudonymizationPolicy, Pseudonymizer, load_key
 from .sdpo import SDPOConfig
@@ -105,6 +112,12 @@ def _campaign(args: argparse.Namespace) -> None:
     print(str(args.workdir / "campaign.md"))
 
 
+def _repool(args: argparse.Namespace) -> None:
+    """Re-pool a finished campaign from its cluster reports with the current code."""
+    repool_campaign(args.workdir)
+    print(str(args.workdir / "campaign.md"))
+
+
 def _training_arguments(
     parser: argparse.ArgumentParser,
     test_weeks: int = 4,
@@ -193,6 +206,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--jobs", type=int, default=4, help="clusters run in parallel")
     _training_arguments(p, test_weeks=11, outlier_weights="2,6,12", seed=False)
     p.set_defaults(func=_campaign)
+
+    p = sub.add_parser(
+        "repool", help="recompute the pooled report of a finished campaign (no retraining)"
+    )
+    p.add_argument("--workdir", type=Path, required=True)
+    p.set_defaults(func=_repool)
 
     args = parser.parse_args(argv)
     try:

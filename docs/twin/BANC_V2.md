@@ -23,8 +23,13 @@ le préenregistrement l'exige. Aucun écart au plan n'est détecté. Le rapport 
 
 Ce verdict a une portée limitée : avec l'horizon et la queue de 72 h préenregistrés, l'évaluation et
 les cibles apprises ne voient qu'une petite partie de l'effet du levier différé. La comparaison est
-donc biaisée contre les méthodes apprises sur ce levier (voir *Limites*, et l'exécution
-exploratoire de 168 h).
+donc biaisée contre les méthodes apprises sur ce levier. Ce biais n'explique pourtant qu'environ
+2 points de l'écart : en masquant les demandes de l'hybride, Δ vaut encore −8,3 [−17,7 ; +1,1].
+Une exécution **exploratoire** à 168 h (hors critère) réduit l'écart moyen à −6,2 [−32,4 ; +20,1],
+avec une variance bien plus forte : rien ne permet de conclure dans un sens ou dans l'autre.
+
+La boucle de revue s'est arrêtée au tour 2, faute de défaut critique ou majeur (R1 : 0 critique,
+2 majeurs, 9 mineurs ; R2 : 0 critique, 0 majeur, 7 mineurs).
 
 ## Pourquoi un banc v2
 
@@ -74,7 +79,8 @@ campagne complète est relancée.
 | Intégration | orchestrateur | câblage, queue de 72 h des épisodes d'apprentissage (déclarée), exécution 1 |
 | Revue R1 | relecteur hostile | 0 critique, 2 majeurs, 9 mineurs (ci-dessous) |
 | Corrections R1 | orchestrateur | `dd9a384`, 11 tests, exécution 2, exécution exploratoire |
-| Revue R2 | relecteur hostile | voir *Revue R2* |
+| Revue R2 | relecteur hostile | 0 critique, 0 majeur, 7 mineurs : **arrêt de la boucle** |
+| Clôture | orchestrateur | mineurs de rapport corrigés, agrégation recalculée sans réentraînement (`repool`), exécution exploratoire à 168 h |
 
 **Attribution (W3)** de l'avantage d'alignement que les variantes distillées affichaient avant la
 première revue. Sur l'ancien protocole, retirer seulement la fuite des durées cachées supprime
@@ -130,9 +136,11 @@ seuil : il ne faut pas les lire comme des résultats.
   les 6 hypothèses, de −5,6 à −14,4.
 - **S6, alignement contrefactuel** (Spearman) : de 0,64 à 0,70 pour toutes les variantes ;
   « ne rien faire » a un regret de 3,76.
-- **Levier différé** (horizon 72 h) : seuls 10 à 13 % des lits-heures libérés par une demande
-  efficace tombent dans l'horizon, 45 à 50 % dans l'épisode évalué. Pour 59 à 70 % des demandes,
-  la nouvelle sortie tombe après l'horizon ; le délai médian demande → sortie est de 90 à 99 h.
+- **Levier différé** (horizon 72 h ; parts pondérées par les lits-heures libérés) : seuls 9 à
+  13 % des lits-heures libérés par une demande efficace tombent dans l'horizon, 45 à 49 % dans
+  l'épisode évalué. Pour 59 à 70 % des demandes, la nouvelle sortie tombe après l'horizon ; le
+  délai médian demande → sortie est de 90 à 101 h. La meilleure règle ne demande que dans 1 grappe
+  sur 9, l'hybride dans 7.
   `regle_combinee` et l'hybride laissent, par grappe, 33 et 27 demandes sur besoin vrai en
   attente à la fin de l'épisode : leur coût est compté, pas leur bénéfice.
 - **Oracle de déroulement sur la meilleure règle** (clairvoyant, 2 semaines par grappe) :
@@ -156,7 +164,7 @@ seuil : il ne faut pas les lire comme des résultats.
 
 - **Horizon** (M1) : voir ci-dessus. Paramètre préenregistré, non modifié dans la campagne de
   référence.
-- **Item 3 non atteint** : le délai d'hébergement tiré par patient ne corrige pas la
+- **Item 3 non confirmé** : le délai d'hébergement tiré par patient ne corrige pas la
   sous-estimation de l'attente. Le ratio moyen des heures de file vaut 0,923 contre 0,913 au
   banc v1 ; il est plus proche de 1 dans 5 grappes sur 9, et l'erreur de recensement est plus
   faible dans 4 grappes sur 9. Le jumeau sous-estime encore l'attente d'environ 8 %.
@@ -167,22 +175,87 @@ seuil : il ne faut pas les lire comme des résultats.
 - **Sélection bruitée de la meilleure règle** : elle est choisie sur 8 épisodes de réglage. Sur le
   test, une autre famille réglée la bat dans 3 grappes sur 9. Le comparateur principal est donc
   lui-même bruité, ce qui ne change pas le sens du résultat.
+- **Destinations des séjours en cours tirées aussi dans les rejeux de test** (revue R2) : les
+  semaines de test ne sont donc plus rejouées tout à fait à l'identique, et le tirage ignore ce qui
+  est observable (les séjours censurés ont un besoin d'aval vrai dans 51 à 56 % des cas, contre 25 à
+  28 % dans les parts tirées). Avec les destinations enregistrées, Δ vaudrait −9,6 au lieu de −10,4,
+  et le verdict serait inchangé. Ce point n'a pas été relancé : la boucle s'est arrêtée, et une
+  correction choisie après lecture des résultats, qui favorise l'hybride, ne remplace pas le
+  résultat préenregistré.
 - **Données synthétiques** : profils B et C dérivés du profil A ; aucun export réel.
 
 ## Exécution exploratoire : horizon et queue de 168 h (hors critère)
 
-*En cours.*
+Question : le verdict tient-il quand l'horizon contrefactuel et la queue voient l'effet du levier
+différé (M1) ? Même code, mêmes grappes et mêmes graines que l'exécution 2. Écarts déclarés
+automatiquement : `horizon_h` = 168, `tail_h` = 168, S4 omis pour le temps de calcul. **Une seule
+exécution, décidée après lecture du résultat principal : à lire comme une piste, pas comme une
+preuve.** Rapport complet : [`CAMPAGNE_BANC_V2_EXPLORATOIRE_168H.md`](CAMPAGNE_BANC_V2_EXPLORATOIRE_168H.md).
+
+| | Exécution 2 (72 h) | Exploratoire (168 h) |
+|---|---|---|
+| Δ hybride − meilleure règle | −10,4 [−20,7 ; −0,05] | −6,2 [−32,4 ; +20,1] |
+| Médiane des Δ par grappe | −8,7 | −2,0 |
+| Lits-heures libérés vus par l'horizon (hybride) | 9 % | 46 % |
+| … vus par l'épisode évalué (hybride) | 47 % | 72 % |
+| Grappes où la meilleure règle demande l'aval | 1 / 9 | 4 / 9 |
+| S1 hybride − GRPO | +0,6 [−3,7 ; +4,9] | +12,2 [−8,5 ; +32,9] |
+| GRPO − meilleure règle | −11,0 [−22,0 ; −0,0] | −18,4 [−36,1 ; −0,7] (p Holm 0,26) |
+| Oracle clairvoyant − meilleure règle | +26,2 [+15,0 ; +37,5] | +53,9 [+32,1 ; +75,6] |
+| Pas de β ≥ 0 | 2587 / 2592 | 2580 / 2592 |
+
+Δ par grappe à 168 h : A +1,9 · +2,7 · +2,6 ; B −9,8 · **−86,1** · −2,1 ; C **+45,5** · −8,5 · −2,0.
+
+- **B_graine1, −86,1** : l'hybride ouvre 268 lits supplémentaires-heures de plus que la pratique
+  habituelle par semaine de test (GRPO 140, professeur figé 18). C'est un usage pathologique du
+  levier `ouvrir_lit`, que rien dans la méthode ne borne.
+- **C_graine0, +45,5** : la meilleure règle choisie au réglage (hébergement + aval à 4 h) est faible
+  sur le test (+47,5 contre la pratique habituelle), alors que l'hybride fait +93. Le comparateur
+  bruité joue ici en faveur de l'hybride.
+- Aucun critère secondaire n'est rejeté. L'alignement contrefactuel baisse (Spearman de 0,41 à
+  0,51) : les cibles à 168 h sont plus bruitées.
+
+Lecture : un horizon qui voit le levier rapproche l'hybride de la règle dans 7 grappes sur 9 (Δ dans
+±10). Mais une grappe pathologique et une sélection bruitée de la règle dominent la moyenne. Allonger
+l'horizon est nécessaire, pas suffisant. Une v3 devrait préenregistrer 168 h, plus de grappes, et
+contrôler l'usage des lits supplémentaires.
 
 ## Revue R2
 
-*En cours.*
+Relecteur hostile sur `dd9a384` et l'exécution 2 : **0 critique, 0 majeur, 7 mineurs**. La boucle
+s'arrête, conformément à la règle préenregistrée.
+
+| # | Constat | Suite donnée |
+|---|---|---|
+| 1 | Les destinations des séjours en cours sont tirées aussi dans les rejeux de test, sans conditionnement à l'observable ; effet −0,8 sur Δ. | Déclaré et chiffré (voir *Limites*) ; non relancé. |
+| 2 | La limite M1 n'était pas chiffrée sur l'exécution 2. | Déclaré : en masquant les demandes de l'hybride, Δ vaut −8,3 [−17,7 ; +1,1]. Le levier explique environ 2 points ; le reste vient de l'hébergement et de l'accélération d'aval. |
+| 3 | Diagnostic du levier mal agrégé pour la meilleure règle (une seule grappe, affichée comme une moyenne sur 9). | Corrigé : nombre de grappes porteuses, parts pondérées par les lits-heures ; agrégation recalculée sans réentraînement (`repool`), critères principal et secondaires identiques. |
+| 4 | La plupart des ex aequo sont structurels (h = 0 et h = 1 sont la même politique). | Texte corrigé et déclaré (vérifié : 54 paires sur 54). |
+| 5 | Item 3 rapporté sans conclusion. | Conclusion affichée : non confirmé. |
+| 6 | Le protocole d'entraînement relu est faible : toute continuation fournie est étiquetée `meilleure_regle`. | Déclaré. Contrôle du relecteur : 0 écart sur 45 entraînements. |
+| 7 | Une phrase déclarée attribuait à S2_professeur_fige ce qui ne vaut que pour S3. | Corrigé. |
+
+Vérifié sain par R2 :
+
+- pas de fuite à l'apprentissage ;
+- invariance à la clé de pseudonymisation ;
+- flux aléatoires indépendants entre grappes ;
+- contrôles d'écart silencieux sous le plan, déclenchés une fois par paramètre en exploratoire ;
+- `request_timing` identique à un recalcul indépendant ;
+- décompte des pas de β exact ;
+- Δ, intervalles, p et Holm recalculés à 4 décimales près.
+
+Entre les exécutions 1 et 2, la meilleure règle change dans 4 grappes sur 9 et un Δ de grappe varie
+jusqu'à 16,8 points. Les deux rejets secondaires de l'exécution 1 ne sont pas à interpréter.
 
 ## Reproduire
 
 ```bash
 # campagne de référence (≈ 10 min sur 4 CPU)
 PYTHONPATH=src python -m hospitalos.twin campaign --workdir runs/campagne_v2 --jobs 4
-# exploratoire, déclarée comme écart au plan
+# exploratoire, déclarée comme écart au plan (≈ 15 min)
 PYTHONPATH=src python -m hospitalos.twin campaign --workdir runs/campagne_v2_168h --jobs 4 \
     --horizon 168 --tail 168 --outlier-weights ""
+# recalculer l'agrégation d'une campagne terminée avec le code courant, sans réentraîner
+PYTHONPATH=src python -m hospitalos.twin repool --workdir runs/campagne_v2
 ```
