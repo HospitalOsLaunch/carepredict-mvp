@@ -81,6 +81,7 @@ restante : [`docs/ENVIRONMENT.md`](docs/ENVIRONMENT.md).
 | `src/hospitalos/{howm,howm2,howmint,bfrag*,p5}`, `scripts/int1`, `scripts/filter_*`, `scripts/plan48`, `evidence/` | **recherche** (world models, filtrage, campagnes gelées et leurs preuves) | gelé, non lint |
 | `src/hospitalos/{dynamics,encoders,training,eval}`, `rs_jepa/` | prévision CarePredict v2 (TS-JEPA, RSSM) | historique |
 | `src/hospitalos/twin` | **recherche** : jumeau numérique sur séjours pseudonymisés, apprentissage contrefactuel hybride RL + SDPO | maintenu, lint |
+| `src/causaltwin` | **recherche** : jumeau causal générique (toute entreprise, toute donnée), export de post-entraînement pour agents | maintenu, lint |
 
 ## Recherche
 
@@ -94,7 +95,15 @@ Les world models et la prévision restent de la R&D, derrière l'interface du pl
   des indices privilégiés ; démontré sur des exports de substitution seulement. Banc v2
   préenregistré (levier d'aval à effet différé, 9 grappes, deux revues hostiles) : l'hybride
   RL + SDPO fait moins bien que la meilleure règle réglée, Δ = −10,4 [−20,7 ; −0,05] par semaine
-  de test, soit un ÉCHEC du critère (`docs/twin/BANC_V2.md`).
+  de test, soit un ÉCHEC du critère (`docs/twin/BANC_V2.md`). Banc v3 préenregistré (horizon et queue de
+  168 h, 15 grappes neuves), pas encore exécuté (`docs/twin/PREREGISTRATION_BANC_V3.md`).
+- **Jumeau causal générique `causaltwin`** : n'importe quelle donnée d'entreprise (CSV, JSON,
+  SQLite, Parquet, sources externes, expériences A/B) devient un modèle causal structurel
+  identifié par expérience, ajustement ou a priori déclaré. Il donne un environnement
+  contrefactuel pour agents et des jeux de post-entraînement vérifiables : questions causales par
+  niveau de Pearl, indices SDPO privilégiés, préférences robustes, trajectoires. Le jumeau
+  hospitalier en devient un domaine. Démontré sur données synthétiques à vérité connue
+  (`docs/causaltwin/README.md`).
 - **Correctifs du 23 novembre** sur les campagnes de filtrage (`docs/research/CORRECTIFS_2026-11-23.md`).
 
 L'ancien README (CarePredict) est archivé dans `docs/carepredict/README_CAREPREDICT_2026-10.md`.

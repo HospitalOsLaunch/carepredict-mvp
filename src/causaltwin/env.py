@@ -1,0 +1,415 @@
+"""Training environment over a fitted twin: one entity, a window of periods, an agent that
+sets the actions.
+
+Modes:
+
+- `replay`: an entity's real (pseudonymized) history, with its abducted exogenous terms.
+  Every branch is a counterfactual of what actually happened.
+- `augmented`: new futures. The exogenous terms are resampled, either as blocks of real
+  residuals (`bootstrap`) or as Gaussian draws with the fitted residual covariance
+  (`gaussian`, which reuses no row-level value). The exogenous drivers come from another
+  entity and window, and each episode samples the coefficients of the edges identified only
+  by a prior within their declared range.
+
+The reward is the spec objective at each period, minus the action costs.
+"""
+
+from __future__ import annotations
+
+import copy
+import itertools
+import json
+import re
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from typing import Any
+
+import numpy as np
+from numpy.typing import NDArray
+
+from .panel import Panel
+from .scm import CausalTwin, EffectKey, Values
+
+MAX_ACTIONS = 64
+TEXT = {
+    "en": {
+        "domain": "Domain",
+        "entity": "Entity",
+        "period": "Period",
+        "state": "Observed state",
+        "previous": "previous period",
+        "drivers": "External drivers (current period)",
+        "actions": "Possible actions (answer with the JSON object of one line)",
+        "keep": "default, change nothing",
+        "objective": "Objective: maximize",
+        "cost": "cost",
+    },
+    "fr": {
+        "domain": "Domaine",
+        "entity": "Entité",
+        "period": "Période",
+        "state": "État observé",
+        "previous": "période précédente",
+        "drivers": "Facteurs externes (période en cours)",
+        "actions": "Actions possibles (répondre par l'objet JSON d'une ligne)",
+        "keep": "par défaut, ne rien changer",
+        "objective": "Objectif : maximiser",
+        "cost": "coût",
+    },
+}
+
+
+@dataclass
+class EnvState:
+    entity: str
+    origin: int  # panel period index of the window start
+    t: int  # current index within the window
+    stop: int
+    values: Values  # name -> (1, window)
+    noise: Values
+    rng: np.random.Generator
+    policy_rng: np.random.Generator  # behaviour draws, separate so branches stay aligned
+    effects: dict[EffectKey, float] = field(default_factory=dict)
+    total: float = 0.0
+
+    def clone(self) -> EnvState:
+        return EnvState(
+            self.entity,
+            self.origin,
+            self.t,
+            self.stop,
+            {k: v.copy() for k, v in self.values.items()},
+            {k: v.copy() for k, v in self.noise.items()},
+            copy.deepcopy(self.rng),
+            copy.deepcopy(self.policy_rng),
+            dict(self.effects),
+            self.total,
+        )
+
+
+def _fmt(x: float) -> str:
+    if np.isnan(x):
+        return "n/a"
+    return f"{x:.4g}"
+
+
+class TwinEnv:
+    def __init__(
+        self,
+        twin: CausalTwin,
+        panel: Panel,
+        horizon: int = 14,
+        mode: str = "replay",
+        noise: str = "bootstrap",
+        block: int = 7,
+        effects: Mapping[EffectKey, float] | None = None,
+        sample_priors: bool = True,
+        burn_in: int | None = None,
+        expected_binary_reward: bool = True,
+        lang: str = "en",
+        seed: int = 0,
+    ) -> None:
+        if mode not in ("replay", "augmented"):
+            raise ValueError(f"unknown mode {mode!r}")
+        if noise not in ("bootstrap", "gaussian"):
+            raise ValueError(f"unknown noise {noise!r}")
+        self.twin, self.panel, self.spec = twin, panel, twin.spec
+        self.name = twin.spec.name
+        self.horizon, self.mode, self.noise_mode, self.block = horizon, mode, noise, block
+        self.fixed_effects = dict(effects or {})
+        self.sample_priors = sample_priors
+        self.expected_binary_reward = expected_binary_reward
+        self.pre = twin.pre_decision
+        self.post = tuple(t for t in twin.order if t not in self.pre)
+        self.lang = lang
+        self.lag = twin.max_lag
+        if burn_in is None:  # augmented windows start from a simulated, not a real, state
+            burn_in = 0 if mode == "replay" or not panel.T > 1 else max(7, 2 * self.lag)
+        self.burn = burn_in
+        if self.lag + self.burn + horizon > panel.T:
+            raise ValueError(
+                f"{panel.T} periods cannot hold a lag of {self.lag}, a burn-in of {self.burn} "
+                f"and a horizon of {horizon}"
+            )
+        self._abducted = twin.abduct(panel, np.random.default_rng(seed))
+        self._cov_names, self._cov = twin.residual_covariance(panel)
+        self.actions = self.spec.names("action")
+        self.levels = {a: self._levels(a) for a in self.actions}
+        grid = list(itertools.product(*(self.levels[a] for a in self.actions)))
+        if len(grid) > MAX_ACTIONS:
+            raise ValueError(f"{len(grid)} action combinations: declare fewer action levels")
+        default = tuple(self._snap(a, twin.default_level(a)) for a in self.actions)
+        grid.sort(key=lambda combo: combo != default)  # index 0 = change nothing
+        self.action_table = [dict(zip(self.actions, combo, strict=True)) for combo in grid]
+
+    # -- actions ---------------------------------------------------------------------------
+    def _levels(self, action: str) -> tuple[float, ...]:
+        var = self.spec.variable(action)
+        if var.levels:
+            return tuple(sorted(var.levels))
+        if var.type == "binary":
+            return (0.0, 1.0)
+        x = self.panel.values[action]
+        x = x[~np.isnan(x)]
+        qs = np.unique(np.round(np.quantile(x, [0.1, 0.3, 0.5, 0.7, 0.9]), 6))
+        return tuple(float(q) for q in qs)
+
+    def _snap(self, action: str, value: float) -> float:
+        levels = np.asarray(self.levels[action])
+        return float(levels[int(np.argmin(np.abs(levels - value)))])
+
+    def action_index(self, levels: Mapping[str, float]) -> int:
+        target = {
+            a: self._snap(a, float(levels.get(a, self.twin.default_level(a)))) for a in self.actions
+        }
+        for i, combo in enumerate(self.action_table):
+            if combo == target:
+                return i
+        raise ValueError(f"no action matches {target}")
+
+    def legal_actions(self, state: EnvState) -> list[int]:
+        return list(range(len(self.action_table)))
+
+    def action_label(self, action: int) -> str:
+        return json.dumps({a: _num(v) for a, v in self.action_table[action].items()})
+
+    def default_action(self, state: EnvState) -> int:
+        return 0
+
+    def behaviour_action(self, state: EnvState) -> int:
+        """The logged action (replay mode) or a draw from the observed behaviour
+        (augmented mode), snapped to the grid."""
+        if self.mode == "replay":
+            logged = {a: float(state.values[a][0, state.t]) for a in self.actions}
+        else:
+            drawn = self.twin.sample_actions(state.values, state.t, state.policy_rng)
+            logged = {a: float(v[0]) for a, v in drawn.items()}
+        logged = {a: v for a, v in logged.items() if not np.isnan(v)}
+        return self.action_index(logged)
+
+    def variant(self, effects: Mapping[EffectKey, float]) -> TwinEnv:
+        """Same environment with some coefficients overridden (states stay compatible)."""
+        other = copy.copy(self)
+        other.fixed_effects = {**self.fixed_effects, **effects}
+        return other
+
+    def parse_action(self, text: str) -> int:
+        """Action index from an agent's answer: a JSON object of levels, or an index."""
+        match = re.search(r"\{[^{}]*\}", text)
+        if match:
+            data = json.loads(match.group(0))
+            unknown = set(data) - set(self.actions)
+            if unknown:
+                raise ValueError(f"unknown actions {sorted(unknown)}")
+            return self.action_index({k: float(v) for k, v in data.items()})
+        number = re.search(r"-?\d+", text)
+        if number and 0 <= int(number.group(0)) < len(self.action_table):
+            return int(number.group(0))
+        raise ValueError(f"cannot read an action from {text!r}")
+
+    # -- episodes --------------------------------------------------------------------------
+    def sample_effects(self, rng: np.random.Generator) -> dict[EffectKey, float]:
+        out: dict[EffectKey, float] = {}
+        for target, eq in self.twin.equations.items():
+            for j, (lo, hi) in eq.priors.items():
+                f = eq.features[j]
+                out[(target, f.source, f.lag)] = float(rng.uniform(lo, hi))
+        return out
+
+    def reset(self, seed: int, entity: int | None = None, start: int | None = None) -> EnvState:
+        rng = np.random.default_rng(seed)
+        policy_rng = np.random.default_rng([seed, 1])
+        E, T = self.panel.E, self.panel.T
+        head = self.lag + self.burn
+        L = head + self.horizon
+        e = int(rng.integers(E)) if entity is None else entity
+        t0 = int(rng.integers(head, T - self.horizon + 1)) if start is None else start
+        origin = t0 - head
+        values = {k: v[e : e + 1, origin : origin + L].copy() for k, v in self.panel.values.items()}
+        if self.mode == "replay":
+            noise = {k: v[e : e + 1, origin : origin + L].copy() for k, v in self._abducted.items()}
+            effects = dict(self.fixed_effects)
+        else:
+            noise = self._sample_noise(rng, L)
+            self._resample_drivers(values, rng, L)
+            effects = self.sample_effects(rng) if self.sample_priors else {}
+            effects.update(self.fixed_effects)
+        state = EnvState(
+            self.panel.entities[e], origin, self.lag, L, values, noise, rng, policy_rng, effects
+        )
+        if self.mode == "augmented":
+            entity_label = f"synthetic-{seed}"
+            state.entity = entity_label
+        self._prepare(state)
+        while state.t < head:  # burn-in under the observed behaviour, no reward
+            for a, v in self.twin.sample_actions(state.values, state.t, policy_rng).items():
+                state.values[a][0, state.t] = v[0]
+            self.twin.step(state.values, state.noise, state.t, rng, effects or None, self.post)
+            state.t += 1
+            self._prepare(state)
+        return state
+
+    def _prepare(self, state: EnvState) -> None:
+        """Realize the pre-decision variables of the current period (observable)."""
+        if state.t < state.stop and self.pre:
+            effects = {**state.effects, **self.fixed_effects}
+            self.twin.step(state.values, state.noise, state.t, state.rng, effects or None, self.pre)
+
+    def _sample_noise(self, rng: np.random.Generator, length: int) -> Values:
+        noise: Values = {}
+        E, T = self.panel.E, self.panel.T
+        if self.noise_mode == "gaussian" and self._cov_names:
+            draws = rng.multivariate_normal(np.zeros(len(self._cov_names)), self._cov, size=length)
+            for j, name in enumerate(self._cov_names):
+                noise[name] = draws[None, :, j].copy()
+        for target, eq in self.twin.equations.items():
+            if target in noise:
+                continue
+            if eq.kind == "logistic":
+                noise[target] = rng.uniform(size=(1, length))
+                continue
+            out = np.zeros((1, length))
+            pos = 0
+            pool = self._abducted[target]
+            while pos < length:
+                e, s = (
+                    int(rng.integers(E)),
+                    int(rng.integers(self.lag, max(T - self.block, self.lag + 1))),
+                )
+                chunk = pool[e, s : s + self.block]
+                n = min(len(chunk), length - pos)
+                out[0, pos : pos + n] = np.nan_to_num(chunk[:n])
+                pos += max(n, 1)
+            noise[target] = out
+        return noise
+
+    def _resample_drivers(self, values: Values, rng: np.random.Generator, length: int) -> None:
+        names = self.spec.names("exogenous")
+        if not names:
+            return
+        e = int(rng.integers(self.panel.E))
+        s = int(rng.integers(0, self.panel.T - length + 1))
+        for n in names:
+            values[n][0] = self.panel.values[n][e, s : s + length]
+
+    def clone(self, state: EnvState) -> EnvState:
+        return state.clone()
+
+    def done(self, state: EnvState) -> bool:
+        return state.t >= state.stop
+
+    def step(self, state: EnvState, action: int) -> float:
+        if self.done(state):
+            raise RuntimeError("episode finished")
+        t = state.t
+        levels = self.action_table[action]
+        for a, v in levels.items():
+            state.values[a][0, t] = v
+        effects = {**state.effects, **self.fixed_effects}
+        probabilities: dict[str, NDArray[np.float64]] = {}
+        self.twin.step(
+            state.values, state.noise, t, state.rng, effects or None, self.post, probabilities
+        )
+        expected = probabilities if self.expected_binary_reward else {}
+        reward = self.reward(state.values, t, levels, expected)
+        state.t += 1
+        state.total += reward
+        self._prepare(state)
+        return reward
+
+    def reward(
+        self,
+        values: Values,
+        t: int,
+        levels: Mapping[str, float],
+        expected: Mapping[str, NDArray[np.float64]] | None = None,
+    ) -> float:
+        """Objective at period t minus action costs. A binary variable listed in
+        `expected` counts by its success probability (same expectation, less variance)."""
+        total = 0.0
+        for term in self.spec.objective.terms:
+            prod = term.weight
+            for name in term.variables:
+                if expected and name in expected:
+                    prod *= float(expected[name][0])
+                else:
+                    prod *= float(np.nan_to_num(values[name][0, t]))
+            total += prod
+        for a, v in levels.items():
+            var = self.spec.variable(a)
+            if var.cost:
+                total -= var.cost * abs(v - self.twin.default_level(a))
+        return total
+
+    # -- text interface --------------------------------------------------------------------
+    def observe(self, state: EnvState) -> dict[str, Any]:
+        t = state.t
+        obs: dict[str, Any] = {
+            "entity": state.entity,
+            "period": self.panel.label(state.origin + t),
+        }
+        for name in self.pre:
+            obs[name] = _num(float(state.values[name][0, t]))
+        for name in (*self.post, *self.actions):
+            obs[f"{name}[t-1]"] = _num(float(state.values[name][0, t - 1])) if t > 0 else None
+        for name in self.spec.names("exogenous", "covariate"):
+            obs[name] = self._display(name, float(state.values[name][0, t]))
+        return obs
+
+    def _display(self, name: str, value: float) -> Any:
+        levels = self.panel.categories.get(name)
+        if levels and not np.isnan(value):
+            return levels[int(value)]
+        return _num(value)
+
+    def render(self, state: EnvState) -> str:
+        words = TEXT.get(self.lang, TEXT["en"])
+        spec = self.spec
+        lines = [
+            f"{words['domain']}: {spec.name}"
+            + (f" — {spec.description}" if spec.description else "")
+        ]
+        period = self.panel.label(state.origin + state.t)
+        lines.append(f"{words['entity']}: {state.entity} · {words['period']}: {period}")
+        shown = [(n, 0) for n in self.pre]
+        if state.t > 0:
+            shown += [(n, 1) for n in (*self.post, *self.actions)]
+        if shown:
+            lines.append(f"{words['state']}:")
+        for name, back in shown:
+            var = spec.variable(name)
+            value = float(state.values[name][0, state.t - back])
+            desc = f" — {var.description}" if var.description else ""
+            unit = f" {var.unit}" if var.unit else ""
+            when = f" ({words['previous']})" if back else ""
+            lines.append(f"- {name}{when}: {_fmt(value)}{unit}{desc}")
+        drivers = spec.names("exogenous", "covariate")
+        if drivers:
+            lines.append(f"{words['drivers']}:")
+            for name in drivers:
+                var = spec.variable(name)
+                desc = f" — {var.description}" if var.description else ""
+                shown = self._display(name, float(state.values[name][0, state.t]))
+                lines.append(
+                    f"- {name}: {shown if isinstance(shown, str) else _fmt(float(shown))}{desc}"
+                )
+        lines.append(f"{words['actions']}:")
+        for i, combo in enumerate(self.action_table):
+            tag = f" ({words['keep']})" if i == 0 else ""
+            lines.append(f"  {json.dumps({a: _num(v) for a, v in combo.items()})}{tag}")
+        terms = " + ".join(f"{t.weight:g}·{'×'.join(t.variables)}" for t in spec.objective.terms)
+        costs = ", ".join(
+            f"{v.name} {words['cost']} {v.cost:g}" for v in spec.by_role("action") if v.cost
+        )
+        lines.append(f"{words['objective']} {terms}" + (f" ({costs})" if costs else ""))
+        return "\n".join(lines)
+
+
+def _num(x: float) -> float | int | None:
+    if np.isnan(x):
+        return None
+    return int(x) if float(x).is_integer() else round(float(x), 6)
+
+
+def as_array(x: NDArray[np.float64]) -> list[float | int | None]:
+    return [_num(float(v)) for v in x]

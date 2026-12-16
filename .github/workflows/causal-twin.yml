@@ -1,0 +1,39 @@
+name: causal-twin
+
+on:
+  pull_request:
+    paths:
+      - "src/causaltwin/**"
+      - "tests/causal_twin/**"
+      - "src/hospitalos/twin/**"
+      - ".github/workflows/causal-twin.yml"
+  push:
+    branches: ["main"]
+
+jobs:
+  causaltwin:
+    runs-on: ubuntu-24.04
+    env:
+      PYTHONPATH: src:.
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install locked environment
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install --require-hashes -r requirements.lock
+          python -m pip install --no-deps -e .
+      - name: Lint
+        run: |
+          python -m ruff check src/causaltwin tests/causal_twin
+          python -m ruff format --check src/causaltwin tests/causal_twin
+      - name: Type-check
+        run: python -m mypy --strict src/causaltwin tests/causal_twin
+      - name: Test
+        run: python -m pytest -q tests/causal_twin
+      - name: Demos with a known truth
+        run: |
+          python -m causaltwin demo --workdir runs/ct-retail --domain retail
+          python -m causaltwin demo --workdir runs/ct-churn --domain churn

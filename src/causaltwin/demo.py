@@ -1,0 +1,326 @@
+"""Synthetic enterprise datasets with a known causal truth.
+
+The demos test the chain where the answer is known. No real data are involved.
+
+- `retail`: stores x days (panel).
+  - Levers: promotion (binary) and price.
+  - Demand has a memory (lag 1).
+  - The temperature comes from an external weather file joined on (date, region).
+  - Managers run promotions when they expect a local surge, a shock that is not observed
+    (declared latent). The observational promotion effect is therefore biased upward.
+  - A randomized promotion test in some stores identifies the true effect, +8.
+- `churn`: SaaS accounts, one row per account (cross-section).
+  - Customer success offers a discount to low-usage accounts, which churn more. The raw
+    association between discount and churn is positive, while the causal effect is
+    negative (log-odds −0.9).
+  - Usage is observed, so adjustment identifies the effect.
+  - A contact e-mail column checks that direct identifiers are dropped.
+"""
+
+from __future__ import annotations
+
+import csv
+import datetime as dt
+import json
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+
+RETAIL_TRUTH = {
+    "promo": 8.0,
+    "price": -2.5,
+    "demand_lag1": 0.45,
+    "temperature": 0.4,
+    "week_end": 5.0,
+    "surface": 6.0,
+    "shock": 4.0,
+    "noise_sd": 3.0,
+}
+CHURN_TRUTH = {"discount": -0.9, "usage": -0.12, "tenure": -0.02, "intercept": 0.5}
+REGIONS = ("nord", "sud", "est", "ouest")
+PLANS = ("basic", "pro", "enterprise")
+
+
+def _write(path: Path, header: list[str], rows: list[list[Any]]) -> None:
+    with path.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(header)
+        writer.writerows(rows)
+
+
+def _sigmoid(x: Any) -> Any:
+    return 1.0 / (1.0 + np.exp(-x))
+
+
+def retail(directory: Path, seed: int = 0, stores: int = 30, days: int = 182) -> dict[str, Any]:
+    """Write `ventes.csv`, `meteo.csv`, `test_promo.csv`, `spec.json` and
+    `ground_truth.json`; returns the truth with the true noise terms."""
+    directory.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    t0 = dt.date(2025, 1, 6)
+    dates = [t0 + dt.timedelta(days=d) for d in range(days)]
+    region = rng.choice(len(REGIONS), size=stores)
+    surface = np.round(rng.lognormal(0.0, 0.3, size=stores), 3)
+    offset = np.array([-3.0, 4.0, 0.0, 1.0])
+    doy = np.array([d.timetuple().tm_yday for d in dates])
+    temp = 12 + 8 * np.sin(2 * np.pi * (doy - 100) / 365)[None, :] + offset[:, None]
+    temp = np.round(temp + rng.normal(0, 2, size=(len(REGIONS), days)), 1)
+    week_end = np.array([1.0 if d.weekday() >= 5 else 0.0 for d in dates])
+    shock = rng.normal(size=(stores, days))
+    eps = rng.normal(0, RETAIL_TRUTH["noise_sd"], size=(stores, days))
+    promo = (
+        rng.uniform(size=(stores, days)) < _sigmoid(-1.6 + 1.3 * shock + 0.9 * week_end)
+    ).astype(float)
+    price = np.clip(
+        np.round((10 - 0.6 * week_end + rng.normal(0, 0.5, size=(stores, days))) * 4) / 4, 8, 12
+    )
+    in_test = np.zeros((stores, days), dtype=bool)
+    test_stores = rng.choice(stores, size=10, replace=False)
+    in_test[np.ix_(test_stores, np.arange(days - 49, days - 7))] = True
+    arms = (rng.uniform(size=(stores, days)) < 0.5).astype(float)
+    promo = np.where(in_test, arms, promo)
+    demand = np.zeros((stores, days))
+    tr = RETAIL_TRUTH
+    temp_s = temp[region]
+    base = 30 + tr["surface"] * surface
+    previous = np.full(stores, 35.0)
+    for t in range(days):
+        demand[:, t] = np.maximum(
+            base
+            + tr["demand_lag1"] * previous
+            + tr["promo"] * promo[:, t]
+            + tr["price"] * price[:, t]
+            + tr["temperature"] * temp_s[:, t]
+            + tr["week_end"] * week_end[t]
+            + tr["shock"] * shock[:, t]
+            + eps[:, t],
+            0.0,
+        )
+        previous = demand[:, t]
+    demand = np.round(demand, 2)
+    ids = [f"MAG-{i + 1:03d}" for i in range(stores)]
+    rows = [
+        [
+            ids[s],
+            dates[t].isoformat(),
+            REGIONS[region[s]],
+            surface[s],
+            int(week_end[t]),
+            int(promo[s, t]),
+            price[s, t],
+            demand[s, t],
+        ]
+        for s in range(stores)
+        for t in range(days)
+    ]
+    _write(
+        directory / "ventes.csv",
+        ["store_id", "date", "region", "surface", "week_end", "promo", "price", "demand"],
+        rows,
+    )
+    _write(
+        directory / "meteo.csv",
+        ["date", "region", "temperature"],
+        [
+            [dates[t].isoformat(), REGIONS[r], temp[r, t]]
+            for r in range(len(REGIONS))
+            for t in range(days)
+        ],
+    )
+    _write(
+        directory / "test_promo.csv",
+        ["store_id", "date", "arm", "demand"],
+        [
+            [ids[s], dates[t].isoformat(), int(promo[s, t]), demand[s, t]]
+            for s in range(stores)
+            for t in range(days)
+            if in_test[s, t]
+        ],
+    )
+    spec = {
+        "name": "retail_demo",
+        "description": "Magasins × jours : promotion et prix, demande avec mémoire (synthétique)",
+        "data": "ventes.csv",
+        "time": "date",
+        "freq": "D",
+        "entity": "store_id",
+        "variables": [
+            {"name": "region", "role": "covariate", "type": "categorical"},
+            {
+                "name": "surface",
+                "role": "covariate",
+                "description": "surface de vente (milliers de m²)",
+            },
+            {
+                "name": "temperature",
+                "role": "exogenous",
+                "unit": "°C",
+                "description": "météo régionale (source externe)",
+            },
+            {"name": "week_end", "role": "exogenous", "type": "binary"},
+            {
+                "name": "promo",
+                "role": "action",
+                "type": "binary",
+                "cost": 40,
+                "default": 0,
+                "description": "promotion du jour",
+            },
+            {
+                "name": "price",
+                "role": "action",
+                "levels": [8, 9, 10, 11, 12],
+                "default": 10,
+                "unit": "€",
+            },
+            {
+                "name": "demand",
+                "role": "outcome",
+                "type": "count",
+                "unit": "unités",
+                "description": "ventes du jour",
+            },
+            {
+                "name": "shock",
+                "role": "latent",
+                "description": "afflux local anticipé par le gérant, non enregistré",
+            },
+        ],
+        "edges": [
+            {"source": "promo", "target": "demand"},
+            {"source": "price", "target": "demand"},
+            {"source": "temperature", "target": "demand"},
+            {"source": "week_end", "target": "demand"},
+            {"source": "surface", "target": "demand"},
+            {"source": "demand", "target": "demand", "lag": 1},
+            {"source": "shock", "target": "demand"},
+            {"source": "shock", "target": "promo"},
+            {"source": "week_end", "target": "promo"},
+            {"source": "week_end", "target": "price"},
+        ],
+        "objective": {
+            "description": "marge brute : (prix − 6 €) × demande, moins le coût des promotions",
+            "terms": [
+                {"variables": ["price", "demand"], "weight": 1.0},
+                {"variables": ["demand"], "weight": -6.0},
+            ],
+        },
+        "experiments": [
+            {
+                "name": "test_promo",
+                "action": "promo",
+                "outcome": "demand",
+                "source": "test_promo.csv",
+                "assignment": "arm",
+            },
+        ],
+        "external": [{"path": "meteo.csv", "on": ["date", "region"]}],
+        "privacy": {"k_min": 5},
+    }
+    (directory / "spec.json").write_text(json.dumps(spec, indent=2, ensure_ascii=False))
+    (directory / "ground_truth.json").write_text(
+        json.dumps({"coefficients": RETAIL_TRUTH}, indent=2)
+    )
+    return {"truth": RETAIL_TRUTH, "shock": shock, "eps": eps, "spec": directory / "spec.json"}
+
+
+def churn(directory: Path, seed: int = 0, accounts: int = 3000) -> dict[str, Any]:
+    """Write `comptes.csv`, `spec.json` and `ground_truth.json` (cross-section)."""
+    directory.mkdir(parents=True, exist_ok=True)
+    rng = np.random.default_rng(seed)
+    plan = rng.choice(len(PLANS), size=accounts, p=[0.55, 0.35, 0.10])
+    seats = rng.integers(1, 200, size=accounts)
+    tenure = rng.integers(1, 60, size=accounts)
+    plan_usage = np.array([0.0, 4.0, 8.0])[plan]
+    usage = np.round(
+        20 + 3 * np.log(seats) + 0.15 * tenure + plan_usage + rng.normal(0, 5, accounts), 2
+    )
+    discount = (rng.uniform(size=accounts) < _sigmoid(-0.3 - 0.35 * (usage - 30))).astype(int)
+    tr = CHURN_TRUTH
+    plan_churn = np.array([0.0, -0.3, -0.6])[plan]
+    logit = (
+        tr["intercept"]
+        + tr["discount"] * discount
+        + tr["usage"] * (usage - 25)
+        + tr["tenure"] * tenure
+        + plan_churn
+    )
+    churned = (rng.uniform(size=accounts) < _sigmoid(logit)).astype(int)
+    rows = [
+        [
+            f"ACC-{i + 1:05d}",
+            f"client{i + 1}@exemple.fr",
+            PLANS[plan[i]],
+            int(seats[i]),
+            int(tenure[i]),
+            usage[i],
+            int(discount[i]),
+            int(churned[i]),
+        ]
+        for i in range(accounts)
+    ]
+    _write(
+        directory / "comptes.csv",
+        [
+            "account_id",
+            "contact_email",
+            "plan",
+            "seats",
+            "tenure_months",
+            "usage",
+            "discount",
+            "churn",
+        ],
+        rows,
+    )
+    spec = {
+        "name": "churn_demo",
+        "description": "Comptes SaaS : remise de rétention et attrition (synthétique)",
+        "data": "comptes.csv",
+        "entity": "account_id",
+        "variables": [
+            {"name": "plan", "role": "covariate", "type": "categorical"},
+            {"name": "seats", "role": "covariate"},
+            {"name": "tenure_months", "role": "covariate"},
+            {"name": "usage", "role": "state", "description": "usage mensuel (heures actives)"},
+            {
+                "name": "discount",
+                "role": "action",
+                "type": "binary",
+                "cost": 150,
+                "default": 0,
+                "description": "remise de rétention proposée",
+            },
+            {
+                "name": "churn",
+                "role": "outcome",
+                "type": "binary",
+                "description": "résiliation à 3 mois",
+            },
+        ],
+        "edges": [
+            {"source": "plan", "target": "usage"},
+            {"source": "seats", "target": "usage"},
+            {"source": "tenure_months", "target": "usage"},
+            {"source": "usage", "target": "churn"},
+            {"source": "discount", "target": "churn"},
+            {"source": "tenure_months", "target": "churn"},
+            {"source": "plan", "target": "churn"},
+            {"source": "usage", "target": "discount"},
+        ],
+        "objective": {
+            "description": "revenu annuel perdu par résiliation (1 200 €)",
+            "terms": [{"variables": ["churn"], "weight": -1200.0}],
+        },
+        "privacy": {"k_min": 5},
+    }
+    (directory / "spec.json").write_text(json.dumps(spec, indent=2, ensure_ascii=False))
+    (directory / "ground_truth.json").write_text(
+        json.dumps({"coefficients": CHURN_TRUTH}, indent=2)
+    )
+    return {"truth": CHURN_TRUTH, "spec": directory / "spec.json"}
+
+
+DOMAINS: dict[str, Callable[..., dict[str, Any]]] = {"retail": retail, "churn": churn}
