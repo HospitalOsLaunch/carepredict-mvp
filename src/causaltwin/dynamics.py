@@ -51,13 +51,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .env import EnvState, TwinEnv, _fmt, _num
-from .spec import Actor, Approval, Condition, Limit, Role, Rule
+from .spec import Actor, Approval, Condition, EventPattern, Invariant, Limit, Milestone, Role, Rule
 
 # order within a period: consequences first, then lever changes, then approval answers
 FIRE, APPLY, ANSWER = 0, 1, 2
 GOVERNANCE_SALT = 11
 
-WORDS = {
+WORDS: dict[str, dict[str, Any]] = {
     "en": {
         "events": "Events",
         "pending": "Changes in flight",
@@ -107,6 +107,51 @@ WORDS = {
         "outside": "{lever} = {value}: outside the limits of role {role} ({levels})",
         "too_far": "{lever}: a change of {change} exceeds the limit of {step} per decision "
         "for role {role}",
+        "checks": "Graded rules (invariants and milestones)",
+        "invariant": "invariant",
+        "milestone": "milestone",
+        "never": "never: {what}",
+        "at_most": "at most {n} time(s): {what}",
+        "requires": "{what} without {need} {window}",
+        "same_period": "earlier in the same period",
+        "window": "in the {n} period(s) before",
+        "condition_never": "never at the end of a period: {cond}",
+        "condition_goal": "at the end of a period: {cond}",
+        "penalty": "penalty {p} per violation",
+        "fatal": "a violation fails the episode",
+        "by": "by period {when}",
+        "after": "after {name}",
+        "credit": "credit {c}",
+        "count": "{n} violation(s) so far",
+        "reached": "reached at period {when}",
+        "pending_m": "pending",
+        "missed": "missed",
+        "violated": "invariant {name} broken{detail}",
+        "penalty_now": " (penalty {p})",
+        "failed": "; the episode is failed",
+        "reached_now": "milestone {name} reached (period {when})",
+        "missed_now": "milestone {name} missed",
+        "minus_penalties": ", minus the penalties of broken invariants",
+        "penalties_text": " The penalties of broken invariants are deducted from the reward.",
+        "kinds": {
+            "decided": "decision on",
+            "applied": "change applied to",
+            "blocked": "change cancelled on",
+            "requested": "approval request for",
+            "approved": "approval of",
+            "refused": "refusal of",
+            "unanswered": "request left unanswered for",
+            "scheduled": "consequence scheduled:",
+            "fired": "consequence:",
+            "cancelled": "consequence averted:",
+            "charged_at_end": "consequence charged at the end:",
+            "preview": "look-ahead simulation",
+            "ordered": "order in",
+            "received": "delivery in",
+            "overflow": "delivery refused by",
+            "stockout": "stock-out in",
+            "any": "any",
+        },
     },
     "fr": {
         "events": "Événements",
@@ -157,8 +202,95 @@ WORDS = {
         "outside": "{lever} = {value} : hors des limites du rôle {role} ({levels})",
         "too_far": "{lever} : un changement de {change} dépasse la limite de {step} par "
         "décision du rôle {role}",
+        "checks": "Règles notées (invariants et jalons)",
+        "invariant": "invariant",
+        "milestone": "jalon",
+        "never": "jamais : {what}",
+        "at_most": "au plus {n} fois : {what}",
+        "requires": "{what} sans {need} {window}",
+        "same_period": "plus tôt dans la même période",
+        "window": "dans les {n} période(s) précédente(s)",
+        "condition_never": "jamais en fin de période : {cond}",
+        "condition_goal": "en fin de période : {cond}",
+        "penalty": "pénalité {p} par infraction",
+        "fatal": "une infraction fait échouer l'épisode",
+        "by": "au plus tard à la période {when}",
+        "after": "après {name}",
+        "credit": "crédit {c}",
+        "count": "{n} infraction(s) à ce jour",
+        "reached": "atteint à la période {when}",
+        "pending_m": "en attente",
+        "missed": "manqué",
+        "violated": "invariant {name} enfreint{detail}",
+        "penalty_now": " (pénalité {p})",
+        "failed": " ; l'épisode échoue",
+        "reached_now": "jalon {name} atteint (période {when})",
+        "missed_now": "jalon {name} manqué",
+        "minus_penalties": ", moins les pénalités des invariants enfreints",
+        "penalties_text": " Les pénalités des invariants enfreints sont déduites de la récompense.",
+        "kinds": {
+            "decided": "décision sur",
+            "applied": "changement appliqué à",
+            "blocked": "changement annulé sur",
+            "requested": "demande d'accord pour",
+            "approved": "accord pour",
+            "refused": "refus de",
+            "unanswered": "demande restée sans réponse pour",
+            "scheduled": "conséquence programmée :",
+            "fired": "conséquence :",
+            "cancelled": "conséquence évitée :",
+            "charged_at_end": "conséquence imputée en fin d'épisode :",
+            "preview": "simulation d'anticipation",
+            "ordered": "commande dans",
+            "received": "livraison dans",
+            "overflow": "livraison refusée par",
+            "stockout": "rupture de stock dans",
+            "any": "tout",
+        },
     },
 }
+
+
+def _words(lang: str) -> dict[str, Any]:
+    return WORDS.get(lang, WORDS["en"])
+
+
+@dataclass
+class CheckState:
+    """Progress of the spec's invariants and milestones in one episode."""
+
+    start: int  # index of the episode's first period (period 1 of the milestones)
+    seen: int = 0  # event log entries already evaluated
+    counts: dict[str, int] = field(default_factory=dict)  # matches per event invariant
+    violations: dict[str, int] = field(default_factory=dict)
+    penalty: float = 0.0
+    failed: str = ""  # the first fatal invariant broken
+    required: dict[str, int] = field(default_factory=dict)  # last period `requires` matched
+    reached: dict[str, int] = field(default_factory=dict)  # milestone -> period (1-based)
+    missed: list[str] = field(default_factory=list)
+
+    def clone(self) -> CheckState:
+        out = copy.copy(self)
+        out.counts = dict(self.counts)
+        out.violations = dict(self.violations)
+        out.required = dict(self.required)
+        out.reached = dict(self.reached)
+        out.missed = list(self.missed)
+        return out
+
+
+def matches(pattern: EventPattern, entry: dict[str, Any]) -> bool:
+    """Whether an event log entry matches the pattern."""
+    if entry["kind"] != pattern.kind or (pattern.name and entry.get("name") != pattern.name):
+        return False
+    if pattern.above is None and pattern.below is None:
+        return True
+    size = entry.get("value", entry.get("lost", entry.get("cost")))
+    if not isinstance(size, int | float):
+        return False
+    if pattern.above is not None and not size > pattern.above:
+        return False
+    return pattern.below is None or size < pattern.below
 
 
 @dataclass
@@ -177,6 +309,7 @@ class EventState(EnvState):
     requests: dict[str, tuple[int, float]] = field(default_factory=dict)  # lever -> (due, value)
     granted: dict[str, int] = field(default_factory=dict)  # approvals given, per actor
     draws: NDArray[np.float64] | None = None  # actors' chance draws: approval rule x period
+    checks: CheckState | None = None  # invariants and milestones (spec section `checks`)
 
     def clone(self) -> Self:
         out = super().clone()
@@ -190,6 +323,8 @@ class EventState(EnvState):
         out.subjects = list(self.subjects)
         out.requests = dict(self.requests)
         out.granted = dict(self.granted)
+        if self.checks is not None:
+            out.checks = self.checks.clone()
         return out  # `draws` is replaced, never written in place: shared
 
 
@@ -227,6 +362,7 @@ class EventTwinEnv(TwinEnv):
         self.permitted: dict[str, tuple[float, ...]] | None = None
         self.max_step: dict[str, float] = {}
         self._set_permissions()
+        self.checks = self.spec.checks
 
     def _set_permissions(self, owned: set[str] | None = None) -> None:
         """Permitted levels and largest changes of the role, on the levers it lists (and,
@@ -267,6 +403,19 @@ class EventTwinEnv(TwinEnv):
         view.visible = visible
         return view
 
+    def _penalties_shown(self) -> bool:
+        return self.checks.active and self.checks.in_reward and self.checks.show
+
+    def objective_text(self, lang: str | None = None) -> str:
+        text = super().objective_text(lang)
+        if self._penalties_shown():
+            text += _words(lang or self.lang)["penalties_text"]
+        return text
+
+    def render(self, state: EnvState) -> str:
+        text = super().render(state)
+        return text + _words(self.lang)["minus_penalties"] if self._penalties_shown() else text
+
     def plain(self) -> TwinEnv:
         view = TwinEnv.__new__(TwinEnv)
         view.__dict__.update(self.__dict__)
@@ -301,6 +450,14 @@ class EventTwinEnv(TwinEnv):
                 "actors": sorted(a.name for a in self.governance.actors if not a.hidden),
                 "hidden_actors": sum(a.hidden for a in self.governance.actors),
             }
+        if self.checks.active:
+            c = self.checks
+            out["checks"] = {
+                "invariants": [x.name for x in c.invariants] if c.show else len(c.invariants),
+                "milestones": [x.name for x in c.milestones] if c.show else len(c.milestones),
+                "in_reward": c.in_reward,
+                "shown": c.show,
+            }
         return out
 
     # -- episode ---------------------------------------------------------------------------
@@ -315,6 +472,8 @@ class EventTwinEnv(TwinEnv):
             key = zlib.crc32(state.entity.encode())
             gen = np.random.default_rng([state.seed % 2**63, key, state.origin, GOVERNANCE_SALT])
             state.draws = gen.random((len(approvals), state.stop))
+        if self.checks.active:
+            state.checks = CheckState(start=state.t)
         return state
 
     def _frozen(self, s: EventState) -> dict[str, float]:
@@ -354,7 +513,7 @@ class EventTwinEnv(TwinEnv):
         """Why the role may not change `lever` to `value` ("" if it may)."""
         if self.permitted is None or self.role is None or value == s.target[lever]:
             return ""
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         role, levels = self.role.name, self.permitted[lever]
         if not levels:
             return words["not_permitted"].format(lever=lever, role=role)
@@ -393,7 +552,7 @@ class EventTwinEnv(TwinEnv):
         return None
 
     def _request(self, s: EventState, t: int, lever: str, value: float, x: Approval) -> None:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         due = t + x.delay
         s.requests[lever] = (due, value)
         self._push(s, due, ANSWER, lever, value)
@@ -417,14 +576,14 @@ class EventTwinEnv(TwinEnv):
         return x > c.threshold if c.above else x < c.threshold
 
     def _condition_text(self, c: Condition) -> str:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         stocks = getattr(self, "by_name", {})
         name = words["on_hand"].format(name=c.variable) if c.variable in stocks else c.variable
         return f"{name} {'>' if c.above else '<'} {_fmt(c.threshold)}"
 
     def _refusal(self, s: EventState, t: int, x: Approval, actor: Actor) -> tuple[str, str] | None:
         """(reason code, text) of a refusal at period t, None for an agreement."""
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         if actor.quota is not None and s.granted.get(actor.name, 0) >= actor.quota:
             return "quota", words["why_quota"]
         for c in actor.refuse_if:
@@ -437,7 +596,7 @@ class EventTwinEnv(TwinEnv):
         return None
 
     def _answer(self, s: EventState, t: int, lever: str, value: float) -> None:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         x = self.approval_of[lever]
         actor = self.actors[x.approver]
         s.requests.pop(lever, None)
@@ -488,11 +647,11 @@ class EventTwinEnv(TwinEnv):
         return self.action_index(self._feasible(s, combo))
 
     def _label(self, s: EventState, t: int) -> str:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         return words["end"] if t >= s.stop else str(self.panel.label(s.origin + t))
 
     def _reason(self, why: str) -> str:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         return words["irreversible"] if why == "irreversible" else why
 
     def why_illegal(self, state: EnvState, action: int) -> str:
@@ -501,7 +660,7 @@ class EventTwinEnv(TwinEnv):
         for a, v in self._frozen(s).items():
             if combo[a] != v:
                 free, why = s.locks[a]
-                words = WORDS.get(self.lang, WORDS["en"])
+                words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
                 return words["frozen_now"].format(
                     lever=a, when=self._label(s, free), why=self._reason(why)
                 )
@@ -543,6 +702,8 @@ class EventTwinEnv(TwinEnv):
             cost += self._settle(s)
         else:
             self._process(s, s.t)  # what happens at the start of the next period
+        if s.checks is not None:
+            cost += self._evaluate_checks(s, s.checks, t)
         s.total -= cost
         return reward - cost
 
@@ -557,15 +718,229 @@ class EventTwinEnv(TwinEnv):
         return (rule.variable, *rule.lock)
 
     def inbox(self, state: EnvState) -> list[str]:
-        """The messages since the last decision that this view shows."""
+        """The messages since the last decision that this view shows (a message about
+        nothing in particular is for everyone)."""
         s = _ev(state)
         if self.visible is None:
             return list(s.inbox)
         return [
             m
             for m, about in zip(s.inbox, s.subjects, strict=True)
-            if any(self.shows(x) for x in about)
+            if not about or any(self.shows(x) for x in about)
         ]
+
+    # -- invariants and milestones -----------------------------------------------------------
+    def _evaluate_checks(self, s: EventState, c: CheckState, t: int) -> float:
+        """Evaluate the event log entries since the last call and the end state of period t;
+        the penalty to charge (0 when penalties stay out of the reward)."""
+        spec = self.checks
+        penalty = 0.0
+        for e in s.log[c.seen :]:
+            k = int(e["t"]) - c.start + 1
+            for inv in spec.invariants:
+                if inv.event is None or not matches(inv.event, e):
+                    if inv.requires is not None and matches(inv.requires, e):
+                        c.required[inv.name] = int(e["t"])
+                    continue
+                n = c.counts[inv.name] = c.counts.get(inv.name, 0) + 1
+                if inv.requires is not None:
+                    last = c.required.get(inv.name)
+                    broken = last is None or last < int(e["t"]) - inv.within
+                    if matches(inv.requires, e):
+                        c.required[inv.name] = int(e["t"])
+                else:
+                    broken = n > inv.max
+                if broken:
+                    penalty += self._violate(s, c, inv, int(e["t"]), self._subjects(inv, e))
+            for m in spec.milestones:
+                if m.event is not None and self._open(c, m, k) and matches(m.event, e):
+                    self._reach(s, c, m, int(e["t"]), k, self._subjects(m, e))
+        k = t - c.start + 1
+        for inv in spec.invariants:
+            if inv.condition is not None and self._condition_holds(s, inv.condition, t):
+                penalty += self._violate(s, c, inv, t, self._subjects(inv))
+        for m in spec.milestones:
+            cond = m.condition
+            if cond is not None and self._open(c, m, k) and self._condition_holds(s, cond, t):
+                self._reach(s, c, m, t, k, self._subjects(m))
+        last = self.done(s)
+        for m in spec.milestones:
+            if m.name in c.reached or m.name in c.missed:
+                continue
+            if last or (m.by is not None and k >= m.by):
+                c.missed.append(m.name)
+                s.log.append({"t": t, "kind": "missed", "name": m.name})
+                if spec.show:
+                    text = _words(self.lang)["missed_now"].format(name=m.name)
+                    self._notify(s, self._subjects(m), text)
+        c.seen = len(s.log)
+        return penalty if spec.in_reward else 0.0
+
+    @staticmethod
+    def _open(c: CheckState, m: Milestone, k: int) -> bool:
+        """Whether milestone `m` can still be reached at period k."""
+        if m.name in c.reached or m.name in c.missed:
+            return False
+        if m.by is not None and k > m.by:
+            return False
+        return not m.after or m.after in c.reached
+
+    @staticmethod
+    def _subjects(x: Invariant | Milestone, entry: dict[str, Any] | None = None) -> tuple[str, ...]:
+        """What a check message is about: the entry's subject, the pattern's, the
+        condition's variable (none: a message for everyone)."""
+        names = [str(entry["name"])] if entry is not None and entry["kind"] != "preview" else []
+        if x.event is not None and x.event.name:
+            names.append(x.event.name)
+        if x.condition is not None:
+            names.append(x.condition.variable)
+        return tuple(dict.fromkeys(names))
+
+    def _violate(
+        self, s: EventState, c: CheckState, inv: Invariant, t: int, about: tuple[str, ...]
+    ) -> float:
+        words = _words(self.lang)
+        c.violations[inv.name] = c.violations.get(inv.name, 0) + 1
+        c.penalty += inv.penalty
+        first_fatal = inv.fatal and not c.failed
+        if first_fatal:
+            c.failed = inv.name
+        s.log.append({"t": t, "kind": "violation", "name": inv.name, "penalty": inv.penalty})
+        if self.checks.show:
+            tail = words["penalty_now"].format(p=_fmt(inv.penalty)) if inv.penalty else ""
+            text = words["violated"].format(name=inv.name, detail=tail)
+            self._notify(s, about, text + (words["failed"] if first_fatal else ""))
+        return inv.penalty
+
+    def _reach(
+        self, s: EventState, c: CheckState, m: Milestone, t: int, k: int, about: tuple[str, ...]
+    ) -> None:
+        c.reached[m.name] = k
+        s.log.append({"t": t, "kind": "milestone", "name": m.name, "period": k})
+        if self.checks.show:
+            text = _words(self.lang)["reached_now"].format(name=m.name, when=self._label(s, t))
+            self._notify(s, about, text)
+
+    def check_summary(self, state: EnvState) -> dict[str, Any] | None:
+        """The grader's view of the episode (None without invariants or milestones): the
+        violations per invariant, the penalties, failure, the period each milestone was
+        reached (1-based; None: not reached), the milestone score (credit reached / total)
+        and the graded return (the return with every penalty deducted once)."""
+        s = _ev(state)
+        c = s.checks
+        if c is None:
+            return None
+        spec = self.checks
+        credit = sum(m.credit for m in spec.milestones)
+        got = sum(m.credit for m in spec.milestones if m.name in c.reached)
+        return {
+            "violations": {x.name: c.violations.get(x.name, 0) for x in spec.invariants},
+            "penalty": c.penalty,
+            "failed": bool(c.failed),
+            "failed_by": c.failed or None,
+            "milestones": {m.name: c.reached.get(m.name) for m in spec.milestones},
+            "missed": list(c.missed),
+            "milestone_score": got / credit if credit else None,
+            "in_reward": spec.in_reward,
+            "return": s.total,
+            "graded_return": s.total if spec.in_reward else s.total - c.penalty,
+        }
+
+    def _pattern_text(self, p: EventPattern) -> str:
+        kinds = _words(self.lang)["kinds"]
+        out = f"{kinds[p.kind]} {p.name or kinds['any']}" if p.kind != "preview" else kinds[p.kind]
+        if p.above is not None:
+            out += f" > {_fmt(p.above)}"
+        if p.below is not None:
+            out += f" < {_fmt(p.below)}"
+        return out
+
+    def _check_shown(self, x: Invariant | Milestone) -> bool:
+        """A check is shown when this view shows what it is about (or it is about nothing
+        in particular)."""
+        names = self._subjects(x)
+        return not names or any(self.shows(n) for n in names)
+
+    def _check_lines(self, s: EventState) -> list[str]:
+        words = _words(self.lang)
+        c = s.checks
+        if c is None or not self.checks.show:
+            return []
+        notes: list[str] = []
+        for inv in self.checks.invariants:
+            if not self._check_shown(inv):
+                continue
+            parts = [inv.description] if inv.description else []
+            if inv.event is not None:
+                what = self._pattern_text(inv.event)
+                if inv.requires is not None:
+                    window = (
+                        words["window"].format(n=inv.within) if inv.within else words["same_period"]
+                    )
+                    need = self._pattern_text(inv.requires)
+                    what = words["requires"].format(what=what, need=need, window=window)
+                rule = (
+                    words["at_most"].format(n=inv.max, what=what)
+                    if inv.max
+                    else words["never"].format(what=what)
+                )
+                parts.append(rule)
+            elif inv.condition is not None:
+                cond = self._condition_text(inv.condition)
+                parts.append(words["condition_never"].format(cond=cond))
+            if inv.penalty:
+                parts.append(words["penalty"].format(p=_fmt(inv.penalty)))
+            if inv.fatal:
+                parts.append(words["fatal"])
+            status = words["count"].format(n=c.violations.get(inv.name, 0))
+            notes.append(f"- {words['invariant']} {inv.name}: {'; '.join(parts)} — {status}")
+        for m in self.checks.milestones:
+            if not self._check_shown(m):
+                continue
+            parts = [m.description] if m.description else []
+            if m.event is not None:
+                parts.append(self._pattern_text(m.event))
+            elif m.condition is not None:
+                cond = self._condition_text(m.condition)
+                parts.append(words["condition_goal"].format(cond=cond))
+            if m.by is not None:
+                parts.append(words["by"].format(when=self._label(s, c.start + m.by - 1)))
+            if m.after:
+                parts.append(words["after"].format(name=m.after))
+            parts.append(words["credit"].format(c=_fmt(m.credit)))
+            if m.name in c.reached:
+                status = words["reached"].format(
+                    when=self._label(s, c.start + c.reached[m.name] - 1)
+                )
+            else:
+                status = words["missed"] if m.name in c.missed else words["pending_m"]
+            notes.append(f"- {words['milestone']} {m.name}: {'; '.join(parts)} — {status}")
+        return [f"{words['checks']}:", *notes] if notes else []
+
+    def _check_view(self, s: EventState) -> dict[str, Any]:
+        c = s.checks
+        assert c is not None
+        shown_inv = [x for x in self.checks.invariants if self._check_shown(x)]
+        shown_m = [m for m in self.checks.milestones if self._check_shown(m)]
+        milestones: dict[str, Any] = {}
+        for m in shown_m:
+            status = (
+                "reached" if m.name in c.reached else "missed" if m.name in c.missed else "pending"
+            )
+            milestones[m.name] = {
+                "status": status,
+                "period": self._label(s, c.start + c.reached[m.name] - 1)
+                if m.name in c.reached
+                else None,
+                "by": None if m.by is None else self._label(s, c.start + m.by - 1),
+                "credit": m.credit,
+            }
+        return {
+            "violations": {x.name: c.violations.get(x.name, 0) for x in shown_inv},
+            "penalty": sum(c.violations.get(x.name, 0) * x.penalty for x in shown_inv),
+            "failed": bool(c.failed) and any(x.name == c.failed for x in shown_inv),
+            "milestones": milestones,
+        }
 
     def _delay(self, lever: str) -> int:
         d = self.lever_dynamics.get(lever)
@@ -592,7 +967,7 @@ class EventTwinEnv(TwinEnv):
         return x > rule.threshold if rule.above else x < rule.threshold
 
     def _check_rules(self, s: EventState, t: int) -> None:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         for rule in self.dynamics.rules:
             if not self._holds(rule, s, t):
                 s.armed[rule.name] = True
@@ -608,7 +983,7 @@ class EventTwinEnv(TwinEnv):
                 )
 
     def _fire(self, s: EventState, t: int, rule: Rule) -> None:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         if rule.cancel_if_cleared and not self._holds(rule, s, t - 1):
             s.log.append({"t": t, "kind": "cancelled", "name": rule.name})
             self._notify(s, self._about(rule), words["averted"].format(name=rule.name))
@@ -625,7 +1000,7 @@ class EventTwinEnv(TwinEnv):
         self._notify(s, self._about(rule), text)
 
     def _apply(self, s: EventState, t: int, lever: str, value: float) -> None:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         free, why = s.locks.get(lever, (0, ""))
         if why == "irreversible" and free > t and value != s.applied[lever]:
             s.log.append({"t": t, "kind": "blocked", "name": lever, "value": _num(value)})
@@ -734,6 +1109,8 @@ class EventTwinEnv(TwinEnv):
             obs["previews_left"] = self.dynamics.preview_budget - s.previews
         if self.governance.active:
             obs["governance"] = self._governance_view(s)
+        if s.checks is not None and self.checks.show:
+            obs["checks"] = self._check_view(s)
         return obs
 
     def _governance_view(self, s: EventState) -> dict[str, Any]:
@@ -767,7 +1144,7 @@ class EventTwinEnv(TwinEnv):
         return not levers or any(self.shows(x) for x in levers)
 
     def _governance_lines(self, s: EventState) -> list[str]:
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         g = self.governance
         head = words["governance"]
         notes: list[str] = []
@@ -834,7 +1211,7 @@ class EventTwinEnv(TwinEnv):
 
     def _render_extra(self, state: EnvState) -> list[str]:
         s = _ev(state)
-        words = WORDS.get(self.lang, WORDS["en"])
+        words: dict[str, str] = WORDS.get(self.lang, WORDS["en"])
         lines: list[str] = []
         notes = []
         for d in self.dynamics.levers:
@@ -868,6 +1245,7 @@ class EventTwinEnv(TwinEnv):
             lines += [f"{words['rules']}:", *notes]
         if self.governance.active:
             lines += self._governance_lines(s)
+        lines += self._check_lines(s)
         inbox = self.inbox(s)
         if inbox:
             lines += [f"{words['events']}:", *(f"- {m}" for m in inbox)]

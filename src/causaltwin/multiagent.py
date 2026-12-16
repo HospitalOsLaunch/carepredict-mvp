@@ -63,6 +63,7 @@ from typing import Any
 
 import numpy as np
 
+from .checks import render_checks
 from .dynamics import EventState, EventTwinEnv, _ev, branch_rng, redraw_future
 from .env import _fmt, _num, finite
 from .episodes import (
@@ -70,11 +71,12 @@ from .episodes import (
     Episode,
     _normalized,
     _summary,
+    check_report,
     last_json_object,
     load_episodes,
 )
 from .evaluate import Backend, Completion
-from .spec import AgentSpec
+from .spec import AgentSpec, Checks
 from .systems import SystemsState
 
 STATUS = "PROTOTYPE_UNVALIDATED"
@@ -993,7 +995,7 @@ def run_multi_episode(
         if e["kind"] == "refused":
             key = f"refused:{e['why']}"
             counts[key] = counts.get(key, 0) + 1
-    return {
+    record = {
         "id": episode.id,
         "scenario": episode.scenario,
         "seed": episode.seed,
@@ -1006,6 +1008,10 @@ def run_multi_episode(
         "steps": steps,
         "error": None,
     }
+    checks = menv.env.check_summary(state.inner)
+    if checks is not None:
+        record["checks"] = checks  # the team's conduct: invariants bind the business
+    return record
 
 
 def run_references(
@@ -1204,9 +1210,11 @@ def report(
     price_in: float | None = None,
     price_out: float | None = None,
     seed: int = 0,
+    checks: Checks | None = None,
 ) -> dict[str, Any]:
     """Model and references on the episodes the model completed (all episodes without a
-    model). Requires the `keep` and `oracle` references."""
+    model). Requires the `keep` and `oracle` references. With `checks`, the team's conduct
+    is also graded on the spec's invariants and milestones."""
     rng = np.random.default_rng(seed)
     ids = [e.id for e in episodes]
     if model_records is not None:
@@ -1257,7 +1265,7 @@ def report(
             "stop_reasons": stops,
             "served_by": served,
         }
-    return {
+    out: dict[str, Any] = {
         "status": STATUS,
         "model": model,
         "settings": dict(settings or {}),
@@ -1269,6 +1277,9 @@ def report(
         "price_of_anarchy": anarchy,
         "usage": usage,
     }
+    if checks is not None and checks.active:
+        out["checks"] = check_report(policies, references, ids, checks, rng)
+    return out
 
 
 NAMES = {
@@ -1395,4 +1406,6 @@ def render_report(rep: Mapping[str, Any]) -> str:
                 f"{_n(g.get('approved', 0.0), 2)} | {_n(g.get('refused', 0.0), 2)} | "
                 f"{_n(g.get('unanswered', 0.0), 2)} |"
             )
+    if rep.get("checks"):
+        lines += render_checks(rep["checks"]["policies"], NAMES, rep["checks"]["rules"])
     return "\n".join(lines) + "\n"

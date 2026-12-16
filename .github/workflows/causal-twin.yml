@@ -40,6 +40,7 @@ jobs:
           python -m causaltwin demo --workdir runs/ct-ops --domain retail_ops --lang fr
           python -m causaltwin demo --workdir runs/ct-gov --domain retail_gov --lang fr
           python -m causaltwin demo --workdir runs/ct-team --domain retail_team --lang fr
+          python -m causaltwin demo --workdir runs/ct-checks --domain retail_checks --lang fr
       - name: Lab files are gradable
         run: |
           python -m causaltwin score --baseline naive \
@@ -56,6 +57,12 @@ jobs:
           python -m causaltwin multi --spec runs/ct-team/data/spec.json \
             --workdir runs/ct-team --demo-key --out runs/ct-team-multi --model none \
             --n-episodes 4 --length 6 --samples 2 --regret-horizon 4 --plan-horizon 4 --lang fr
+          python -m causaltwin episodes --spec runs/ct-checks/data/spec.json \
+            --workdir runs/ct-checks --demo-key --out runs/ct-checks-episodes --model none \
+            --n-episodes 4 --length 8 --samples 2 --regret-horizon 4 --plan-horizon 4 --lang fr
+          grep -q "## Invariants et jalons" runs/ct-checks-episodes/report.md
+          test -s runs/ct-checks/export/episode_tasks.jsonl
+          python -I runs/ct-checks/export/episode_grader.py
           python -m causaltwin evaluate --report-only --model none --out runs/ct-eval \
             --items runs/ct-retail/export/lab/rft.*.jsonl runs/ct-churn/export/lab/rft.*.jsonl
       - name: Refresh with a rolling window reports drift

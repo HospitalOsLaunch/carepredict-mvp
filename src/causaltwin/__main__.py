@@ -408,6 +408,7 @@ def _episodes(args: argparse.Namespace) -> None:
         args.price_in,
         args.price_out,
         args.seed,
+        checks=twin.spec.checks,
     )
     (out / "report.json").write_text(json.dumps(rep, indent=2))
     (out / "report.md").write_text(render_episode_report(rep))
@@ -537,6 +538,7 @@ def _multi(args: argparse.Namespace) -> None:
         args.price_in,
         args.price_out,
         args.seed,
+        checks=twin.spec.checks,
     )
     (out / "report.json").write_text(json.dumps(rep, indent=2))
     (out / "report.md").write_text(render_multi_report(rep))

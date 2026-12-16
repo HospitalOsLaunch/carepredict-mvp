@@ -444,7 +444,10 @@ def make_envs(
     kind: type[TwinEnv] = TwinEnv
     if twin.spec.systems:
         kind = SystemsEnv
-    elif twin.spec.dynamics.active or twin.spec.governance.active or twin.spec.multiagent.active:
+    elif any(
+        x.active
+        for x in (twin.spec.dynamics, twin.spec.governance, twin.spec.multiagent, twin.spec.checks)
+    ):
         kind = EventTwinEnv
     if mode == "replay":
         return [kind(twin, panel, **common)]

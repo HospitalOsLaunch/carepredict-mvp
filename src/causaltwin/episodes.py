@@ -44,11 +44,13 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .agentic import planner_policy
+from .checks import check_row, graded_return, render_checks, rules
 from .dynamics import EventState, EventTwinEnv, forecast_returns
 from .env import EnvState, TwinEnv, _fmt
 from .evaluate import Backend, Completion
 from .export import read_jsonl
 from .protocol import counterfactual_returns
+from .spec import Checks
 
 STATUS = "PROTOTYPE_UNVALIDATED"
 REFERENCES = ("keep", "behaviour", "random", "forecast", "oracle")
@@ -387,13 +389,15 @@ def run_episode(
             }
         )
     counts: dict[str, int] = {}
+    checks = None
     if isinstance(env, EventTwinEnv):
         for e in env.events(state):
             counts[e["kind"]] = counts.get(e["kind"], 0) + 1
             if e["kind"] == "refused":  # governance: why the approver said no
                 key = f"refused:{e['why']}"
                 counts[key] = counts.get(key, 0) + 1
-    return {
+        checks = env.check_summary(state)
+    record = {
         "id": episode.id,
         "scenario": episode.scenario,
         "seed": episode.seed,
@@ -403,6 +407,9 @@ def run_episode(
         "steps": steps,
         "error": None,
     }
+    if checks is not None:
+        record["checks"] = checks
+    return record
 
 
 def run_references(
@@ -628,9 +635,11 @@ def report(
     price_in: float | None = None,
     price_out: float | None = None,
     seed: int = 0,
+    checks: Checks | None = None,
 ) -> dict[str, Any]:
     """Model and references on the episodes the model completed (all episodes without a
-    model). Requires the `keep` and `oracle` references."""
+    model). Requires the `keep` and `oracle` references. With `checks` (the spec's
+    invariants and milestones), each policy is also graded (`checks.py`)."""
     rng = np.random.default_rng(seed)
     ids = [e.id for e in episodes]
     if model_records is not None:
@@ -684,7 +693,7 @@ def report(
             "served_by": served,
             "median_seconds_per_episode": float(np.median(seconds)) if seconds else None,
         }
-    return {
+    out: dict[str, Any] = {
         "status": STATUS,
         "model": model,
         "settings": dict(settings or {}),
@@ -694,6 +703,30 @@ def report(
         "policies": table,
         "by_scenario": scenarios,
         "usage": usage,
+    }
+    if checks is not None and checks.active:
+        out["checks"] = check_report(policies, references, ids, checks, rng)
+    return out
+
+
+def check_report(
+    policies: Mapping[str, Sequence[Mapping[str, Any]]],
+    references: Mapping[str, Mapping[str, Mapping[str, Any]]],
+    ids: Sequence[str],
+    checks: Checks,
+    rng: np.random.Generator,
+) -> dict[str, Any]:
+    """Invariants and milestones of every policy, graded against the graded returns of
+    `keep` and `oracle` on the same episodes."""
+    keep = [graded_return(references["keep"][i]) for i in ids]
+    oracle = [graded_return(references["oracle"][i]) for i in ids]
+    return {
+        "rules": rules(checks),
+        "policies": {
+            name: check_row(records, keep, oracle, checks, rng)
+            for name, records in policies.items()
+            if records
+        },
     }
 
 
@@ -792,6 +825,8 @@ def render_report(rep: Mapping[str, Any]) -> str:
                 f"{_num(g['approved'], 2)} | {_num(g['refused'], 2)} | {split} | "
                 f"{_num(g['unanswered'], 2)} |"
             )
+    if rep.get("checks"):
+        lines += render_checks(rep["checks"]["policies"], NAMES, rep["checks"]["rules"])
     if rep["by_scenario"]:
         names = list(rep["policies"])
         lines += [

@@ -11,7 +11,13 @@
     POST /tool   {"session", "name", "arguments"}
                                        -> per-system tools (systems layer only): read a
                                           system, stage a decision, or `end_period`
-    POST /close  {"session"}
+    POST /close  {"session"}               -> {"closed", "total", "checks"}
+
+With invariants and milestones (spec section `checks`), the step that ends the episode and
+/close also carry `checks`: violations per invariant, penalties, failure, the period each
+milestone was reached and the graded return, the input of the exported grader
+(`episode_grader.py`). It is for the grading harness; the agent's own view is `observation`
+and `text`.
 
 Several agents (spec section `multiagent`, `multiagent.py`):
 
@@ -175,6 +181,9 @@ class EnvService:
                 out: dict[str, Any] = {"closed": sid, "total": session.state.total}
                 if session.multi is not None:
                     out["totals"] = dict(session.multi.totals)
+                checks = self._checks(session)
+                if checks is not None:
+                    out["checks"] = checks
                 return 200, out
         if not session.lock.acquire(timeout=SESSION_WAIT):
             return 409, {"error": "session busy"}
@@ -236,6 +245,8 @@ class EnvService:
             )
             if "reward" in result:
                 result["total"] = state.total
+                if env.done(state) and env.check_summary(state) is not None:
+                    result["checks"] = env.check_summary(state)
             return 200, result
         if env.done(state):
             return 409, {"error": "episode finished", "total": state.total}
@@ -255,7 +266,7 @@ class EnvService:
         reward = env.step(state, action)
         session.staged.clear()  # a plain step drops what /tool had staged
         done = env.done(state)
-        return 200, {
+        out = {
             "reward": reward,
             "action": env.action_label(action),
             "done": done,
@@ -263,6 +274,15 @@ class EnvService:
             "observation": None if done else env.observe(state),
             "text": None if done else env.render(state),
         }
+        checks = self._checks(session) if done else None
+        if checks is not None:
+            out["checks"] = checks
+        return 200, out
+
+    def _checks(self, session: Session) -> dict[str, Any] | None:
+        """The grader's summary of the episode (None without invariants or milestones)."""
+        env = self.envs[session.scenario]
+        return env.check_summary(session.state) if isinstance(env, EventTwinEnv) else None
 
     def _views(self, scenario: str, state: MultiState) -> dict[str, dict[str, Any]]:
         menv = self.multi[scenario]
@@ -299,7 +319,7 @@ class EnvService:
         team, rewards = menv.step(state, decisions, messages)
         entry = state.log[-1]
         done = menv.done(state)
-        return 200, {
+        out = {
             "team_reward": team,
             "rewards": rewards,
             "action": entry["action"],
@@ -309,6 +329,10 @@ class EnvService:
             "totals": dict(state.totals),
             "agents": None if done else self._views(session.scenario, state),
         }
+        checks = self._checks(session) if done else None
+        if checks is not None:
+            out["checks"] = checks
+        return 200, out
 
 
 ROUTES = (

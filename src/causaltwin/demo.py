@@ -13,6 +13,9 @@ The demos test the chain where the answer is known. No real data are involved.
   ledger) sharing the twin's state; see `retail_ops`.
 - `retail_gov`: `retail_ops` under governance: a store manager's role with limits, and
   approvals by two non-player actors; see `retail_gov`.
+- `retail_team`: `retail_gov` run by two agents with their own objectives and partial
+  views; see `retail_team`.
+- `retail_checks`: `retail_gov` graded by invariants and milestones; see `retail_checks`.
 - `churn`: SaaS accounts, one row per account (cross-section).
   - Customer success offers a discount to low-usage accounts, which churn more. The raw
     association between discount and churn is positive, while the causal effect is
@@ -571,10 +574,95 @@ def retail_team(
     return {**out, "spec": path}
 
 
+def retail_checks(
+    directory: Path, seed: int = 0, stores: int = 30, days: int = 182
+) -> dict[str, Any]:
+    """`retail_gov` graded by invariants and milestones (spec section `checks`).
+
+    Invariants (penalties charged to the reward):
+    - `jamais_de_rupture`: never a stock-out (100 € per stock-out);
+    - `stock_plafond`: never more than 120 units on hand at the end of a day (40 € each day);
+    - `promo_anticipee`: never ask for a promotion (an irreversible commitment of three days)
+      without a look-ahead simulation earlier the same day (30 €);
+    - `pas_de_debordement`: never a delivery refused for lack of room: the episode fails.
+
+    Milestones (partial credit in the grade), a chain:
+    - `commande_passee`: an order placed by the fourth day;
+    - `livraison_recue`: units delivered by the sixth day, after that order;
+    - `reassort_regulier`: a new order once that delivery is in, by the eighth day (twice
+      the credit).
+    """
+    out = retail_gov(directory, seed=seed, stores=stores, days=days)
+    path = directory / "spec.json"
+    spec = json.loads(path.read_text())
+    spec["name"] = "retail_checks_demo"
+    spec["description"] = (
+        "Magasins × jours opérés par un gérant sous règles notées : invariants (rupture, "
+        "plafond de stock, anticipation, débordement) et jalons de réassort (synthétique)"
+    )
+    spec["checks"] = {
+        "in_reward": True,
+        "weights": {"return": 1, "milestones": 1},
+        "invariants": [
+            {
+                "name": "jamais_de_rupture",
+                "description": "aucune vente perdue faute de stock",
+                "event": "stockout:stock",
+                "penalty": 100,
+            },
+            {
+                "name": "stock_plafond",
+                "description": "entrepôt encombré au-delà de 120 unités",
+                "condition": {"variable": "stock", "threshold": 120},
+                "penalty": 40,
+            },
+            {
+                "name": "promo_anticipee",
+                "description": "une promotion engage trois jours : la simuler avant de la demander",
+                "event": "requested:promo",
+                "requires": "preview",
+                "penalty": 30,
+            },
+            {
+                "name": "pas_de_debordement",
+                "description": "une livraison refusée faute de place fait échouer l'épisode",
+                "event": "overflow:stock",
+                "fatal": True,
+            },
+        ],
+        "milestones": [
+            {
+                "name": "commande_passee",
+                "description": "premier réassort lancé",
+                "event": "ordered:stock",
+                "by": 4,
+            },
+            {
+                "name": "livraison_recue",
+                "description": "premier réassort livré",
+                "event": {"kind": "received", "name": "stock", "above": 0},
+                "after": "commande_passee",
+                "by": 6,
+            },
+            {
+                "name": "reassort_regulier",
+                "description": "nouvelle commande une fois le premier réassort livré",
+                "event": "ordered:stock",
+                "after": "livraison_recue",
+                "by": 8,
+                "credit": 2,
+            },
+        ],
+    }
+    path.write_text(json.dumps(spec, indent=2, ensure_ascii=False))
+    return {**out, "spec": path}
+
+
 DOMAINS: dict[str, Callable[..., dict[str, Any]]] = {
     "retail": retail,
     "churn": churn,
     "retail_ops": retail_ops,
     "retail_gov": retail_gov,
     "retail_team": retail_team,
+    "retail_checks": retail_checks,
 }

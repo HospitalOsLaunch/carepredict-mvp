@@ -33,10 +33,14 @@ from typing import Any
 import numpy as np
 
 from .spec import (
+    LEVER_KINDS,
+    RULE_KINDS,
+    SYSTEM_KINDS,
     Condition,
     DriverShift,
     Edge,
     EffectOverride,
+    EventPattern,
     Experiment,
     ObjectiveTerm,
     Scenario,
@@ -422,6 +426,42 @@ def mask_spec(
             for x in m.agents
         ),
     )
+    consumed = {x.name: x.consumes for x in spec.systems if x.type == "inventory"}
+
+    def pattern(p: EventPattern | None) -> EventPattern | None:
+        # the magnitude of an entry: a lever level, units of a stock, or a cost
+        if p is None or (p.above is None and p.below is None):
+            return p
+        if p.kind in LEVER_KINDS:
+            k = lever(p.name)
+        elif p.kind in SYSTEM_KINDS:
+            k = a(consumed.get(p.name, ""))
+        else:
+            k = reward if p.kind in RULE_KINDS else 1.0
+        return replace(p, above=scaled(p.above, k), below=scaled(p.below, k))
+
+    c = spec.checks
+    checks = replace(
+        c,
+        invariants=tuple(
+            replace(
+                x,
+                event=pattern(x.event),
+                requires=pattern(x.requires),
+                condition=None if x.condition is None else condition(x.condition),
+                penalty=x.penalty * reward,
+            )
+            for x in c.invariants
+        ),
+        milestones=tuple(
+            replace(
+                x,
+                event=pattern(x.event),
+                condition=None if x.condition is None else condition(x.condition),
+            )
+            for x in c.milestones
+        ),
+    )
     out = replace(
         spec,
         variables=tuple(variables),
@@ -433,6 +473,7 @@ def mask_spec(
         systems=tuple(systems),
         governance=governance,
         multiagent=multiagent,
+        checks=checks,
     )
     return out.validate(), reward
 
@@ -580,6 +621,36 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
             for x in m.agents
         ),
     )
+
+    def renamed(x: EventPattern | None) -> EventPattern | None:
+        return None if x is None else replace(x, name=r(x.name) if x.name else "")
+
+    def variable_of(x: Condition | None) -> Condition | None:
+        return None if x is None else replace(x, variable=r(x.variable))
+
+    c = spec.checks
+    checks = replace(
+        c,
+        invariants=tuple(
+            replace(
+                x,
+                description=text(x.description),
+                event=renamed(x.event),
+                requires=renamed(x.requires),
+                condition=variable_of(x.condition),
+            )
+            for x in c.invariants
+        ),
+        milestones=tuple(
+            replace(
+                x,
+                description=text(x.description),
+                event=renamed(x.event),
+                condition=variable_of(x.condition),
+            )
+            for x in c.milestones
+        ),
+    )
     privacy = replace(
         p,
         identifiers=tuple(r(n) for n in p.identifiers),
@@ -606,6 +677,7 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
         systems=systems,
         governance=governance,
         multiagent=multiagent,
+        checks=checks,
         time=r(spec.time),
         entity=r(spec.entity),
         privacy=privacy,

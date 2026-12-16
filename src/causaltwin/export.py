@@ -16,6 +16,7 @@ Files written:
 | `transitions.jsonl` | Every action from each state, for offline RL (augment.py). |
 | `episodes_chat.jsonl` | Multi-turn tool-calling episodes with a planner expert (agentic.py). |
 | `multiagent_episodes.jsonl` | One dialogue per agent and episode, team expert (multiagent.py). |
+| `episode_tasks.jsonl` / `episode_grader.py` | Gradable episodes and their grader (checks.py). |
 | `lab/` | SFT, RFT (+ grader), DPO files per split (formats.py). |
 | `anchoring.json` | Support, moments and autocorrelation of augmented versus real data. |
 | `privacy_audit.json` / `prerequisites.json` | Export audit and privacy checklist. |
@@ -808,6 +809,12 @@ def generate(
                 batch["multiagent_episodes.jsonl"] = multiagent_episodes(
                     MultiAgentEnv(env), n("ep", i), config.plan_horizon, rng, meta
                 )
+        if env.spec.checks.active:  # drawn last as well
+            from .checks import episode_tasks
+
+            batch["episode_tasks.jsonl"] = episode_tasks(
+                env, n("ep", i), config.plan_horizon, rng, meta
+            )
         for name, records in batch.items():
             for j, r in enumerate(records):
                 r["id"] = f"{r['id']}-{scenario}-s{shard}-{j}"
@@ -874,6 +881,14 @@ def export_all(
         write_jsonl(out / name, records)
         counts[name] = len(records)
     lab_counts = write_lab(out / "lab", lab, canary) if lab else {}
+    if "episode_tasks.jsonl" in files:
+        from .checks import GRADER_SOURCE
+
+        (out / "episode_grader.py").write_text(
+            '"""causaltwin episode grader: grade_episode(result, task) -> float in [0, 1].\n\n'
+            "`task`: one line of episode_tasks.jsonl; `result`: the `checks` the environment "
+            'returns when the episode ends."""\n' + GRADER_SOURCE.strip() + "\n"
+        )
     (out / "anchoring.json").write_text(json.dumps(anchoring, indent=2, default=str))
     if audit is not None:
         (out / "privacy_audit.json").write_text(json.dumps(audit, indent=2, default=str))

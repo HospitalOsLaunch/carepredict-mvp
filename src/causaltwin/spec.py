@@ -368,6 +368,100 @@ class MultiAgent:
         return bool(self.agents)
 
 
+EVENT_KINDS = (
+    "decided",
+    "applied",
+    "blocked",
+    "requested",
+    "approved",
+    "refused",
+    "unanswered",
+    "scheduled",
+    "fired",
+    "cancelled",
+    "charged_at_end",
+    "preview",
+    "ordered",
+    "received",
+    "overflow",
+    "stockout",
+)
+LEVER_KINDS = ("decided", "applied", "blocked", "requested", "approved", "refused", "unanswered")
+RULE_KINDS = ("scheduled", "fired", "cancelled", "charged_at_end")
+SYSTEM_KINDS = ("ordered", "received", "overflow", "stockout")
+
+
+@dataclass(frozen=True)
+class EventPattern:
+    """Entries of the event log: of `kind`, about `name` (a lever for decisions and
+    approvals, a rule for its events, a stock for orders and stock-outs; empty: any), with a
+    magnitude (the value, the units lost, the cost) above `above` or below `below`."""
+
+    kind: str
+    name: str = ""
+    above: float | None = None
+    below: float | None = None
+
+
+@dataclass(frozen=True)
+class Invariant:
+    """A rule that must never be broken. Exactly one of:
+
+    - `event`: each matching entry of the event log beyond the first `max` is a violation
+      (default 0: never). With `requires`, a matching entry is a violation only when no
+      entry matching `requires` came before it within `within` periods (an irreversible
+      decision without a look-ahead);
+    - `condition`: each period whose end state satisfies it is a violation.
+
+    Each violation costs `penalty` (charged to the reward when `Checks.in_reward`); a
+    `fatal` invariant marks the episode failed at its first violation (play goes on)."""
+
+    name: str
+    description: str = ""
+    event: EventPattern | None = None
+    condition: Condition | None = None
+    max: int = 0
+    requires: EventPattern | None = None
+    within: int = 0
+    penalty: float = 0.0
+    fatal: bool = False
+
+
+@dataclass(frozen=True)
+class Milestone:
+    """A verifiable intermediate step: reached at the first entry of the event log matching
+    `event`, or the first period whose end state satisfies `condition`, no later than period
+    `by` of the episode (1: the first; None: any time) and only once the milestone `after` is
+    reached. Its share of the milestone score is `credit`."""
+
+    name: str
+    description: str = ""
+    event: EventPattern | None = None
+    condition: Condition | None = None
+    by: int | None = None
+    after: str = ""
+    credit: float = 1.0
+
+
+@dataclass(frozen=True)
+class Checks:
+    """Invariants and milestones evaluated on the event log as the episode runs, exported
+    as a grader: penalties, failure, partial credit per milestone. The episode grade is 0
+    for a failed episode, otherwise the weighted mean of the normalized return (penalties
+    included) and the milestone score."""
+
+    invariants: tuple[Invariant, ...] = ()
+    milestones: tuple[Milestone, ...] = ()
+    in_reward: bool = True  # penalties are charged to the reward
+    show: bool = True  # the agent sees the rules, their status and its violations
+    return_weight: float = 1.0
+    milestone_weight: float = 1.0
+
+    @property
+    def active(self) -> bool:
+        return bool(self.invariants or self.milestones)
+
+
 @dataclass(frozen=True)
 class Scenario:
     """An augmentation regime: shifted drivers, more or less volatility, stressed effects.
@@ -403,6 +497,7 @@ class TwinSpec:
     systems: tuple[System, ...] = ()
     governance: Governance = field(default_factory=Governance)
     multiagent: MultiAgent = field(default_factory=MultiAgent)
+    checks: Checks = field(default_factory=Checks)
     base_dir: str = ""  # directory of the spec file; relative paths resolve against it
 
     # -- queries ---------------------------------------------------------------------------
@@ -515,6 +610,83 @@ class TwinSpec:
         out += self._systems_problems(known)
         out += self._governance_problems(known)
         out += self._multiagent_problems(known)
+        out += self._checks_problems(known)
+        return out
+
+    def _checks_problems(self, known: set[str]) -> list[str]:
+        out: list[str] = []
+        c = self.checks
+        if not c.active:
+            return out
+        if not self.time:
+            out.append("checks: invariants and milestones need a time column")
+        actions = {v.name for v in self.variables if v.role == "action"}
+        levers = actions | set(self.order_levers)
+        rules = {r.name for r in self.dynamics.rules}
+        stocks = {x.name for x in self.systems if x.type == "inventory"}
+        names = [x.name for x in c.invariants] + [x.name for x in c.milestones]
+        if len(set(names)) != len(names) or not all(names):
+            out.append("checks: names must be unique and not empty")
+        if min(c.return_weight, c.milestone_weight) < 0:
+            out.append("checks: weights must be >= 0")
+        elif c.return_weight + (c.milestone_weight if c.milestones else 0.0) <= 0:
+            out.append("checks: the weights must not all be 0")
+
+        def pattern(where: str, p: EventPattern) -> None:
+            if p.kind not in EVENT_KINDS:
+                out.append(f"{where}: unknown event kind {p.kind!r}")
+                return
+            if p.kind == "preview":
+                if p.name:
+                    out.append(f"{where}: a preview names no lever, leave the name empty")
+                return
+            pool = levers if p.kind in LEVER_KINDS else rules if p.kind in RULE_KINDS else stocks
+            if p.name and p.name not in pool:
+                out.append(f"{where}: {p.name!r} cannot appear in {p.kind!r} events")
+            if p.above is not None and p.below is not None and p.above >= p.below:
+                out.append(f"{where}: above must be below below")
+            sized = p.above is not None or p.below is not None
+            if sized and not p.name and p.kind not in RULE_KINDS:
+                out.append(f"{where}: a magnitude filter needs a name (its unit depends on it)")
+
+        def condition(where: str, x: Condition) -> None:
+            if x.variable in stocks:
+                return
+            if x.variable not in known:
+                out.append(f"{where}: unknown variable {x.variable!r}")
+            elif self.variable(x.variable).role in ("latent", "id", "ignore"):
+                out.append(f"{where}: {x.variable!r} is not observed")
+
+        for i in c.invariants:
+            where = f"invariant {i.name}"
+            if (i.event is None) == (i.condition is None):
+                out.append(f"{where}: needs exactly one of event and condition")
+            if i.event is not None:
+                pattern(where, i.event)
+            if i.condition is not None:
+                condition(where, i.condition)
+                if i.max or i.requires is not None:
+                    out.append(f"{where}: max and requires apply to an event")
+            if i.requires is not None:
+                pattern(f"{where} (requires)", i.requires)
+            if i.max < 0 or i.within < 0 or i.penalty < 0:
+                out.append(f"{where}: max, within and penalty must be >= 0")
+        seen: set[str] = set()
+        for m in c.milestones:
+            where = f"milestone {m.name}"
+            if (m.event is None) == (m.condition is None):
+                out.append(f"{where}: needs exactly one of event and condition")
+            if m.event is not None:
+                pattern(where, m.event)
+            if m.condition is not None:
+                condition(where, m.condition)
+            if m.by is not None and m.by < 1:
+                out.append(f"{where}: by counts periods from 1")
+            if m.after and m.after not in seen:
+                out.append(f"{where}: after must name a milestone listed before it")
+            if m.credit <= 0:
+                out.append(f"{where}: credit must be positive")
+            seen.add(m.name)
         return out
 
     def _multiagent_problems(self, known: set[str]) -> list[str]:
@@ -805,6 +977,8 @@ class TwinSpec:
             d.pop("governance")
         if not self.multiagent.active:
             d.pop("multiagent")
+        if not self.checks.active:
+            d.pop("checks")
         d["spec_version"] = SPEC_VERSION
         return _drop_empty(d)
 
@@ -925,6 +1099,7 @@ def spec_from_dict(data: Mapping[str, Any], base_dir: str = "") -> TwinSpec:
         systems=tuple(_system(x) for x in data.get("systems") or ()),
         governance=_governance(data.get("governance") or {}),
         multiagent=_multiagent(data.get("multiagent") or {}),
+        checks=_checks(data.get("checks") or {}),
         base_dir=base_dir,
     )
     return spec.validate()
@@ -1094,10 +1269,7 @@ def _governance(d: Mapping[str, Any]) -> Governance:
             name=str(a["name"]),
             description=str(a.get("description", "")),
             approve_rate=float(a.get("approve_rate", 1.0)),
-            refuse_if=tuple(
-                Condition(str(c["variable"]), float(c["threshold"]), bool(c.get("above", True)))
-                for c in a.get("refuse_if") or ()
-            ),
+            refuse_if=tuple(_condition(c) for c in a.get("refuse_if") or ()),
             quota=None if a.get("quota") is None else int(a["quota"]),
             hidden=bool(a.get("hidden", False)),
             approve_message=str(a.get("approve_message", "")),
@@ -1148,6 +1320,64 @@ def _multiagent(d: Mapping[str, Any]) -> MultiAgent:
         agents=agents,
         max_messages=int(d.get("max_messages", 2)),
         max_chars=int(d.get("max_chars", 400)),
+    )
+
+
+def _condition(c: Mapping[str, Any]) -> Condition:
+    return Condition(str(c["variable"]), float(c["threshold"]), bool(c.get("above", True)))
+
+
+def _pattern(value: Any) -> EventPattern | None:
+    """`"kind"`, `"kind:name"` or `{kind, name, above, below}`."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        kind, _, name = value.partition(":")
+        return EventPattern(kind.strip(), name.strip())
+    return EventPattern(
+        kind=str(value["kind"]),
+        name=str(value.get("name", "")),
+        above=_opt(value.get("above")),
+        below=_opt(value.get("below")),
+    )
+
+
+def _checks(d: Mapping[str, Any]) -> Checks:
+    """Weights as `return_weight`/`milestone_weight` or `weights: {return, milestones}`."""
+    weights = d.get("weights") or {}
+    invariants = tuple(
+        Invariant(
+            name=str(x["name"]),
+            description=str(x.get("description", "")),
+            event=_pattern(x.get("event")),
+            condition=None if x.get("condition") is None else _condition(x["condition"]),
+            max=int(x.get("max", 0)),
+            requires=_pattern(x.get("requires")),
+            within=int(x.get("within", 0)),
+            penalty=float(x.get("penalty", 0.0)),
+            fatal=bool(x.get("fatal", False)),
+        )
+        for x in d.get("invariants") or ()
+    )
+    milestones = tuple(
+        Milestone(
+            name=str(x["name"]),
+            description=str(x.get("description", "")),
+            event=_pattern(x.get("event")),
+            condition=None if x.get("condition") is None else _condition(x["condition"]),
+            by=None if x.get("by") is None else int(x["by"]),
+            after=str(x.get("after", "")),
+            credit=float(x.get("credit", 1.0)),
+        )
+        for x in d.get("milestones") or ()
+    )
+    return Checks(
+        invariants=invariants,
+        milestones=milestones,
+        in_reward=bool(d.get("in_reward", True)),
+        show=bool(d.get("show", True)),
+        return_weight=float(d.get("return_weight", weights.get("return", 1.0))),
+        milestone_weight=float(d.get("milestone_weight", weights.get("milestones", 1.0))),
     )
 
 

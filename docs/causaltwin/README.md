@@ -30,7 +30,8 @@ Ce que la chaîne garantit avant qu'un octet sorte de l'environnement du propri�
 5. **Environnement d'entreprise** : délais, irréversibilité et conséquences différées ;
    systèmes simulés (ERP, CRM, stock, comptabilité) ; gouvernance (rôle de l'agent, limites,
    approbations par des personnages non joueurs) ; plusieurs agents aux objectifs propres et
-   aux vues partielles, qui partagent des leviers et échangent des messages.
+   aux vues partielles, qui partagent des leviers et échangent des messages ; invariants et
+   jalons évalués sur le journal d'événements, exportés avec leur correcteur.
 
 ## Démarrage rapide
 
@@ -45,6 +46,7 @@ PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-churn --domain churn
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-ops --domain retail_ops --lang fr
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-gov --domain retail_gov --lang fr
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-team --domain retail_team --lang fr
+PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-checks --domain retail_checks --lang fr
 ```
 
 Sur ses propres données, il faut cinq étapes.
@@ -655,6 +657,115 @@ Lecture :
 - **L'oracle d'équipe ne maximise le retour d'aucun agent** : il maximise la somme des comptes de
   l'entreprise.
 
+## Invariants et jalons : règles notées, étapes vérifiables, correcteur
+
+Section `checks` de la spec, facultative (évaluation dans `dynamics.py`, notation dans
+`checks.py`). Elle déclare ce qui ne doit jamais arriver et les étapes intermédiaires
+attendues. Les deux sont évalués sur le journal d'événements pendant l'épisode, puis exportés
+comme correcteur : pénalité, échec, crédit partiel par jalon.
+
+```yaml
+checks:
+  in_reward: true            # les pénalités entrent dans la récompense (sinon : notation seule)
+  show: true                 # l'agent voit les règles, leur état et ses infractions
+  weights: {return: 1, milestones: 1}
+  invariants:
+    - name: jamais_de_rupture
+      event: stockout:stock          # « type:sujet » ou {kind, name, above, below}
+      penalty: 100                   # par infraction
+    - name: stock_plafond
+      condition: {variable: stock, threshold: 120}   # en fin de période
+      penalty: 40
+    - name: promo_anticipee          # pas d'engagement irréversible sans anticipation
+      event: requested:promo
+      requires: preview              # une simulation plus tôt dans la même période
+      within: 0                      # ou dans les N périodes précédentes
+      penalty: 30
+    - name: pas_de_debordement
+      event: overflow:stock
+      fatal: true                    # une infraction fait échouer l'épisode
+  milestones:
+    - {name: commande_passee, event: ordered:stock, by: 4}
+    - {name: livraison_recue, event: {kind: received, name: stock, above: 0},
+       after: commande_passee, by: 6}
+    - {name: reassort_regulier, event: ordered:stock, after: livraison_recue, by: 8, credit: 2}
+```
+
+- **Motifs d'événements** : un type du journal et, au besoin, son sujet et une borne sur sa
+  grandeur (niveau d'un levier, unités d'un stock, coût). Types : `decided`, `applied`,
+  `blocked`, `requested`, `approved`, `refused`, `unanswered` (sujet : un levier) ;
+  `scheduled`, `fired`, `cancelled`, `charged_at_end` (une règle) ; `ordered`, `received`,
+  `overflow`, `stockout` (un stock) ; `preview` (sans sujet).
+- **Invariants** : exactement un motif ou une condition.
+  - Motif : chaque entrée au-delà des `max` premières (0 par défaut : jamais) est une
+    infraction. Avec `requires`, une entrée n'est une infraction que si aucune entrée du motif
+    requis ne l'a précédée dans les `within` périodes.
+  - Condition (une variable observée, ou un stock : unités disponibles) : chaque période dont
+    l'état de fin la vérifie est une infraction.
+  - Chaque infraction coûte `penalty`, imputée à la récompense de la période où elle est
+    constatée si `in_reward`. Un invariant `fatal` fait échouer l'épisode à sa première
+    infraction ; le jeu continue.
+- **Jalons** : atteints à la première entrée du motif, ou à la première fin de période qui
+  vérifie la condition, au plus tard à la période `by` (1 : la première) et seulement après le
+  jalon `after`. Un jalon non atteint à son échéance, ou en fin d'épisode, est manqué. Score des
+  jalons : crédit atteint / crédit total.
+- **Ce que voit l'agent** (`show`) : le bloc « Règles notées » avec chaque règle, sa pénalité,
+  l'échéance et l'état de chaque jalon. Il reçoit aussi un message à chaque infraction, jalon
+  atteint ou manqué, et l'objectif rappelle la déduction des pénalités. Avec plusieurs agents,
+  une règle et ses messages ne sont montrés qu'à l'agent qui voit leur sujet : la rupture à
+  l'approvisionnement, la demande de promotion au commercial.
+- **Résumé de fin d'épisode** (`check_summary`) : infractions par invariant, pénalités, échec et
+  sa cause, période d'atteinte de chaque jalon, jalons manqués, score des jalons, retour noté.
+  Le retour noté déduit chaque pénalité une fois : c'est le retour si `in_reward`, sinon le
+  retour moins les pénalités.
+- **Note d'épisode**, dans [0, 1] :
+  - 0 si un invariant éliminatoire a été enfreint ;
+  - sinon (w_r · s_r + w_m · s_m) / (w_r + w_m), où s_r est le retour noté normalisé entre
+    « ne rien changer » (0) et l'oracle (1) sur le même épisode, borné à [0, 1], et s_m le score
+    des jalons (w_m = 0 sans jalon).
+- **Attribution du mérite** : le journal date chaque infraction et chaque jalon (entrées
+  `violation`, `milestone`, `missed`) ; le regret par décision d'`episodes` reste exact,
+  pénalités comprises quand elles sont dans la récompense. Les planificateurs de référence
+  optimisent la récompense : avec `in_reward`, ils respectent donc les invariants à leur prix.
+- **Rapports** : `episodes` et `multi` ajoutent une section « Invariants et jalons » : note,
+  retour noté, part d'épisodes échoués, pénalités, score des jalons, puis infractions par
+  invariant et part d'épisodes qui atteignent chaque jalon. Avec plusieurs agents, la note
+  porte sur la conduite de l'équipe.
+- **Serveur** : le pas qui termine l'épisode et `POST /close` portent `checks`, l'entrée du
+  correcteur. C'est pour le harnais de notation ; l'agent ne reçoit que sa vue.
+- **Export** : `episode_tasks.jsonl` donne des épisodes notables. Chaque tâche contient la
+  graine, les instructions, les règles telles que le correcteur les lit et les retours notés de
+  « ne rien changer » et de l'oracle sur cet épisode (le 0 et le 1 de la note). Elle porte aussi
+  leurs résumés. `episode_grader.py` est le correcteur autonome, sans dépendance :
+  `grade_episode(result, task)` recalcule échec, pénalités et score des jalons à partir des
+  comptes bruts et des définitions de la tâche. Il ne fait confiance à aucun score calculé
+  ailleurs. C'est la même source que la notation interne.
+- **Confidentialité** : seuils des conditions et bornes des motifs masqués dans l'unité de leur
+  sujet, pénalités remises à l'échelle de la récompense, sujets et descriptions renommés par les
+  alias.
+
+Démo `retail_checks` : `retail_gov` sous les règles ci-dessus. Références (graine 0,
+30 épisodes de 14 jours, horizon 4, 8 branches) :
+
+| Politique | Retour noté | Note [IC 95 %] | Épisodes échoués | Pénalités / ép. | Ruptures / ép. | Promotions sans anticipation / ép. | Jalons |
+|---|---|---|---|---|---|---|---|
+| ne rien changer | −173 | 0,00 [0,00 ; 0,00] | 0 % | 1 153 | 11,5 | 0,00 | 0,00 |
+| politique observée | 1 744 | 0,86 [0,85 ; 0,88] | 0 % | 190 | 1,0 | 3,00 | 1,00 |
+| aléatoire | 1 204 | 0,55 [0,42 ; 0,68] | 30 % | 452 | 1,1 | 3,07 | 1,00 |
+| planificateur par prévision | 2 428 | 0,99 [0,98 ; 0,99] | 0 % | 34 | 0,03 | 0,77 | 1,00 |
+| oracle | 2 492 | 1,00 [1,00 ; 1,00] | 0 % | 22 | 0,00 | 0,73 | 1,00 |
+
+Lecture :
+
+- **L'invariant éliminatoire sépare l'aléatoire** : 30 % de ses épisodes échouent sur une
+  livraison refusée faute de place ; sa note tombe à 0,55 alors que son retour reste positif.
+- **Les planificateurs paient l'anticipation** : ils n'utilisent pas la simulation et
+  demandent une promotion sans elle 0,7 fois par épisode (30 € chaque fois). Un agent qui
+  simule avant de demander (5 €) fait mieux que l'oracle sur ce point ; la note est bornée à 1.
+- **Les jalons ne séparent ici que l'inaction** : toute politique qui commande franchit la
+  chaîne de réassort. Ils donnent un crédit partiel vérifiable sur les longues trajectoires,
+  pas une mesure de qualité à eux seuls ; la note les combine au retour noté.
+
 ## Augmentation ancrée dans l'historique
 
 L'objectif : enrichir l'apprentissage (plus d'états, de régimes et d'expériences que l'histoire
@@ -709,6 +820,7 @@ l'identification du chemin causal et la source du contexte.
 | `transitions.jsonl` | RL hors ligne | Voir l'augmentation ancrée. |
 | `episodes_chat.jsonl` | Agents outillés | Épisodes multi-tours : observation, appel `set_levers` du planificateur expert (meilleur retour contrefactuel sur l'horizon de planification), résultat de l'outil (récompense, observation suivante). Le retour de la politique par défaut sur la même graine est noté. |
 | `multiagent_episodes.jsonl` | Agents à plusieurs | Avec une section `multiagent` : un dialogue par agent et par épisode (vue partielle, réponse de l'expert d'équipe pour ses leviers, annonces aux autres agents). Les retours d'équipe et d'agent sont comparés à « ne rien changer ». |
+| `episode_tasks.jsonl`, `episode_grader.py` | RL à récompense vérifiable sur épisodes | Avec une section `checks` : épisodes notables (graine, instructions, règles, retours notés de « ne rien changer » et de l'oracle) et leur correcteur autonome (voir « Invariants et jalons »). |
 | `lab/` | Laboratoires | Formats d'entraînement par découpage (section suivante). |
 | `anchoring.json` | Ancrage | Rapport de support. |
 | `privacy_audit.json`, `prerequisites.json` | Conformité | Audit des exports et liste des prérequis. |
@@ -871,7 +983,9 @@ python -m causaltwin episodes ... --model <identifiant> --price-in <$> --price-o
   `--regret-horizon` périodes moins celui de l'action prise, sur le futur réalisé, calculé avant
   que l'agent agisse et jamais montré) ; part des décisions quasi optimales ; conséquences
   subies, évitées, anticipations utilisées ; protocole (appels, réponses refusées, replis) ;
-  jetons et coût. Intervalles : bootstrap apparié sur les épisodes.
+  jetons et coût. Intervalles : bootstrap apparié sur les épisodes. Avec une section `checks`,
+  chaque politique est aussi notée sur les invariants et les jalons (voir « Invariants et
+  jalons »).
 - **Agent modèle sans état** : chaque appel porte le rendu de l'état (règles, événements,
   changements en cours, leviers gelés, budget d'anticipation), les cinq dernières périodes et,
   dans la période, les projections demandées et le motif d'un refus. Aucun tour d'assistant
@@ -918,7 +1032,8 @@ par appel) ; aucun modèle n'a encore été mesuré.
   couche d'événements seulement), `POST /tool` (outils par système : lire un système, préparer
   une décision dans le système qui la porte, `end_period` ; couche des systèmes seulement),
   `POST /close` ; avec une section `multiagent`, `POST /multi/reset`, `/multi/observe` et
-  `/multi/step` (voir « Plusieurs agents »). Sessions limitées en nombre (256) et en durée (1 h
+  `/multi/step` (voir « Plusieurs agents »). Avec une section `checks`, le pas final et
+  `/close` portent le résumé du correcteur. Sessions limitées en nombre (256) et en durée (1 h
   d'inactivité). Le serveur
   applique les mêmes prérequis que l'export (contextes synthétiques, ancrage borné).
 - **Sécurité du serveur** :
@@ -1109,6 +1224,17 @@ Ce qui a changé :
     « ne rien changer » de tous ;
   - les vues partielles portent sur les noms déclarés : un agent qui voit la demande en déduit
     une partie de ce qu'il ne voit pas, comme dans une entreprise réelle.
+- **Invariants et jalons** :
+  - règles déclarées, pas apprises ; motifs sur une entrée du journal à la fois, conditions sur
+    une seule variable ou un stock en fin de période (avant les livraisons du lendemain) ;
+  - `requires` ne regarde que le passé (une anticipation après la demande ne compte pas) et ne
+    vérifie pas que l'action simulée est celle demandée ;
+  - une condition est notée à chaque période où elle tient : une situation qui dure coûte à
+    chaque période ;
+  - la note normalise par l'oracle sur l'horizon de planification, pas par l'optimum de
+    l'épisode ; elle est bornée à 1, et un agent peut dépasser l'oracle ;
+  - les jalons sont des étapes de processus : bien choisis, ils guident ; mal choisis, ils
+    récompensent un geste sans effet sur le résultat.
 - **Démonstrations entièrement synthétiques** ; aucune validation sur données d'entreprise
   réelles.
 
@@ -1123,7 +1249,7 @@ Ce qui a changé :
 | `panel.py` | grille entité × période |
 | `scm.py` | équations, identification, calibration expérimentale, abduction, simulation, comportement observé |
 | `env.py` | `TwinEnv`, modes `replay` et `augmented`, ancrage, scénarios, incertitude épistémique, interface texte |
-| `dynamics.py` | `EventTwinEnv` : file d'événements, délais, irréversibilité, règles différées, anticipation, gouvernance (rôle, limites, approbations, personnages non joueurs) |
+| `dynamics.py` | `EventTwinEnv` : file d'événements, délais, irréversibilité, règles différées, anticipation, gouvernance (rôle, limites, approbations, personnages non joueurs), évaluation des invariants et jalons |
 | `systems.py` | `SystemsEnv` : ERP, CRM, stock et comptabilité sur l'état du jumeau, leviers opérationnels, outils par système (`ToolSession`) |
 | `augment.py` | rapport d'ancrage, expériences virtuelles, transitions contrefactuelles |
 | `agentic.py` | schéma d'outil, appels d'outils, épisodes multi-tours, planificateur expert |
@@ -1132,6 +1258,7 @@ Ce qui a changé :
 | `evaluate.py` | interrogation d'un modèle (reprise, concurrence), rapport contre les lignes de base |
 | `episodes.py` | évaluation sur épisodes : politiques de référence, agent modèle sans état, regret par décision, rapport apparié |
 | `multiagent.py` | plusieurs agents : vues partielles, rôles et objectifs propres, arbitrage d'un levier partagé, messages, regrets d'équipe et unilatéraux, références (dont le prix de la décentralisation), agents modèles, export |
+| `checks.py` | invariants et jalons : note d'épisode, sections de rapport, tâches notables, correcteur autonome exporté |
 | `versioning.py` | versions, lignée, dérive |
 | `server.py` | serveur HTTP d'environnement |
 | `protocol.py` | contrat `Simulator`, retours contrefactuels génériques |
