@@ -283,7 +283,8 @@ def test_server(retail_prepared: Prepared, retail_twin: CausalTwin) -> None:
     service.handle("POST", "/reset", {})
     assert service.handle("POST", "/reset", {})[0] == 429
     assert service.handle("POST", "/close", {"session": sid})[0] == 200
-    server = make_server(service, port=0, token="t0ken")
+    token = "t0ken-" + "x" * 24
+    server = make_server(service, port=0, token=token)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{server.server_address[1]}"
@@ -291,7 +292,9 @@ def test_server(retail_prepared: Prepared, retail_twin: CausalTwin) -> None:
         with pytest.raises(urllib.error.HTTPError) as err:
             urllib.request.urlopen(f"{url}/health")
         assert err.value.code == 401
-        request = urllib.request.Request(f"{url}/health", headers={"Authorization": "Bearer t0ken"})
+        request = urllib.request.Request(
+            f"{url}/health", headers={"Authorization": f"Bearer {token}"}
+        )
         with urllib.request.urlopen(request) as response:
             assert json.loads(response.read())["status"] == "ok"
     finally:

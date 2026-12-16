@@ -241,7 +241,8 @@ def _read_sqlite(path: Path, table: str | None, query: str | None) -> Table:
             raise TableError(f"invalid table name {table!r}")
         query = f"SELECT * FROM {table}"
     assert query is not None
-    with sqlite3.connect(f"file:{path}?mode=ro", uri=True) as connection:
+    uri = path.resolve().as_uri() + "?mode=ro"  # percent-encoded: no URI injection by name
+    with sqlite3.connect(uri, uri=True) as connection:
         cursor = connection.execute(query)
         names = [d[0] for d in cursor.description]
         rows = cursor.fetchall()

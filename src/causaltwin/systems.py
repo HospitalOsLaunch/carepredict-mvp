@@ -31,13 +31,13 @@ from __future__ import annotations
 
 from collections.abc import Mapping, MutableMapping
 from dataclasses import dataclass, field, fields
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 from numpy.typing import NDArray
 
 from .dynamics import APPLY, EventState, EventTwinEnv
-from .env import EnvState, _fmt, _num
+from .env import EnvState, _fmt, _num, finite
 from .spec import System
 
 WORDS = {
@@ -125,16 +125,14 @@ class SystemsState(EventState):
     flows: dict[str, dict[str, float]] = field(default_factory=dict)  # last period, per stock
     ledger: list[dict[str, Any]] = field(default_factory=list)
 
-    def clone(self) -> SystemsState:
-        base = super().clone()
-        return SystemsState(
-            **{f.name: getattr(base, f.name) for f in fields(EventState)},
-            stock=dict(self.stock),
-            transit=list(self.transit),
-            arrived=dict(self.arrived),
-            flows={k: dict(v) for k, v in self.flows.items()},
-            ledger=[dict(x) for x in self.ledger],
-        )
+    def clone(self) -> Self:
+        out = super().clone()
+        out.stock = dict(self.stock)
+        out.transit = list(self.transit)
+        out.arrived = dict(self.arrived)
+        out.flows = {k: dict(v) for k, v in self.flows.items()}
+        out.ledger = [dict(x) for x in self.ledger]
+        return out
 
 
 def _neg(cost: float) -> str:
@@ -244,7 +242,7 @@ class SystemsEnv(EventTwinEnv):
         expected: Mapping[str, NDArray[np.float64]],
     ) -> float:
         s = _sys(state)
-        values = dict(s.values)
+        sold: dict[str, float] = {}
         orders = holding = 0.0
         for x in self.stocks:
             qty = float(levels.get(x.order, 0.0))
@@ -259,14 +257,12 @@ class SystemsEnv(EventTwinEnv):
                     received += self._receive(s, x, qty, t)
                 else:
                     s.transit.append((due, x.name, qty))
-            demand = max(float(np.nan_to_num(s.values[x.consumes][0, t])), 0.0)
+            demand = max(finite(s.values[x.consumes][0, t]), 0.0)
             on_hand = s.stock[x.name]
             sales = min(demand, on_hand)
             lost = demand - sales
             s.stock[x.name] = on_hand - sales
-            column = s.values[x.consumes].copy()
-            column[0, t] = sales
-            values[x.consumes] = column
+            sold[x.consumes] = sales
             holding += x.holding_cost * s.stock[x.name]
             s.flows[x.name] = {
                 "demand": demand,
@@ -279,9 +275,9 @@ class SystemsEnv(EventTwinEnv):
             if lost > 1e-9:
                 self._stockout(s, x, t, lost)
         s.arrived = {}
-        on_sales = self.reward(values, t, {}, expected)
-        with_actions = self.reward(values, t, levels, expected)
-        unconstrained = self.reward(s.values, t, {}, expected)
+        on_sales = self.objective(s.values, t, expected, sold)
+        with_actions = self.charge(on_sales, levels)
+        unconstrained = self.objective(s.values, t, expected)
         net = with_actions - orders - holding
         s.ledger.append(
             {

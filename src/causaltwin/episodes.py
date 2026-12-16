@@ -185,12 +185,15 @@ def reference_agent(name: str, horizon: int, samples: int) -> Callable[[TwinEnv,
 
 
 # -- the model agent ---------------------------------------------------------------------------
+MAX_DECODE_ATTEMPTS = 10_000
+
+
 def last_json_object(text: str) -> dict[str, Any] | None:
     """The last top-level JSON object in a text (nested objects are read whole)."""
     decoder = json.JSONDecoder()
     found: dict[str, Any] | None = None
     i = 0
-    while True:
+    for _ in range(MAX_DECODE_ATTEMPTS):  # bounded work on adversarial replies
         j = text.find("{", i)
         if j < 0:
             return found
@@ -202,6 +205,7 @@ def last_json_object(text: str) -> dict[str, Any] | None:
         if isinstance(obj, dict):
             found = obj
         i = end
+    return found
 
 
 def _levels(env: TwinEnv, data: Any) -> dict[str, float]:

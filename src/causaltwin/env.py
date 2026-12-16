@@ -34,10 +34,12 @@ from __future__ import annotations
 import copy
 import itertools
 import json
+import math
 import re
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 from numpy.typing import NDArray
@@ -89,20 +91,77 @@ class EnvState:
     total: float = 0.0
     seed: int = 0  # episode seed (forecast branches draw from it, never the realized noise)
 
-    def clone(self) -> EnvState:
-        return EnvState(
-            self.entity,
-            self.origin,
-            self.t,
-            self.stop,
-            {k: v.copy() for k, v in self.values.items()},
-            {k: v.copy() for k, v in self.noise.items()},
-            copy.deepcopy(self.rng),
-            copy.deepcopy(self.policy_rng),
-            dict(self.effects),
-            self.total,
-            self.seed,
+    def clone(self) -> Self:
+        """An independent branch. Subclasses extend it: a shallow copy keeps the class and
+        every immutable field, then each level copies its own mutable containers."""
+        out = copy.copy(self)
+        out.values = {k: v.copy() for k, v in self.values.items()}
+        out.noise = {k: v.copy() for k, v in self.noise.items()}
+        out.rng = copy_rng(self.rng)
+        out.policy_rng = copy_rng(self.policy_rng)
+        out.effects = dict(self.effects)
+        return out
+
+
+def copy_rng(rng: np.random.Generator) -> np.random.Generator:
+    """An independent generator in the same state: the same draws as `copy.deepcopy`, about
+    four times faster (clones are the inner loop of every counterfactual return)."""
+    bit = rng.bit_generator
+    fresh = type(bit)(0)
+    fresh.state = bit.state
+    return np.random.Generator(fresh)
+
+
+_MAX = float(np.finfo(np.float64).max)
+
+
+def finite(x: float) -> float:
+    """`float(np.nan_to_num(x))` for one number, without the array machinery."""
+    v = float(x)
+    if v != v:
+        return 0.0
+    if v == math.inf:
+        return _MAX
+    if v == -math.inf:
+        return -_MAX
+    return v
+
+
+def _normal_factor(cov: NDArray[np.float64]) -> NDArray[np.float64] | None:
+    """Factor of `cov` for correlated normal draws, computed once instead of one SVD per draw
+    (as `Generator.multivariate_normal(method="svd")` does). Checked at once against NumPy:
+    on any difference, draws go back to NumPy (None)."""
+    cov = np.asarray(cov, dtype=np.double)
+    u, s, vh = np.linalg.svd(cov)
+    if not np.allclose(np.dot(vh.T * s, vh), cov, rtol=1e-8, atol=1e-8):
+        warnings.warn(
+            "covariance is not symmetric positive-semidefinite.", RuntimeWarning, stacklevel=3
         )
+    factor: NDArray[np.float64] = u * np.sqrt(s)
+    k = cov.shape[0]
+    for size in (1, 7):
+        ours, ref = np.random.default_rng(size), np.random.default_rng(size)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", RuntimeWarning)
+            expected = ref.multivariate_normal(np.zeros(k), cov, size=size)
+        if not np.array_equal(_correlated_normals(ours, cov, factor, size), expected):
+            return None
+    return factor
+
+
+def _correlated_normals(
+    rng: np.random.Generator,
+    cov: NDArray[np.float64],
+    factor: NDArray[np.float64] | None,
+    size: int,
+) -> NDArray[np.float64]:
+    """`rng.multivariate_normal(0, cov, size)`, the same draws, with a precomputed factor."""
+    k = cov.shape[0]
+    if factor is None:
+        out: NDArray[np.float64] = rng.multivariate_normal(np.zeros(k), cov, size=size)
+        return out
+    x = rng.standard_normal([size, k]).reshape(-1, k)
+    return (np.zeros(k) + x @ factor.T).reshape(size, k)
 
 
 def _fmt(x: float) -> str:
@@ -162,6 +221,7 @@ class TwinEnv:
             )
         self._abducted = twin.abduct(panel, np.random.default_rng(seed))
         self._cov_names, self._cov = twin.residual_covariance(panel)
+        self._cov_factor = _normal_factor(self._cov) if self._cov_names else None
         # causal levers are variables of the twin; operational levers (an order quantity...)
         # belong to the systems around it (systems.py) and never enter the equations
         self.causal_actions = self.spec.names("action")
@@ -174,6 +234,13 @@ class TwinEnv:
         self.action_table = self._grid(self.actions)
         self.world_table = self._grid(self.causal_actions)
         self.scenario_effects = self._scenario_effects()
+        # the reward, compiled once: objective terms and the cost of each causal lever
+        self._terms = tuple((t.weight, t.variables) for t in self.spec.objective.terms)
+        self._lever_costs: dict[str, tuple[float, float]] = {}
+        for a in self.causal_actions:
+            cost = self.spec.variable(a).cost
+            if cost:
+                self._lever_costs[a] = (cost, self.twin.default_level(a))
         self._jitter_sd = {
             v.name: float(np.nanstd(panel.values[v.name]))
             for v in self.spec.by_role("exogenous", "covariate")
@@ -255,8 +322,30 @@ class TwinEnv:
         return f"Objective per period: {terms}, minus lever costs."
 
     def _snap(self, action: str, value: float) -> float:
-        levels = np.asarray(self.levels[action])
-        return float(levels[int(np.argmin(np.abs(levels - value)))])
+        levels = self.levels[action]
+        cache: dict[str, tuple[tuple[float, ...], dict[float, float]]]
+        cache = self.__dict__.setdefault("_snap_cache", {})
+        known = cache.get(action)
+        if known is None or known[0] is not levels:  # views (plain()) bring their own levels
+            known = (levels, {v: v for v in levels})
+            cache[action] = known
+        exact = known[1].get(value)
+        if exact is not None:
+            return exact
+        grid = np.asarray(levels)
+        return float(grid[int(np.argmin(np.abs(grid - value)))])
+
+    def _table_index(self) -> dict[tuple[float, ...], int]:
+        """Combination -> first index in the action table, rebuilt when the table changes."""
+        known = self.__dict__.get("_index_cache")
+        if known is None or known[0] is not self.action_table or known[1] != self.actions:
+            index: dict[tuple[float, ...], int] = {}
+            for i, combo in enumerate(self.action_table):
+                index.setdefault(tuple(combo[a] for a in self.actions), i)
+            known = (self.action_table, self.actions, index)
+            self._index_cache = known
+        table: dict[tuple[float, ...], int] = known[2]
+        return table
 
     def action_index(
         self, levels: Mapping[str, float], base: Mapping[str, float] | None = None
@@ -264,14 +353,14 @@ class TwinEnv:
         """Index of a combination of levels; a lever left out takes its level in `base`,
         or its default level."""
         fill = base or {}
-        target = {
-            a: self._snap(a, float(levels.get(a, fill.get(a, self._default_level(a)))))
+        key = tuple(
+            self._snap(a, float(levels.get(a, fill.get(a, self._default_level(a)))))
             for a in self.actions
-        }
-        for i, combo in enumerate(self.action_table):
-            if combo == target:
-                return i
-        raise ValueError(f"no action matches {target}")
+        )
+        found = self._table_index().get(key)
+        if found is None:
+            raise ValueError(f"no action matches {dict(zip(self.actions, key, strict=True))}")
+        return found
 
     def legal_actions(self, state: EnvState) -> list[int]:
         return list(range(len(self.action_table)))
@@ -395,7 +484,7 @@ class TwinEnv:
         noise: Values = {}
         E, T = self.panel.E, self.panel.T
         if self.noise_mode == "gaussian" and self._cov_names:
-            draws = rng.multivariate_normal(np.zeros(len(self._cov_names)), self._cov, size=length)
+            draws = _correlated_normals(rng, self._cov, self._cov_factor, length)
             for j, name in enumerate(self._cov_names):
                 noise[name] = draws[None, :, j].copy()
         for target, eq in self.twin.equations.items():
@@ -504,21 +593,37 @@ class TwinEnv:
     ) -> float:
         """Objective at period t minus action costs. A binary variable listed in
         `expected` counts by its success probability (same expectation, less variance)."""
+        return self.charge(self.objective(values, t, expected), levels)
+
+    def objective(
+        self,
+        values: Values,
+        t: int,
+        expected: Mapping[str, NDArray[np.float64]] | None = None,
+        override: Mapping[str, float] | None = None,
+    ) -> float:
+        """The objective at period t; `override` replaces the value of some variables (the
+        systems layer counts what is sold instead of the demand)."""
         total = 0.0
-        for term in self.spec.objective.terms:
-            prod = term.weight
-            for name in term.variables:
+        for weight, names in self._terms:
+            prod = weight
+            for name in names:
                 if expected and name in expected:
                     prod *= float(expected[name][0])
+                elif override and name in override:
+                    prod *= finite(override[name])
                 else:
-                    prod *= float(np.nan_to_num(values[name][0, t]))
+                    prod *= finite(values[name][0, t])
             total += prod
+        return total
+
+    def charge(self, total: float, levels: Mapping[str, float]) -> float:
+        """`total` minus the costs of the causal levers set away from their default."""
+        costs = self._lever_costs
         for a, v in levels.items():
-            if a not in self._causal:
-                continue
-            var = self.spec.variable(a)
-            if var.cost:
-                total -= var.cost * abs(v - self.twin.default_level(a))
+            known = costs.get(a)
+            if known is not None:
+                total -= known[0] * abs(v - known[1])
         return total
 
     # -- text interface --------------------------------------------------------------------

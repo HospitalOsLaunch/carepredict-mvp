@@ -17,20 +17,40 @@
 function call in the chat-completions layout (`agentic.parse_tool_call`). Sessions expire
 after `ttl` seconds; at most `max_sessions` live at once.
 
-The server binds to 127.0.0.1 by default. With a token (`CAUSALTWIN_SERVER_TOKEN`), every
-request must carry `Authorization: Bearer <token>`. It serves synthetic (augmented)
-episodes unless the spec allows row-level export; put it behind an authenticating proxy
-before exposing it beyond the machine.
+Security, by default:
+
+- binds to 127.0.0.1; on any other address the server refuses to start without a token
+  (`CAUSALTWIN_SERVER_TOKEN`, at least `MIN_TOKEN` characters), unless explicitly allowed;
+  with a token every request carries `Authorization: Bearer <token>`, compared in constant
+  time;
+- browsers cannot drive it: a POST must be `Content-Type: application/json` (a cross-site
+  form or `fetch` then needs a CORS preflight, which is never granted), a request carrying an
+  `Origin` header is refused, and on a loopback address the `Host` header must name the
+  loopback (DNS rebinding);
+- bounded resources: body size (`MAX_BODY`), a strictly parsed `Content-Length`, a socket
+  timeout, at most `max_connections` connections handled at once, sessions limited in number
+  and age; each session has its own lock, so a long look-ahead never blocks other sessions;
+- answers carry `nosniff`, `no-store` and a deny-all content security policy; the server
+  banner hides the Python version; an unexpected error answers 500 without details (the
+  traceback goes to the server's standard error only).
+
+It serves synthetic (augmented) episodes unless the spec allows row-level export; put it
+behind an authenticating TLS proxy before exposing it beyond the machine.
 """
 
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import json
+import socket
+import sys
 import threading
 import time
+import traceback
 import uuid
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
@@ -41,10 +61,31 @@ from .systems import SystemsEnv, ToolSession, system_tools
 
 STATUS = "PROTOTYPE_UNVALIDATED"
 MAX_BODY = 1 << 20
+MIN_TOKEN = 24
+SOCKET_TIMEOUT = 30.0
+SESSION_WAIT = 60.0  # seconds a request waits for its session's lock
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "no-store",
+    "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+    "Referrer-Policy": "no-referrer",
+}
+
+
+@dataclass
+class Session:
+    scenario: str
+    state: EnvState
+    seen: float
+    staged: dict[str, float] = field(default_factory=dict)  # decisions staged by /tool
+    lock: threading.Lock = field(default_factory=threading.Lock)
 
 
 class EnvService:
-    """Session logic, independent of the transport (tested without sockets)."""
+    """Session logic, independent of the transport (tested without sockets).
+
+    The service lock guards the session table only; a session's own lock serializes the
+    requests of that session, so sessions run concurrently."""
 
     def __init__(
         self, envs: Sequence[TwinEnv], max_sessions: int = 256, ttl: float = 3600.0
@@ -54,14 +95,13 @@ class EnvService:
         self.envs = {e.scenario_name: e for e in envs}
         self.default = envs[0].scenario_name
         self.max_sessions, self.ttl = max_sessions, ttl
-        self.sessions: dict[str, tuple[str, EnvState, float]] = {}
-        self.staged: dict[str, dict[str, float]] = {}  # per session, decisions staged by /tool
+        self.sessions: dict[str, Session] = {}
+        self.pending = 0  # resets under way, counted against max_sessions
         self.lock = threading.Lock()
 
     def _expire(self, now: float) -> None:
-        for sid in [s for s, (_, _, seen) in self.sessions.items() if now - seen > self.ttl]:
+        for sid in [s for s, x in self.sessions.items() if now - x.seen > self.ttl]:
             del self.sessions[sid]
-            self.staged.pop(sid, None)
 
     def spec(self) -> dict[str, Any]:
         env = self.envs[self.default]
@@ -93,121 +133,232 @@ class EnvService:
             return 200, {"status": "ok", "domain": self.envs[self.default].name}
         if method == "GET" and path == "/spec":
             return 200, self.spec()
-        if method != "POST":
+        if method != "POST" or path not in ("/reset", "/step", "/preview", "/tool", "/close"):
             return 404, {"error": f"no route {method} {path}"}
+        if path == "/reset":
+            return self._reset(body)
+        sid = str(body.get("session", ""))
         now = time.monotonic()
         with self.lock:
             self._expire(now)
-            if path == "/reset":
-                scenario = str(body.get("scenario") or self.default)
-                if scenario not in self.envs:
-                    return 400, {"error": f"unknown scenario {scenario!r}"}
-                if len(self.sessions) >= self.max_sessions:
-                    return 429, {"error": "too many open sessions"}
-                env = self.envs[scenario]
-                seed = int(body.get("seed", uuid.uuid4().int % 2**31))
-                state = env.reset(seed)
-                sid = uuid.uuid4().hex
-                self.sessions[sid] = (scenario, state, now)
-                return 200, {
-                    "session": sid,
-                    "scenario": scenario,
-                    "observation": env.observe(state),
-                    "text": env.render(state),
-                    "done": env.done(state),
-                }
-            sid = str(body.get("session", ""))
-            if sid not in self.sessions:
+            session = self.sessions.get(sid)
+            if session is None:
                 return 404, {"error": "unknown or expired session"}
-            scenario, state, _ = self.sessions[sid]
-            env = self.envs[scenario]
+            session.seen = now
             if path == "/close":
                 del self.sessions[sid]
-                self.staged.pop(sid, None)
-                return 200, {"closed": sid, "total": state.total}
-            if path == "/tool":
-                if not isinstance(env, SystemsEnv):
-                    return 404, {"error": "this environment has no systems"}
-                session = ToolSession(env, state, self.staged.setdefault(sid, {}))
-                result = session.call(str(body["name"]), body.get("arguments"))
-                self.sessions[sid] = (scenario, state, now)
-                if "reward" in result:
-                    result["total"] = state.total
-                return 200, result
-            if path not in ("/step", "/preview"):
-                return 404, {"error": f"no route {method} {path}"}
-            if env.done(state):
-                return 409, {"error": "episode finished", "total": state.total}
-            if "tool_call" in body:
-                action = parse_tool_call(env, body["tool_call"], state)
-            elif "action_index" in body:
-                action = int(body["action_index"])
-                if not 0 <= action < len(env.action_table):
-                    raise ValueError(f"action_index {action} out of range")
-            else:
-                action = env.parse_action(str(body["action"]), state)
-            if path == "/preview":
-                if not isinstance(env, EventTwinEnv):
-                    return 404, {"error": "this environment has no look-ahead (no dynamics)"}
-                steps = body.get("steps")
-                result = env.preview(state, action, None if steps is None else int(steps))
-                self.sessions[sid] = (scenario, state, now)
-                return 200, result
-            reward = env.step(state, action)
-            self.staged.pop(sid, None)
-            self.sessions[sid] = (scenario, state, now)
-            done = env.done(state)
-            return 200, {
-                "reward": reward,
-                "action": env.action_label(action),
-                "done": done,
-                "total": state.total,
-                "observation": None if done else env.observe(state),
-                "text": None if done else env.render(state),
-            }
+                return 200, {"closed": sid, "total": session.state.total}
+        if not session.lock.acquire(timeout=SESSION_WAIT):
+            return 409, {"error": "session busy"}
+        try:
+            return self._act(path, session, body)
+        finally:
+            session.lock.release()
+
+    def _reset(self, body: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+        scenario = str(body.get("scenario") or self.default)
+        if scenario not in self.envs:
+            return 400, {"error": f"unknown scenario {scenario!r}"}
+        env = self.envs[scenario]
+        seed = int(body.get("seed", uuid.uuid4().int % 2**31))
+        with self.lock:  # reserve a place: the reset itself runs outside the service lock
+            self._expire(time.monotonic())
+            if len(self.sessions) + self.pending >= self.max_sessions:
+                return 429, {"error": "too many open sessions"}
+            self.pending += 1
+        try:
+            state = env.reset(seed)
+        finally:
+            with self.lock:
+                self.pending -= 1
+        sid = uuid.uuid4().hex
+        with self.lock:
+            self.sessions[sid] = Session(scenario, state, time.monotonic())
+        return 200, {
+            "session": sid,
+            "scenario": scenario,
+            "observation": env.observe(state),
+            "text": env.render(state),
+            "done": env.done(state),
+        }
+
+    def _act(
+        self, path: str, session: Session, body: Mapping[str, Any]
+    ) -> tuple[int, dict[str, Any]]:
+        env, state = self.envs[session.scenario], session.state
+        if path == "/tool":
+            if not isinstance(env, SystemsEnv):
+                return 404, {"error": "this environment has no systems"}
+            result = ToolSession(env, state, session.staged).call(
+                str(body["name"]), body.get("arguments")
+            )
+            if "reward" in result:
+                result["total"] = state.total
+            return 200, result
+        if env.done(state):
+            return 409, {"error": "episode finished", "total": state.total}
+        if "tool_call" in body:
+            action = parse_tool_call(env, body["tool_call"], state)
+        elif "action_index" in body:
+            action = int(body["action_index"])
+            if not 0 <= action < len(env.action_table):
+                raise ValueError(f"action_index {action} out of range")
+        else:
+            action = env.parse_action(str(body["action"]), state)
+        if path == "/preview":
+            if not isinstance(env, EventTwinEnv):
+                return 404, {"error": "this environment has no look-ahead (no dynamics)"}
+            steps = body.get("steps")
+            return 200, env.preview(state, action, None if steps is None else int(steps))
+        reward = env.step(state, action)
+        session.staged.clear()  # a plain step drops what /tool had staged
+        done = env.done(state)
+        return 200, {
+            "reward": reward,
+            "action": env.action_label(action),
+            "done": done,
+            "total": state.total,
+            "observation": None if done else env.observe(state),
+            "text": None if done else env.render(state),
+        }
+
+
+def is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host.strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def _host_name(header: str) -> str:
+    """The host of a `Host` header, without its port ("[::1]:80" -> "::1")."""
+    header = header.strip().lower()
+    if header.startswith("["):
+        return header[1 : header.find("]")] if "]" in header else header
+    return header.rsplit(":", 1)[0] if header.count(":") == 1 else header
+
+
+class _BoundedServer(ThreadingHTTPServer):
+    """At most `max_connections` requests handled at once; more are closed at once."""
+
+    daemon_threads = True
+
+    def __init__(self, address: tuple[str, int], handler: Any, max_connections: int) -> None:
+        self.slots = threading.BoundedSemaphore(max_connections)
+        if ":" in address[0]:
+            self.address_family = socket.AF_INET6
+        super().__init__(address, handler)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
 
 
 def make_server(
-    service: EnvService, host: str = "127.0.0.1", port: int = 8765, token: str = ""
+    service: EnvService,
+    host: str = "127.0.0.1",
+    port: int = 8765,
+    token: str = "",
+    allow_no_token: bool = False,
+    max_connections: int = 64,
 ) -> ThreadingHTTPServer:
+    if token and len(token) < MIN_TOKEN:
+        raise ValueError(f"the server token must have at least {MIN_TOKEN} characters")
+    loopback = is_loopback(host)
+    if not token and not loopback and not allow_no_token:
+        raise PermissionError(
+            f"refusing to serve on {host} without a token: set CAUSALTWIN_SERVER_TOKEN "
+            "(or allow it explicitly behind an authenticating proxy)"
+        )
+    expected = f"Bearer {token}".encode()
+
     class Handler(BaseHTTPRequestHandler):
         server_version = "causaltwin"
+        sys_version = ""
+        timeout = SOCKET_TIMEOUT
 
         def _reply(self, status: int, payload: Mapping[str, Any]) -> None:
             data = json.dumps(payload, ensure_ascii=False, default=str).encode()
             self.send_response(status)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Content-Length", str(len(data)))
+            for name, value in SECURITY_HEADERS.items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(data)
 
-        def _authorized(self) -> bool:
-            if not token:
-                return True
-            given = self.headers.get("Authorization", "")
-            return hmac.compare_digest(given.encode(), f"Bearer {token}".encode())
+        def _refusal(self, method: str) -> tuple[int, str] | None:
+            if self.headers.get("Origin") is not None:
+                return 403, "browser origins are not allowed"
+            if loopback and not is_loopback(_host_name(self.headers.get("Host", ""))):
+                return 403, "unexpected Host header"
+            if token:
+                given = self.headers.get("Authorization", "").encode("utf-8", "replace")
+                if not hmac.compare_digest(given, expected):
+                    return 401, "missing or wrong bearer token"
+            if method == "POST":
+                kind = self.headers.get("Content-Type", "").split(";")[0].strip().lower()
+                if kind != "application/json":
+                    return 415, "Content-Type must be application/json"
+            return None
+
+        def _body(self) -> dict[str, Any] | tuple[int, str]:
+            if self.headers.get("Transfer-Encoding"):
+                return 411, "send a Content-Length, not a transfer encoding"
+            text = self.headers.get("Content-Length", "0").strip() or "0"
+            if not text.isdigit():
+                return 400, "invalid Content-Length"
+            length = int(text)
+            if length > MAX_BODY:
+                return 413, "body too large"
+            raw = self.rfile.read(length) if length else b""
+            if len(raw) != length:
+                return 400, "incomplete body"
+            try:
+                body = json.loads(raw or b"{}")
+            except (ValueError, RecursionError):
+                return 400, "body is not JSON"
+            if not isinstance(body, dict):
+                return 400, "body must be a JSON object"
+            return body
 
         def _dispatch(self, method: str) -> None:
-            if not self._authorized():
-                self._reply(401, {"error": "missing or wrong bearer token"})
-                return
-            body: dict[str, Any] = {}
-            if method == "POST":
-                length = int(self.headers.get("Content-Length", "0") or 0)
-                if length > MAX_BODY:
-                    self._reply(413, {"error": "body too large"})
+            try:
+                refused = self._refusal(method)
+                if refused is not None:
+                    self._reply(refused[0], {"error": refused[1]})
                     return
-                raw = self.rfile.read(length) if length else b""
+                body: dict[str, Any] = {}
+                if method == "POST":
+                    parsed = self._body()
+                    if isinstance(parsed, tuple):
+                        self._reply(parsed[0], {"error": parsed[1]})
+                        return
+                    body = parsed
+                status, payload = service.handle(method, self.path.split("?")[0], body)
+                self._reply(status, payload)
+            except (TimeoutError, ConnectionError):
+                self.close_connection = True
+            except Exception:  # noqa: BLE001 - never leak details to the client
+                traceback.print_exc(file=sys.stderr)
                 try:
-                    body = json.loads(raw or b"{}")
-                except ValueError:
-                    self._reply(400, {"error": "body is not JSON"})
-                    return
-                if not isinstance(body, dict):
-                    self._reply(400, {"error": "body must be a JSON object"})
-                    return
-            status, payload = service.handle(method, self.path.split("?")[0], body)
-            self._reply(status, payload)
+                    self._reply(500, {"error": "internal error"})
+                except OSError:
+                    self.close_connection = True
 
         def do_GET(self) -> None:  # noqa: N802
             self._dispatch("GET")
@@ -218,4 +369,4 @@ def make_server(
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
             return
 
-    return ThreadingHTTPServer((host, port), Handler)
+    return _BoundedServer((host, port), Handler, max_connections)

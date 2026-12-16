@@ -658,9 +658,27 @@ par appel) ; aucun modèle n'a encore été mesuré.
   d'outil ou indice ; un levier omis garde son niveau courant), `POST /preview` (anticipation,
   couche d'événements seulement), `POST /tool` (outils par système : lire un système, préparer
   une décision dans le système qui la porte, `end_period` ; couche des systèmes seulement),
-  `POST /close`. Sessions limitées en nombre et en durée, verrou, jeton
-  `Authorization: Bearer` si `CAUSALTWIN_SERVER_TOKEN` est défini, écoute sur 127.0.0.1 par défaut.
-  Le serveur applique les mêmes prérequis que l'export (contextes synthétiques, ancrage borné).
+  `POST /close`. Sessions limitées en nombre (256) et en durée (1 h d'inactivité). Le serveur
+  applique les mêmes prérequis que l'export (contextes synthétiques, ancrage borné).
+- **Sécurité du serveur** :
+  - écoute sur 127.0.0.1 par défaut ; une adresse non locale exige un jeton
+    (`CAUSALTWIN_SERVER_TOKEN`), sauf `--allow-no-token`, réservé à un service placé derrière un
+    mandataire qui authentifie ;
+  - jeton d'au moins 24 caractères, comparé en temps constant (`Authorization: Bearer`) ;
+  - une requête de navigateur est refusée : en-tête `Origin` refusé (403) et, sur une écoute
+    locale, un `Host` non local refusé (403, contre le DNS rebinding) ; un `POST` doit déclarer
+    `Content-Type: application/json` (415), ce qu'un formulaire d'un autre site ne peut pas
+    faire ;
+  - corps borné à 1 Mio, `Content-Length` strictement décimal, `Transfer-Encoding` refusé,
+    JSON imbriqué sans fin refusé (400) ;
+  - délai de 30 s par connexion, au plus 64 connexions simultanées (`--max-connections`) ;
+  - un verrou par session : une anticipation longue ne bloque que sa propre session ; une
+    requête qui attend plus de 60 s reçoit 409 ;
+  - une erreur interne renvoie 500 sans détail au client (la trace va sur la sortie d'erreur du
+    serveur) ; en-têtes `nosniff`, `no-store`, `Content-Security-Policy: default-src 'none'`,
+    pas de version de Python dans `Server`.
+- **Fichiers privés** : `private/owner_lookup.json` (correspondance des pseudonymes) est écrit
+  en mode 0600 dans un dossier 0700. Une base SQLite est ouverte en lecture seule.
 
 ## Le jumeau hospitalier comme domaine
 
@@ -751,6 +769,32 @@ lignes), relecture du graphe, audit. Un « fail » arrête l'export et le serveu
 facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exogènes réels. Une
 évaluation du risque de réidentification reste nécessaire avant toute sortie de lignes.
 
+## Performance et non-régression
+
+Les optimisations ne changent aucune sortie : avant chaque changement, un harnais rejoue les
+démos `retail` et `churn` (graine 101), la démo `retail_ops` et `episodes` sur deux domaines,
+puis compare l'empreinte SHA-256 de 85 fichiers (jeux exportés, jumeau, rapports, fiche
+d'environnement). Toutes les empreintes sont restées identiques.
+
+| Mesure (un cœur) | Avant | Après |
+|---|---|---|
+| 6 épisodes `retail_ops` × 5 politiques | 46,4 s | 13,4 s |
+| démo `retail_ops` complète | 16,7 s | 7,1 s |
+| références `retail_ops` sur 30 épisodes (`episodes --model none`) | 109 s | 35 s |
+| harnais de non-régression complet | 20,9 s | 10,3 s |
+
+Ce qui a changé :
+
+- une branche copie l'état champ par champ (tableaux et générateurs aléatoires), sans
+  `deepcopy` ; les générateurs copiés reprennent exactement le même flux ;
+- les bruits corrélés utilisent une factorisation de la covariance calculée une fois, vérifiée
+  à la construction contre le tirage de NumPy (repli sur NumPy en cas d'écart) ;
+- recherche des actions et des niveaux par table indexée au lieu d'un parcours ;
+- étiquettes de période mises en cache, matrices de simulation sans copie ;
+- l'audit de confidentialité filtre d'abord le texte avec une seule expression régulière et ne
+  vérifie jeton par jeton que les lignes qui y répondent (résultat identique à l'ancien
+  algorithme sur 300 tirages aléatoires).
+
 ## Limites (à lire avant tout usage)
 
 - **La vérité est celle du jumeau.** Une réponse n'est juste que si le graphe, les expériences et
@@ -787,6 +831,8 @@ facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exo
   sans censure) ; délais de livraison fixes, coûts linéaires, un stock par variable consommée ;
   la politique de réassort de référence est une règle (« commander jusqu'au stock cible »), pas
   un comportement appris des données, faute de commandes dans les données.
+- **Serveur** : prévu pour un réseau de confiance ou derrière un mandataire TLS ; il ne chiffre
+  pas lui-même (pas de HTTPS) et n'a pas de limite de débit par client.
 - **Démonstrations entièrement synthétiques** ; aucune validation sur données d'entreprise
   réelles.
 

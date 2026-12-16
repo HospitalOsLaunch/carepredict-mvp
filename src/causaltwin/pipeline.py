@@ -19,6 +19,7 @@ internal names replaced by their aliases.
 from __future__ import annotations
 
 import json
+import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -228,15 +229,26 @@ def prepare(
     return Prepared(public, table, panel, experiments, privacy, provenance, enclave)
 
 
+def write_private(path: Path, text: str) -> None:
+    """Write an enclave-only file: directory 0700, file 0600 (owner only), from the moment
+    it exists (never readable by others, even briefly)."""
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(path.parent, 0o700)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.chmod(path, 0o600)  # an existing file keeps its mode through os.open
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(text)
+
+
 def build(
     prepared: Prepared, workdir: Path, ridge: float = 1e-4
 ) -> tuple[CausalTwin, dict[str, Any]]:
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / "prepared").mkdir(exist_ok=True)
     write_csv(prepared.table, workdir / "prepared" / "table_pseudonymized.csv")
-    (workdir / "private").mkdir(exist_ok=True)
-    (workdir / "private" / "owner_lookup.json").write_text(
-        json.dumps(prepared.enclave.owner_file(), indent=2, ensure_ascii=False)
+    write_private(
+        workdir / "private" / "owner_lookup.json",
+        json.dumps(prepared.enclave.owner_file(), indent=2, ensure_ascii=False),
     )
     twin = CausalTwin.fit(prepared.spec, prepared.panel, prepared.experiments, ridge)
     twin_dict = twin.to_dict()

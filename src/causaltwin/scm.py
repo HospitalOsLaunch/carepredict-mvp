@@ -276,9 +276,22 @@ def _column(
 def _matrix(
     values: Values, feats: Sequence[Feature], ei: NDArray[np.int64], ti: NDArray[np.int64]
 ) -> NDArray[np.float64]:
-    if not feats:
-        return np.zeros((len(ei), 0))
-    return np.column_stack([_column(values, f, ei, ti) for f in feats])
+    out = np.empty((len(ei), len(feats)))
+    for j, f in enumerate(feats):
+        out[:, j] = _column(values, f, ei, ti)
+    return out
+
+
+def _matrix_at(values: Values, feats: Sequence[Feature], t: int, n: int) -> NDArray[np.float64]:
+    """`_matrix` for every entity at one period (the simulation's inner loop): plain slices
+    instead of fancy indexing, the same values."""
+    out = np.empty((n, len(feats)))
+    for j, f in enumerate(feats):
+        x = values[f.source][:, t - f.lag]
+        if f.level >= 0:
+            x = np.where(np.isnan(x), np.nan, (x == f.level).astype(np.float64))
+        out[:, j] = x
+    return out
 
 
 def _impute(x: NDArray[np.float64], means: NDArray[np.float64]) -> NDArray[np.float64]:
@@ -733,8 +746,6 @@ class CausalTwin:
         for all entities, in place. Success probabilities of binary variables are stored
         in `probabilities` when given."""
         E = next(iter(values.values())).shape[0]
-        ei = np.arange(E)
-        ti = np.full(E, t)
         chosen = self.order if targets is None else tuple(x for x in self.order if x in targets)
         for target in chosen:
             eq = self.equations[target]
@@ -744,14 +755,14 @@ class CausalTwin:
                 for (tgt, src, lag), value in effects.items():
                     if tgt == target:
                         coef[eq.index(src, lag)] = value
-            x = _impute(_matrix(values, eq.features, ei, ti), eq.feature_means)
+            x = _impute(_matrix_at(values, eq.features, t, E), eq.feature_means)
             m = eq.intercept + x @ coef
             u = noise[target][:, t]
             if eq.kind == "logistic":
                 u = np.where(np.isnan(u), rng.uniform(size=E), u)
                 if probabilities is not None:
                     probabilities[target] = _sigmoid(m)
-            else:
+            elif not np.isfinite(u).all():
                 u = np.nan_to_num(u)
             values[target][:, t] = eq.finish(m, u)
 

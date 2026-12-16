@@ -299,12 +299,12 @@ def test_server_tool_route(ops_prepared: Prepared, ops_twin: CausalTwin) -> None
     assert status == 200 and out["type"] == "inventory"
     tool = {"session": sid, "name": "stock_order", "arguments": {"quantity": 50}}
     assert service.handle("POST", "/tool", tool)[1]["staged"] == {"commande": 50.0}
-    assert service.staged[sid] == {"commande": 50.0}
+    assert service.sessions[sid].staged == {"commande": 50.0}
     status, out = service.handle("POST", "/tool", {"session": sid, "name": END_PERIOD})
     assert status == 200 and '"commande": 50' in out["action"] and "total" in out
     service.handle("POST", "/tool", tool)
     service.handle("POST", "/step", {"session": sid, "action_index": 0})
-    assert sid not in service.staged  # a plain step drops what was staged
+    assert service.sessions[sid].staged == {}  # a plain step drops what was staged
     bad = service.handle("POST", "/tool", {"session": sid, "name": "erp_set", "arguments": []})
     assert bad[0] == 400
     assert service.handle("POST", "/tool", {"session": sid, "name": "nope"})[0] == 400

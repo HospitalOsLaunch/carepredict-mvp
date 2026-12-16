@@ -35,7 +35,7 @@ import heapq
 import json
 import zlib
 from dataclasses import dataclass, field, fields
-from typing import Any
+from typing import Any, Self
 
 import numpy as np
 
@@ -113,21 +113,16 @@ class EventState(EnvState):
     cost_due: float = 0.0  # charged to the next reward
     previews: int = 0
 
-    def clone(self) -> EventState:
-        base = super().clone()
-        return EventState(
-            **{f.name: getattr(base, f.name) for f in fields(EnvState)},
-            applied=dict(self.applied),
-            target=dict(self.target),
-            queue=list(self.queue),
-            seq=self.seq,
-            locks=dict(self.locks),
-            armed=dict(self.armed),
-            log=[dict(x) for x in self.log],
-            inbox=list(self.inbox),
-            cost_due=self.cost_due,
-            previews=self.previews,
-        )
+    def clone(self) -> Self:
+        out = super().clone()
+        out.applied = dict(self.applied)
+        out.target = dict(self.target)
+        out.queue = list(self.queue)
+        out.locks = dict(self.locks)
+        out.armed = dict(self.armed)
+        out.log = [dict(x) for x in self.log]
+        out.inbox = list(self.inbox)
+        return out
 
 
 def _ev(state: EnvState) -> EventState:

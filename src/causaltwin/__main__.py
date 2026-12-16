@@ -197,9 +197,16 @@ def _serve(args: argparse.Namespace) -> None:
     require(prerequisites(prepared.spec, prepared.privacy, config.row_level, config.anchor))
     service = EnvService(make_envs(twin, prepared.panel, config))
     token = os.environ.get("CAUSALTWIN_SERVER_TOKEN", "")
-    server = make_server(service, args.host, args.port, token)
+    server = make_server(
+        service,
+        args.host,
+        args.port,
+        token,
+        allow_no_token=args.allow_no_token,
+        max_connections=args.max_connections,
+    )
     print(f"serving {prepared.spec.name} on http://{args.host}:{server.server_address[1]}")
-    if not token and args.host not in ("127.0.0.1", "localhost"):
+    if not token and args.allow_no_token:
         print("warning: no CAUSALTWIN_SERVER_TOKEN on a non-local address", file=sys.stderr)
     server.serve_forever()
 
@@ -482,6 +489,12 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--demo-key", action="store_true", help="public key, synthetic data only")
     p.add_argument("--host", default="127.0.0.1")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument(
+        "--allow-no-token",
+        action="store_true",
+        help="serve a non-local address without a token (behind an authenticating proxy only)",
+    )
+    p.add_argument("--max-connections", type=int, default=64)
     _export_args(p)
     p.set_defaults(func=_serve)
 

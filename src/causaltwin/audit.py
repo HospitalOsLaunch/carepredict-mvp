@@ -84,6 +84,10 @@ def sensitive_tokens(tokens: set[str]) -> tuple[set[str], list[str], int]:
 def scan(records: Mapping[str, Sequence[Any]], tokens: set[str]) -> dict[str, Any]:
     """Identifier and PII findings in every string (keys included) of every record."""
     single, multi, weak = sensitive_tokens(tokens)
+    # one compiled pass finds whether a string holds any multi-word token; the exact
+    # per-token check runs only on the (rare) strings that do: the same findings, without
+    # testing every token against every string
+    prefilter = re.compile("|".join(map(re.escape, sorted(set(multi))))) if multi else None
     findings: list[dict[str, Any]] = []
     scanned = 0
     for name, items in records.items():
@@ -100,7 +104,8 @@ def scan(records: Mapping[str, Sequence[Any]], tokens: set[str]) -> dict[str, An
                         )
                 folded = text.casefold()
                 hits = set(_WORD.findall(folded)) & single
-                hits |= {t for t in multi if t in folded}
+                if prefilter is not None and prefilter.search(folded):
+                    hits |= {t for t in multi if t in folded}
                 for h in sorted(hits):
                     findings.append(
                         {"file": name, "record": i, "kind": "raw_token", "hash": _digest(h)}

@@ -18,6 +18,7 @@ is reported. A categorical variable is stored as float codes, with its levels.
 from __future__ import annotations
 
 import datetime as dt
+import functools
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Any
@@ -62,6 +63,7 @@ def to_period(value: Any, freq: str) -> int:
     raise TableError(f"unknown frequency {freq!r}")
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def period_label(period: int, freq: str) -> str:
     if freq == "index":
         return str(period)
