@@ -101,9 +101,14 @@ Les world models et la prévision restent de la R&D, derrière l'interface du pl
   SQLite, Parquet, sources externes, expériences A/B) devient un modèle causal structurel
   identifié par expérience, ajustement ou a priori déclaré. Il donne un environnement
   contrefactuel pour agents et des jeux de post-entraînement vérifiables : questions causales par
-  niveau de Pearl, indices SDPO privilégiés, préférences robustes, trajectoires. Le jumeau
-  hospitalier en devient un domaine. Démontré sur données synthétiques à vérité connue
-  (`docs/causaltwin/README.md`).
+  niveau de Pearl, indices SDPO privilégiés, préférences robustes, trajectoires, expériences
+  virtuelles, transitions contrefactuelles, épisodes outillés. Sorties aux formats de
+  laboratoire (SFT, RFT avec correcteur, DPO, découpages, canari). Prérequis de confidentialité
+  avant toute sortie : pseudonymisation, minimisation, alias, masquage des grandeurs, décalage
+  des dates, audit en échec fermé. Augmentation ancrée dans l'historique (ancrage réglable,
+  scénarios, incertitude épistémique), versions avec rapport de dérive, serveur HTTP
+  d'environnement. Le jumeau hospitalier en devient un domaine. Démontré sur données
+  synthétiques à vérité connue (`docs/causaltwin/README.md`).
 - **Correctifs du 23 novembre** sur les campagnes de filtrage (`docs/research/CORRECTIFS_2026-11-23.md`).
 
 L'ancien README (CarePredict) est archivé dans `docs/carepredict/README_CAREPREDICT_2026-10.md`.

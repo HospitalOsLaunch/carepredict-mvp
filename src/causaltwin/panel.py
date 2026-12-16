@@ -81,6 +81,7 @@ class Panel:
     values: dict[str, NDArray[np.float64]]  # name -> (entities, periods)
     categories: dict[str, tuple[str, ...]] = field(default_factory=dict)
     duplicates: int = 0  # rows merged into an existing (entity, period) cell
+    offset: int = 0  # keyed shift of the displayed period labels (privacy.shift_periods)
 
     @property
     def E(self) -> int:
@@ -91,7 +92,7 @@ class Panel:
         return len(self.periods)
 
     def label(self, t: int) -> str:
-        return period_label(self.periods[t], self.freq)
+        return period_label(self.periods[t] + self.offset, self.freq)
 
     def take(self, entities: Sequence[int] | NDArray[np.int64]) -> Panel:
         idx = np.asarray(entities, dtype=np.int64)
@@ -102,6 +103,7 @@ class Panel:
             {k: v[idx] for k, v in self.values.items()},
             self.categories,
             self.duplicates,
+            self.offset,
         )
 
     def window(self, start: int, stop: int) -> Panel:
@@ -112,6 +114,7 @@ class Panel:
             {k: v[:, start:stop] for k, v in self.values.items()},
             self.categories,
             self.duplicates,
+            self.offset,
         )
 
     def copy_values(self) -> dict[str, NDArray[np.float64]]:

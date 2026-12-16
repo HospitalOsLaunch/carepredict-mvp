@@ -2,30 +2,53 @@
 
 Run it where the data live. The outputs are split by sensitivity:
 
-- `prepared/`: the pseudonymized table. It stays in the owner's environment.
+- `prepared/`: the pseudonymized, minimized table. It stays in the owner's environment.
+- `private/`: lookup tables reversing the aliases and masks. Enclave only.
 - `twin.json` and `build_report.json` / `.md`: parameters and aggregates only.
+- `versions/`: every build, with its lineage (`versioning.py`).
 - `validation.json` / `.md`: fidelity and refutations, aggregates only.
-- `export/`: post-training files, synthetic contexts unless row-level export is allowed.
+- `export/`: post-training files, synthetic contexts unless row-level export is allowed,
+  written only after the disclosure audit passes (`audit.py`).
+
+Order of the privacy steps in `prepare`: direct identifiers dropped, identifiers
+pseudonymized, small cells merged, category labels aliased, unused columns removed,
+sensitive magnitudes masked, panel built (period labels shifted), experiments read, then
+internal names replaced by their aliases.
 """
 
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
-from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 
+from .audit import audit_exports, prerequisites, require
 from .env import TwinEnv
 from .export import ExportConfig, export_all
-from .panel import Panel, build_panel, to_period
-from .privacy import PrivacyReport, Pseudonymizer, apply_privacy
+from .panel import Panel, build_panel, modelled_variables, to_period
+from .privacy import (
+    Enclave,
+    PrivacyError,
+    PrivacyReport,
+    Pseudonymizer,
+    apply_mask,
+    apply_privacy,
+    internal_names,
+    mask_factors,
+    mask_spec,
+    period_offset,
+    public_names,
+    rename_spec,
+)
 from .scm import CausalTwin, ExperimentResult
 from .spec import Experiment, TwinSpec
 from .table import Table, join, key_text, read_table, write_csv
 from .validate import validate
+from .versioning import register
 
 STATUS = "PROTOTYPE_UNVALIDATED"
 
@@ -38,6 +61,7 @@ class Prepared:
     experiments: list[ExperimentResult]
     privacy: PrivacyReport
     provenance: dict[str, Any]
+    enclave: Enclave = field(default_factory=Enclave)  # in memory, never exported
 
 
 def load_main(spec: TwinSpec) -> tuple[Table, dict[str, Any]]:
@@ -58,8 +82,15 @@ def load_main(spec: TwinSpec) -> tuple[Table, dict[str, Any]]:
 
 
 def _experiment(
-    spec: TwinSpec, x: Experiment, main: Table, panel: Panel, pseudo: Pseudonymizer
+    spec: TwinSpec,
+    raw: Experiment,
+    x: Experiment,
+    main: Table,
+    panel: Panel,
+    pseudo: Pseudonymizer,
+    factors: Mapping[str, float],
 ) -> ExperimentResult:
+    """`raw` holds the levels in data units (to read the arms), `x` in model units."""
     if x.source == "main":
         flag = main.numeric(x.filter_column)
         rows = main.select(np.nan_to_num(flag) != 0)
@@ -72,8 +103,15 @@ def _experiment(
                 [pseudo.token(spec.entity, _cell(v)) for v in rows.column(spec.entity)],
                 dtype=object,
             )
-    arm_col = rows.numeric(x.assignment or x.action)
-    arm = np.where(arm_col == x.treated, 1.0, np.where(arm_col == x.control, 0.0, np.nan))
+    column = x.assignment or x.action
+    arm_col = rows.numeric(column)
+    if x.source == "main":  # the main table is masked: back to data units
+        arm_col = arm_col / factors.get(column, 1.0)
+    arm = np.where(
+        np.isclose(arm_col, raw.treated),
+        1.0,
+        np.where(np.isclose(arm_col, raw.control), 0.0, np.nan),
+    )
     ent_index = {e: i for i, e in enumerate(panel.entities)}
     if entity_col is not None:
         rows_e = np.array([ent_index.get(key_text(v), -1) for v in entity_col], dtype=np.int64)
@@ -88,6 +126,8 @@ def _experiment(
         rows_t = np.zeros(rows.n_rows, dtype=np.int64)
     if x.outcome in rows.columns:
         y = rows.numeric(x.outcome)
+        if x.source != "main":
+            y = y * factors.get(x.outcome, 1.0)
     else:
         valid = (rows_e >= 0) & (rows_t >= 0) & (rows_t < panel.T)
         y = np.full(rows.n_rows, np.nan)
@@ -100,13 +140,90 @@ def _cell(v: Any) -> Any:
     return int(v) if isinstance(v, float) and v.is_integer() else v
 
 
-def prepare(spec: TwinSpec, key: bytes, demo_key: bool = False) -> Prepared:
+def minimal_columns(spec: TwinSpec) -> set[str]:
+    """Columns the twin needs: entity, time, modelled variables, experiment flags."""
+    keep = {spec.entity, spec.time, *modelled_variables(spec)}
+    for x in spec.experiments:
+        if x.source == "main":
+            keep |= {x.filter_column, x.assignment}
+    return {k for k in keep if k}
+
+
+def _window(
+    panel: Panel, experiments: Sequence[ExperimentResult], periods: int
+) -> tuple[Panel, list[ExperimentResult]]:
+    """Keep the last `periods` periods (rolling refresh); experiments are re-indexed."""
+    start = max(panel.T - periods, 0)
+    out = []
+    for x in experiments:
+        keep = x.rows_t >= start
+        try:
+            out.append(
+                ExperimentResult.from_rows(
+                    x.spec, x.rows_e[keep], x.rows_t[keep] - start, x.arm[keep], x.outcome[keep]
+                )
+            )
+        except ValueError:
+            continue
+    return panel.window(start, panel.T), out
+
+
+def prepare(
+    spec: TwinSpec, key: bytes, demo_key: bool = False, window: int | None = None
+) -> Prepared:
+    """Data -> privacy -> panel -> experiments, in the owner's environment."""
+    if demo_key and not spec.privacy.synthetic_data:
+        raise PrivacyError(
+            "the public demonstration key is accepted only for data declared synthetic "
+            "(privacy.synthetic_data: true); set CAUSALTWIN_KEY for real data"
+        )
     table, provenance = load_main(spec)
     table, privacy = apply_privacy(table, spec, key, demo_key)
-    panel = build_panel(table, spec)
+    keep = minimal_columns(spec)
+    present = [c for c in table.names if c in keep]
+    privacy.kept_columns = len(present)
+    privacy.minimized_columns = len(table.names) - len(present)
+    table = Table({c: table.column(c) for c in present}, table.source, table.notes)
+    factors = mask_factors(table, spec.privacy.mask)
+    table = apply_mask(table, factors)
+    model_spec, reward_factor = mask_spec(spec, factors, table)
+    privacy.masked = sorted(factors)
+    panel = build_panel(table, model_spec)
+    offset = period_offset(key, spec.name, spec.freq, spec.privacy.shift_periods)
+    if spec.time and offset:
+        panel = replace(panel, offset=offset)
+        privacy.shifted_periods = spec.privacy.shift_periods
     pseudo = Pseudonymizer(key, spec.name)
-    experiments = [_experiment(spec, x, table, panel, pseudo) for x in spec.experiments]
-    return Prepared(spec, table, panel, experiments, privacy, provenance)
+    experiments = [
+        _experiment(model_spec, raw, x, table, panel, pseudo, factors)
+        for raw, x in zip(spec.experiments, model_spec.experiments, strict=True)
+    ]
+    if window:
+        panel, experiments = _window(panel, experiments, window)
+    mapping = public_names(spec)
+    public = rename_spec(model_spec)
+    if mapping:
+        table = table.rename(mapping)
+        panel = replace(
+            panel,
+            values={mapping.get(k, k): v for k, v in panel.values.items()},
+            categories={mapping.get(k, k): v for k, v in panel.categories.items()},
+        )
+        privacy.rename(mapping)
+    privacy.aliased_names = len(mapping) + int(bool(spec.privacy.public_name))
+    by_name = {x.name: x for x in public.experiments}
+    experiments = [
+        replace(x, spec=by_name[mapping.get(x.spec.name, x.spec.name)]) for x in experiments
+    ]
+    enclave = Enclave(
+        tokens=privacy.raw_tokens | internal_names(spec),
+        factors=factors,
+        reward_factor=reward_factor,
+        offset=offset if spec.time else 0,
+        category_maps=privacy.category_maps,
+        aliases=mapping,
+    )
+    return Prepared(public, table, panel, experiments, privacy, provenance, enclave)
 
 
 def build(
@@ -115,8 +232,13 @@ def build(
     workdir.mkdir(parents=True, exist_ok=True)
     (workdir / "prepared").mkdir(exist_ok=True)
     write_csv(prepared.table, workdir / "prepared" / "table_pseudonymized.csv")
+    (workdir / "private").mkdir(exist_ok=True)
+    (workdir / "private" / "owner_lookup.json").write_text(
+        json.dumps(prepared.enclave.owner_file(), indent=2, ensure_ascii=False)
+    )
     twin = CausalTwin.fit(prepared.spec, prepared.panel, prepared.experiments, ridge)
-    (workdir / "twin.json").write_text(json.dumps(twin.to_dict(), indent=2, default=_json))
+    twin_dict = twin.to_dict()
+    (workdir / "twin.json").write_text(json.dumps(twin_dict, indent=2, default=_json))
     report = {
         "status": STATUS,
         "spec": prepared.spec.name,
@@ -129,6 +251,11 @@ def build(
         "default_graph": prepared.spec.default_graph,
         "notes": twin.notes,
     }
+    report["version"] = register(
+        workdir,
+        json.loads(json.dumps(twin_dict, default=_json)),
+        json.loads(json.dumps(report, default=_json)),
+    )
     (workdir / "build_report.json").write_text(json.dumps(report, indent=2, default=_json))
     (workdir / "build_report.md").write_text(render_build(report))
     return twin, report
@@ -157,7 +284,16 @@ def render_build(report: Mapping[str, Any]) -> str:
         f"{privacy['merged_small_cells'] or 'aucune'}"
         + (" ; **clé de démonstration publique**" if privacy["demo_key"] else "")
         + ".",
+        f"- Remplacement des données sensibles : variables masquées "
+        f"{privacy.get('masked_variables') or 'aucune'}, catégories aliasées "
+        f"{privacy.get('aliased_categories') or 'aucune'}, noms aliasés "
+        f"{privacy.get('aliased_names', 0)}, décalage des périodes "
+        f"{privacy.get('shifted_periods') or 'aucun'} ; minimisation : "
+        f"{privacy.get('data_minimization', {}).get('removed_columns', 0)} colonne(s) retirée(s).",
     ]
+    version = report.get("version")
+    if version:
+        lines.append(f"- Version {version['version']} (empreinte {version['hash'][:12]}).")
     for note in report["provenance"].get("notes", []):
         lines.append(f"- {note}")
     if report["default_graph"]:
@@ -272,10 +408,11 @@ def render_validation(report: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def make_env(
+def make_envs(
     twin: CausalTwin, panel: Panel, config: ExportConfig, horizon: int | None = None
-) -> TwinEnv:
-    """Replay environment when row-level export is allowed, augmented otherwise."""
+) -> list[TwinEnv]:
+    """Historical environment first, then one per selected scenario. Replay when
+    row-level export is allowed (no scenarios then), augmented otherwise."""
     mode = "replay" if config.row_level else "augmented"
     h = horizon if horizon is not None else config.horizon
     if not twin.spec.time:
@@ -283,9 +420,33 @@ def make_env(
     h = min(
         h, max(panel.T - twin.max_lag - (0 if mode == "replay" else max(7, 2 * twin.max_lag)), 1)
     )
-    return TwinEnv(
-        twin, panel, horizon=h, mode=mode, noise="gaussian", lang=config.lang, seed=config.seed
-    )
+    common: dict[str, Any] = {
+        "horizon": h,
+        "mode": mode,
+        "noise": "gaussian",
+        "lang": config.lang,
+        "seed": config.seed,
+    }
+    if mode == "replay":
+        return [TwinEnv(twin, panel, **common)]
+    common["anchor"] = config.anchor
+    common["driver_jitter"] = config.driver_jitter
+    envs = [TwinEnv(twin, panel, **common)]
+    wanted = config.scenarios
+    for sc in twin.spec.scenarios:
+        if sc.name == "historical" or (wanted is not None and sc.name not in wanted):
+            continue
+        envs.append(TwinEnv(twin, panel, scenario=sc, **common))
+    unknown = set(wanted or ()) - {sc.name for sc in twin.spec.scenarios} - {"historical"}
+    if unknown:
+        raise ValueError(f"unknown scenarios {sorted(unknown)}")
+    return envs
+
+
+def make_env(
+    twin: CausalTwin, panel: Panel, config: ExportConfig, horizon: int | None = None
+) -> TwinEnv:
+    return make_envs(twin, panel, config, horizon)[0]
 
 
 def run_export(
@@ -296,8 +457,36 @@ def run_export(
     validation: Mapping[str, Any] | None,
     config: ExportConfig,
 ) -> dict[str, Any]:
-    if config.row_level and not prepared.spec.privacy.allow_row_level_export:
+    """Prerequisites, generation, disclosure audit, then writing (fail-closed)."""
+    spec = prepared.spec
+    if config.row_level and not spec.privacy.allow_row_level_export:
         raise PermissionError("row-level export is not allowed by the spec privacy section")
-    env = make_env(twin, prepared.panel, config)
-    effective = ExportConfig(**{**config.__dict__, "horizon": env.horizon})
-    return export_all(workdir / "export", env, build_report, validation, effective)
+    require(prerequisites(spec, prepared.privacy, config.row_level, config.anchor))
+    envs = make_envs(twin, prepared.panel, config)
+    effective = replace(config, horizon=envs[0].horizon)
+
+    def guard(
+        records: Mapping[str, Sequence[Any]], rows: Sequence[Mapping[str, float]]
+    ) -> dict[str, Any]:
+        try:
+            return audit_exports(
+                records,
+                prepared.enclave,
+                spec,
+                prepared.panel,
+                rows,
+                config.row_level,
+                config.seed,
+            )
+        except PrivacyError as exc:
+            (workdir / "privacy_audit_failed.json").write_text(
+                json.dumps(exc.report or {"error": str(exc)}, indent=2, default=str)
+            )
+            raise
+
+    def checklist(audit: Mapping[str, Any] | None) -> dict[str, Any]:
+        return prerequisites(spec, prepared.privacy, config.row_level, config.anchor, audit)
+
+    return export_all(
+        workdir / "export", envs, build_report, validation, effective, guard, checklist
+    )

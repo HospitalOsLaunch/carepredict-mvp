@@ -12,8 +12,18 @@ Files written:
 | `sdpo_hints.jsonl` | Decision states: `prompt` for the student, `privileged` for the teacher. |
 | `preferences.jsonl` | Chosen/rejected pairs from one state, robust to effect variants. |
 | `trajectories.jsonl` | Rollouts of reference policies, with their rewards. |
+| `virtual_experiments.jsonl` | Randomized experiments run in the twin (augment.py). |
+| `transitions.jsonl` | Every action from each state, for offline RL (augment.py). |
+| `episodes_chat.jsonl` | Multi-turn tool-calling episodes with a planner expert (agentic.py). |
+| `lab/` | SFT, RFT (+ grader), DPO files per split (formats.py). |
+| `anchoring.json` | Support, moments and autocorrelation of augmented versus real data. |
+| `privacy_audit.json` / `prerequisites.json` | Export audit and privacy checklist. |
 | `env_card.json` / `ENV_CARD.md` | Provenance (fingerprints), privacy, identification, limits. |
 | `manifest.json` | SHA-256 of every file. |
+
+Generation runs per scenario ("historical" plus the spec's scenarios, by weight) and per
+shard; shards use independent seeds (`SeedSequence`) and can run in parallel processes.
+The result depends on the number of shards, not on the number of processes.
 
 `privileged` holds the counterfactual return of every action, the best action and a
 feedback text (SDPO). A preference pair shares common random numbers and is kept only if
@@ -34,8 +44,10 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, TypeVar
 
@@ -65,6 +77,20 @@ class ExportConfig:
     row_level: bool = False
     lang: str = "en"
     seed: int = 0
+    virtual_experiments: int = 3  # tables per identified (action, outcome) pair
+    experiment_units: int = 40
+    transition_states: int = 30
+    episodes: int = 8  # multi-turn tool-calling episodes
+    plan_horizon: int = 3  # planner expert of the episodes
+    anchor: float = 0.0  # history anchor of augmented contexts (see env.py)
+    driver_jitter: float = 0.1  # smoothed bootstrap of continuous drivers (fraction of sd)
+    epistemic: bool = True  # effect variants also sample estimation uncertainty
+    scenarios: tuple[str, ...] | None = None  # None: every scenario of the spec
+    ood_scenarios: tuple[str, ...] = ()  # held out as the test_ood split
+    shards: int = 1
+    jobs: int = 1
+    lab: bool = True
+    anchoring_episodes: int = 24
 
 
 def write_jsonl(path: Path, records: Sequence[Mapping[str, Any]]) -> None:
@@ -172,7 +198,13 @@ def _contrast(env: TwinEnv, action: str) -> tuple[float, float]:
     return (levels[0], levels[-1])
 
 
-def causal_qa(env: TwinEnv, config: ExportConfig, rng: np.random.Generator) -> list[dict[str, Any]]:
+def causal_qa(
+    env: TwinEnv,
+    config: ExportConfig,
+    rng: np.random.Generator,
+    sink: list[dict[str, float]] | None = None,
+) -> list[dict[str, Any]]:
+    """Questions by rung; the rows shown are appended to `sink` (for the export audit)."""
     twin, spec = env.twin, env.spec
     outcomes = spec.names("outcome", "state")
     drivers = spec.names("exogenous", "covariate")
@@ -190,6 +222,8 @@ def causal_qa(env: TwinEnv, config: ExportConfig, rng: np.random.Generator) -> l
             columns = [*env.actions, *twin.order, *drivers]
             for k in range(config.qa_per_pair):
                 rows = _sample(env, config.sample_rows, rng)
+                if sink is not None:
+                    sink.extend(r.values for r in rows)
                 table = _table(env, rows, columns)
                 a = np.array([r.values[action] for r in rows])
                 y = np.array([r.values[outcome] for r in rows])
@@ -200,6 +234,7 @@ def causal_qa(env: TwinEnv, config: ExportConfig, rng: np.random.Generator) -> l
                     "outcome": outcome,
                     "identification": ident,
                     "context_source": context_source,
+                    "group": f"qa-{action}-{outcome}-{k}",
                     "status": STATUS,
                 }
                 graph = _graph_text(twin)
@@ -421,6 +456,7 @@ def sdpo_hints(
                 "id": f"{sim.name}-hint-{i}",
                 "prompt": sim.render(state),
                 "actions": [sim.action_label(a) for a in returns],
+                "default_action": sim.action_label(sim.default_action(state)),
                 "privileged": {
                     "counterfactual_returns": labelled,
                     "advantage_vs_default": advantages,
@@ -556,7 +592,7 @@ def env_card(
         "objective": [vars(t) for t in spec.objective.terms],
         "identification": [i.to_dict() for i in twin.identification],
         "experiments": twin.experiments,
-        "provenance": build.get("provenance", {}),
+        "provenance": public_provenance(build.get("provenance", {})),
         "privacy": build.get("privacy", {}),
         "panel": build.get("panel", {}),
         "validation_warnings": (validation or {}).get("warnings", []),
@@ -568,7 +604,16 @@ def env_card(
             "agreement": config.agreement,
             "effect_variants": config.effect_variants,
             "include_unidentified": config.include_unidentified,
+            "anchor": config.anchor,
+            "epistemic_variants": config.epistemic,
+            "shards": config.shards,
+            "ood_scenarios": list(config.ood_scenarios),
         },
+        "scenarios": [
+            vars(sc)
+            | {"drivers": [vars(d) for d in sc.drivers], "effects": [vars(x) for x in sc.effects]}
+            for sc in spec.scenarios
+        ],
         "limits": [
             "Answers are true in the twin; they are as credible as the graph, the experiments "
             "and the declared priors (see identification).",
@@ -578,8 +623,20 @@ def env_card(
             "entities; their initial state is hidden by a simulated burn-in.",
             "Pseudonymized is not anonymized: row-level data leave the owner's environment "
             "only if the spec allows it.",
+            "Scenarios and virtual experiments extrapolate the fitted structure: they are as "
+            "credible as the twin outside the observed support (see anchoring).",
         ],
     }
+
+
+def public_provenance(provenance: Mapping[str, Any]) -> dict[str, Any]:
+    """Fingerprints and row counts without file names or join notes."""
+    sources = [
+        {"rows": v.get("rows"), "sha256": v.get("sha256")}
+        for k, v in provenance.items()
+        if isinstance(v, Mapping) and "sha256" in v
+    ]
+    return {"sources": sources}
 
 
 def render_card(card: Mapping[str, Any]) -> str:
@@ -607,6 +664,27 @@ def render_card(card: Mapping[str, Any]) -> str:
     lines += ["", "## Exports", ""]
     for name, n in card["export"]["counts"].items():
         lines.append(f"- `{name}` : {n} enregistrements")
+    for name, splits in (card.get("lab") or {}).items():
+        detail = ", ".join(f"{k} {v}" for k, v in splits.items())
+        lines.append(f"- `lab/{name}` : {detail}")
+    pre = card.get("prerequisites")
+    if pre:
+        lines += ["", "## Prérequis de confidentialité", "", "| Contrôle | Statut | Détail |"]
+        lines.append("|---|---|---|")
+        for c in pre["checks"]:
+            lines.append(f"| {c['check']} | {c['status']} | {c['detail']} |")
+    anchoring = card.get("anchoring")
+    if anchoring:
+        lines += ["", "## Ancrage historique des contextes augmentés", ""]
+        lines.append("| Scénario | Variable | Couverture p1-p99 | Rapport des écarts-types |")
+        lines.append("|---|---|---|---|")
+        for scenario, rep in anchoring.items():
+            for var, v in rep["variables"].items():
+                ratio = v["sd_ratio"]
+                lines.append(
+                    f"| {scenario} | {var} | {v['coverage_p1_p99']:.0%} | "
+                    f"{'—' if ratio is None else f'{ratio:.2f}'} |"
+                )
     if card["validation_warnings"]:
         lines += ["", "## Alertes de validation", ""]
         lines += [f"- {w}" for w in card["validation_warnings"]]
@@ -615,62 +693,180 @@ def render_card(card: Mapping[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _split_count(n: int, shard: int, shards: int) -> int:
+    return n // shards + (1 if shard < n % shards else 0)
+
+
+def _scenario_counts(n: int, weights: Sequence[float]) -> list[int]:
+    total = sum(weights)
+    return [max(1, math.floor(n * w / total + 0.5)) if n > 0 else 0 for w in weights]
+
+
+def generate(
+    envs: Sequence[TwinEnv],
+    weights: Sequence[float],
+    config: ExportConfig,
+    shard: int,
+    seed: np.random.SeedSequence,
+) -> tuple[dict[str, list[dict[str, Any]]], list[dict[str, float]]]:
+    """Every record of one shard, for every scenario; and the context rows shown."""
+    from .agentic import chat_episodes  # local: agentic imports env only
+    from .augment import transitions, virtual_experiments
+
+    files: dict[str, list[dict[str, Any]]] = {}
+    sink: list[dict[str, float]] = []
+    seeds = seed.spawn(len(envs))
+    counts = {
+        "qa": _scenario_counts(config.qa_per_pair, weights),
+        "hints": _scenario_counts(config.hint_states, weights),
+        "prefs": _scenario_counts(config.preference_states, weights),
+        "traj": _scenario_counts(config.trajectories, weights),
+        "vx": _scenario_counts(config.virtual_experiments, weights),
+        "tr": _scenario_counts(config.transition_states, weights),
+        "ep": _scenario_counts(config.episodes, weights),
+    }
+
+    def n(kind: str, i: int) -> int:
+        return _split_count(counts[kind][i], shard, config.shards)
+
+    for i, (env, s) in enumerate(zip(envs, seeds, strict=True)):
+        rng = np.random.default_rng(s)
+        scenario = env.scenario_name
+        meta = {
+            "domain": env.name,
+            "context_source": "pseudonymized_rows" if config.row_level else "synthetic_twin",
+            "scenario": scenario,
+            "generation": env.info(),
+        }
+        local = replace(config, qa_per_pair=n("qa", i))
+        batch: dict[str, list[dict[str, Any]]] = {
+            "causal_qa.jsonl": [
+                {**r, "scenario": scenario, "generation": env.info()}
+                for r in causal_qa(env, local, rng, sink)
+            ],
+            "sdpo_hints.jsonl": sdpo_hints(
+                env, n("hints", i), config.horizon, rng, env.behaviour_action, config.margin, meta
+            ),
+        }
+        variants: list[TwinEnv] = [env]
+        vrng = np.random.default_rng(s.spawn(1)[0])
+        for _ in range(config.effect_variants):
+            variants.append(env.variant(env.sample_effects(vrng, epistemic=config.epistemic)))
+        batch["preferences.jsonl"] = preferences(
+            variants,
+            n("prefs", i),
+            config.horizon,
+            rng,
+            env.behaviour_action,
+            config.margin,
+            config.agreement,
+            meta,
+        )
+        policies: dict[str, Callable[[EnvState], int]] = {
+            "default": env.default_action,
+            "behaviour": env.behaviour_action,
+            "random": random_policy(env, np.random.default_rng(s.spawn(1)[0])),
+            "myopic": myopic_policy(env),
+        }
+        batch["trajectories.jsonl"] = trajectories(env, policies, n("traj", i), rng, meta)
+        batch["virtual_experiments.jsonl"] = virtual_experiments(
+            env, n("vx", i), config.experiment_units, rng, meta
+        )
+        batch["transitions.jsonl"] = transitions(env, n("tr", i), rng, meta)
+        batch["episodes_chat.jsonl"] = chat_episodes(
+            env, n("ep", i), config.plan_horizon, rng, config.lang, meta
+        )
+        for name, records in batch.items():
+            for j, r in enumerate(records):
+                r["id"] = f"{r['id']}-{scenario}-s{shard}-{j}"
+                group = r.get("group")
+                r["group"] = f"{scenario}-s{shard}-{group}" if group else r["id"]
+            files.setdefault(name, []).extend(records)
+    return files, sink
+
+
+Guard = Callable[[Mapping[str, Sequence[Any]], Sequence[Mapping[str, float]]], dict[str, Any]]
+
+
 def export_all(
     out: Path,
-    env: TwinEnv,
+    env: TwinEnv | Sequence[TwinEnv],
     build: Mapping[str, Any],
     validation: Mapping[str, Any] | None,
     config: ExportConfig,
+    guard: Guard | None = None,
+    prerequisites: Callable[[Mapping[str, Any] | None], dict[str, Any]] | None = None,
+    canary: str | None = None,
 ) -> dict[str, Any]:
-    """Write every post-training file to `out`; returns the manifest."""
+    """Write every post-training file to `out`; returns the manifest. `env` is one
+    environment or one per scenario (historical first). `guard` audits the records before
+    anything is written and raises to stop the export."""
+    from .augment import anchoring_report
+    from .formats import build_lab, canary_for, write_lab
+
+    envs = [env] if isinstance(env, TwinEnv) else list(env)
+    base = envs[0]
+    weights = [1.0 if e.scenario is None else e.scenario.weight for e in envs]
+    shard_seeds = np.random.SeedSequence(config.seed).spawn(config.shards)
+    if config.jobs > 1 and config.shards > 1:
+        with ProcessPoolExecutor(max_workers=config.jobs) as pool:
+            futures = [
+                pool.submit(generate, envs, weights, config, k, shard_seeds[k])
+                for k in range(config.shards)
+            ]
+            results = [f.result() for f in futures]
+    else:
+        results = [generate(envs, weights, config, k, shard_seeds[k]) for k in range(config.shards)]
+    files: dict[str, list[dict[str, Any]]] = {}
+    sink: list[dict[str, float]] = []
+    for part, rows in results:
+        for name, records in part.items():
+            files.setdefault(name, []).extend(records)
+        sink.extend(rows)
+    anchoring = {
+        e.scenario_name: anchoring_report(e, config.anchoring_episodes, config.seed)
+        for e in envs
+        if e.mode == "augmented"
+    }
+    fingerprint = str((build.get("provenance") or {}).get("main", {}).get("sha256", ""))
+    canary = canary or canary_for(base.name, config.seed, fingerprint)
+    lab = build_lab(files, canary, config.lang, config.ood_scenarios) if config.lab else {}
+    audited: dict[str, Sequence[Any]] = dict(files)
+    for name, pairs in lab.items():
+        audited[f"lab/{name}"] = [r for r, _ in pairs] + [m for _, m in pairs]
+    audit = guard(audited, sink) if guard is not None else None
+    checklist = prerequisites(audit) if prerequisites is not None else None
     out.mkdir(parents=True, exist_ok=True)
-    rng = np.random.default_rng(config.seed)
-    meta = {
-        "domain": env.name,
-        "context_source": "pseudonymized_rows" if config.row_level else "synthetic_twin",
-    }
-    files: dict[str, list[dict[str, Any]]] = {
-        "causal_qa.jsonl": causal_qa(env, config, rng),
-        "sdpo_hints.jsonl": sdpo_hints(
-            env, config.hint_states, config.horizon, rng, env.behaviour_action, config.margin, meta
-        ),
-    }
-    variants: list[TwinEnv] = [env]
-    vrng = np.random.default_rng([config.seed, 7])
-    for _ in range(config.effect_variants):
-        variants.append(env.variant(env.sample_effects(vrng)))
-    files["preferences.jsonl"] = preferences(
-        variants,
-        config.preference_states,
-        config.horizon,
-        rng,
-        env.behaviour_action,
-        config.margin,
-        config.agreement,
-        meta,
-    )
-    policies: dict[str, Callable[[EnvState], int]] = {
-        "default": env.default_action,
-        "behaviour": env.behaviour_action,
-        "random": random_policy(env, np.random.default_rng([config.seed, 3])),
-        "myopic": myopic_policy(env),
-    }
-    files["trajectories.jsonl"] = trajectories(env, policies, config.trajectories, rng, meta)
     counts = {}
     for name, records in files.items():
         write_jsonl(out / name, records)
         counts[name] = len(records)
-    card = env_card(env.twin, build, validation, counts, config)
+    lab_counts = write_lab(out / "lab", lab, canary) if lab else {}
+    (out / "anchoring.json").write_text(json.dumps(anchoring, indent=2, default=str))
+    if audit is not None:
+        (out / "privacy_audit.json").write_text(json.dumps(audit, indent=2, default=str))
+    if checklist is not None:
+        (out / "prerequisites.json").write_text(json.dumps(checklist, indent=2))
+    card = env_card(base.twin, build, validation, counts, config)
+    card.update(
+        lab=lab_counts,
+        canary=canary,
+        prerequisites=checklist,
+        anchoring=anchoring,
+        generation=base.info(),
+    )
     (out / "env_card.json").write_text(json.dumps(card, indent=2, ensure_ascii=False, default=str))
     (out / "ENV_CARD.md").write_text(render_card(card))
     manifest = {
         "status": STATUS,
+        "canary": canary,
         "files": {
-            p.name: hashlib.sha256(p.read_bytes()).hexdigest()
-            for p in sorted(out.iterdir())
+            str(p.relative_to(out)): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(out.rglob("*"))
             if p.is_file() and p.name != "manifest.json"
         },
         "counts": counts,
+        "lab": lab_counts,
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2))
     return manifest
@@ -681,6 +877,8 @@ __all__ = [
     "causal_qa",
     "env_card",
     "export_all",
+    "generate",
+    "public_provenance",
     "path_identification",
     "preferences",
     "read_jsonl",

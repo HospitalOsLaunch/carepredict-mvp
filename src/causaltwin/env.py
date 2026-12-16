@@ -11,6 +11,21 @@ Modes:
   entity and window, and each episode samples the coefficients of the edges identified only
   by a prior within their declared range.
 
+Augmentation keeps a historical anchor:
+
+- `anchor` (alpha in [0, 1]) mixes the abducted exogenous terms of the entity's own window
+  with fresh ones (sqrt(alpha) * history + sqrt(1 - alpha) * fresh for linear equations, the
+  historical uniform with probability alpha for binary ones), and keeps the entity's own
+  drivers with probability alpha. alpha = 0: new futures; alpha = 1: the real history, with
+  simulated decisions.
+- a `Scenario` shifts or rescales exogenous drivers, scales the volatility of the fresh
+  terms and stresses effects, on top of the fitted twin;
+- `epistemic` draws the coefficients of the action edges from N(estimate, se) at each
+  episode (estimation uncertainty), in addition to the declared prior ranges.
+- `driver_jitter` (a fraction of the standard deviation) smooths the resampled continuous
+  drivers and covariates (smoothed bootstrap, scaled by sqrt(1 - alpha)): a synthetic
+  context never copies the attribute vector of a real entity.
+
 The reward is the spec objective at each period, minus the action costs.
 """
 
@@ -29,6 +44,7 @@ from numpy.typing import NDArray
 
 from .panel import Panel
 from .scm import CausalTwin, EffectKey, Values
+from .spec import Scenario
 
 MAX_ACTIONS = 64
 TEXT = {
@@ -108,11 +124,22 @@ class TwinEnv:
         expected_binary_reward: bool = True,
         lang: str = "en",
         seed: int = 0,
+        anchor: float = 0.0,
+        scenario: Scenario | None = None,
+        epistemic: bool = False,
+        driver_jitter: float = 0.0,
     ) -> None:
         if mode not in ("replay", "augmented"):
             raise ValueError(f"unknown mode {mode!r}")
         if noise not in ("bootstrap", "gaussian"):
             raise ValueError(f"unknown noise {noise!r}")
+        if not 0.0 <= anchor <= 1.0:
+            raise ValueError("anchor must be in [0, 1]")
+        if scenario is not None and mode == "replay":
+            raise ValueError("scenarios apply to augmented episodes, not to the replay")
+        self.anchor, self.scenario, self.epistemic = anchor, scenario, epistemic
+        self.driver_jitter = driver_jitter
+        self.scenario_name = scenario.name if scenario is not None else "historical"
         self.twin, self.panel, self.spec = twin, panel, twin.spec
         self.name = twin.spec.name
         self.horizon, self.mode, self.noise_mode, self.block = horizon, mode, noise, block
@@ -141,6 +168,39 @@ class TwinEnv:
         default = tuple(self._snap(a, twin.default_level(a)) for a in self.actions)
         grid.sort(key=lambda combo: combo != default)  # index 0 = change nothing
         self.action_table = [dict(zip(self.actions, combo, strict=True)) for combo in grid]
+        self.scenario_effects = self._scenario_effects()
+        self._jitter_sd = {
+            v.name: float(np.nanstd(panel.values[v.name]))
+            for v in self.spec.by_role("exogenous", "covariate")
+            if v.type == "continuous" and v.name in panel.values
+        }
+
+    def _scenario_effects(self) -> dict[EffectKey, float]:
+        out: dict[EffectKey, float] = {}
+        for x in self.scenario.effects if self.scenario is not None else ():
+            eq = self.twin.equations.get(x.target)
+            if eq is None:
+                raise ValueError(f"scenario {self.scenario_name}: {x.target!r} has no equation")
+            try:
+                j = eq.index(x.source, x.lag)
+            except KeyError as exc:
+                raise ValueError(f"scenario {self.scenario_name}: {exc}") from exc
+            out[(x.target, x.source, x.lag)] = (
+                x.value if x.value is not None else x.scale * float(eq.coef[j])
+            )
+        return out
+
+    def info(self) -> dict[str, Any]:
+        """How the episodes are generated (exported with every record)."""
+        return {
+            "mode": self.mode,
+            "noise": self.noise_mode,
+            "scenario": self.scenario_name,
+            "anchor": self.anchor,
+            "epistemic": self.epistemic,
+            "driver_jitter": self.driver_jitter,
+            "horizon": self.horizon,
+        }
 
     # -- actions ---------------------------------------------------------------------------
     def _levels(self, action: str) -> tuple[float, ...]:
@@ -208,12 +268,26 @@ class TwinEnv:
         raise ValueError(f"cannot read an action from {text!r}")
 
     # -- episodes --------------------------------------------------------------------------
-    def sample_effects(self, rng: np.random.Generator) -> dict[EffectKey, float]:
+    def sample_effects(
+        self, rng: np.random.Generator, epistemic: bool | None = None
+    ) -> dict[EffectKey, float]:
+        """Coefficients for one episode or variant: uniform within the declared prior ranges
+        and, if `epistemic`, N(estimate, se) for the other edges leaving an action."""
         out: dict[EffectKey, float] = {}
+        draw_all = self.epistemic if epistemic is None else epistemic
+        actions = set(self.actions)
         for target, eq in self.twin.equations.items():
             for j, (lo, hi) in eq.priors.items():
                 f = eq.features[j]
                 out[(target, f.source, f.lag)] = float(rng.uniform(lo, hi))
+            if not draw_all:
+                continue
+            for j, f in enumerate(eq.features):
+                se = float(eq.se[j])
+                if j in eq.priors or f.level >= 0 or f.source not in actions:
+                    continue
+                if np.isfinite(se) and se > 0:
+                    out[(target, f.source, f.lag)] = float(rng.normal(eq.coef[j], se))
         return out
 
     def reset(self, seed: int, entity: int | None = None, start: int | None = None) -> EnvState:
@@ -231,8 +305,17 @@ class TwinEnv:
             effects = dict(self.fixed_effects)
         else:
             noise = self._sample_noise(rng, L)
-            self._resample_drivers(values, rng, L)
+            if self.anchor > 0:
+                self._anchor_noise(noise, e, origin, L, rng)
+            if not (self.anchor > 0 and rng.uniform() < self.anchor):
+                self._resample_drivers(values, rng, L)
+            if self.driver_jitter > 0:
+                self._jitter(values, rng)
+            if self.scenario is not None:
+                for d in self.scenario.drivers:
+                    values[d.variable] = values[d.variable] * d.scale + d.shift
             effects = self.sample_effects(rng) if self.sample_priors else {}
+            effects.update(self.scenario_effects)
             effects.update(self.fixed_effects)
         state = EnvState(
             self.panel.entities[e], origin, self.lag, L, values, noise, rng, policy_rng, effects
@@ -281,7 +364,38 @@ class TwinEnv:
                 out[0, pos : pos + n] = np.nan_to_num(chunk[:n])
                 pos += max(n, 1)
             noise[target] = out
+        scale = self.scenario.noise_scale if self.scenario is not None else 1.0
+        if scale != 1.0:
+            for target in noise:
+                if self.twin.equations[target].kind == "linear":
+                    noise[target] = noise[target] * scale
         return noise
+
+    def _jitter(self, values: Values, rng: np.random.Generator) -> None:
+        width = self.driver_jitter * np.sqrt(1.0 - self.anchor)
+        for name, sd in self._jitter_sd.items():
+            if not sd > 0:
+                continue
+            var = self.spec.variable(name)
+            shape = values[name].shape if var.role == "exogenous" else (1, 1)
+            x = values[name] + rng.normal(0.0, width * sd, size=shape)
+            if var.bounds is not None:
+                x = np.clip(x, var.bounds[0], var.bounds[1])
+            values[name] = x
+
+    def _anchor_noise(
+        self, noise: Values, e: int, origin: int, length: int, rng: np.random.Generator
+    ) -> None:
+        """Mix fresh exogenous terms with the entity's own abducted history."""
+        alpha = self.anchor
+        for target, fresh in noise.items():
+            hist = self._abducted[target][e : e + 1, origin : origin + length]
+            if self.twin.equations[target].kind == "logistic":
+                keep = (rng.uniform(size=fresh.shape) < alpha) & ~np.isnan(hist)
+                noise[target] = np.where(keep, hist, fresh)
+            else:
+                mixed = np.sqrt(alpha) * hist + np.sqrt(1.0 - alpha) * fresh
+                noise[target] = np.where(np.isnan(hist), fresh, mixed)
 
     def _resample_drivers(self, values: Values, rng: np.random.Generator, length: int) -> None:
         names = self.spec.names("exogenous")

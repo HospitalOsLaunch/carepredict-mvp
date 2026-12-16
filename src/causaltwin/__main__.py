@@ -3,29 +3,39 @@
     init      draft a spec from a data file (review the graph before building)
     build     pseudonymize, build the panel, fit the twin, write the build report
     validate  temporal holdout, refutations, experiments versus observation
-    export    post-training files (causal QA, SDPO hints, preferences, trajectories)
+    export    post-training files (causal QA, SDPO hints, preferences, trajectories,
+              virtual experiments, transitions, tool-calling episodes, lab formats)
     run       build + validate + export
+    refresh   rebuild on new data, new version, drift report against the previous one
+    serve     HTTP environment server (reset / step / tool calls)
+    score     grade model outputs on exported RFT items (or a reference baseline)
     demo      synthetic enterprise data with a known truth, then the full chain
 
 The pseudonymization key comes from the environment variable CAUSALTWIN_KEY (at least 32
-bytes). `--demo-key` uses a public key, for synthetic data only.
+bytes). `--demo-key` uses a public key, accepted only for specs that declare synthetic
+data (`privacy.synthetic_data`).
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 from pathlib import Path
 from typing import Any
 
+from .audit import prerequisites, require
 from .demo import DOMAINS
-from .export import ExportConfig
-from .pipeline import Prepared, build, prepare, run_export, run_validation
+from .export import ExportConfig, read_jsonl
+from .formats import baseline_outputs, score
+from .pipeline import Prepared, build, make_envs, prepare, run_export, run_validation
 from .privacy import DEMO_KEY, load_key
 from .scm import CausalTwin
+from .server import EnvService, make_server
 from .spec import infer_spec, load_spec
 from .table import read_table
+from .versioning import drift, load_index, load_version, render_drift
 
 
 def _key(args: argparse.Namespace) -> tuple[bytes, bool]:
@@ -37,7 +47,11 @@ def _key(args: argparse.Namespace) -> tuple[bytes, bool]:
 
 def _prepare(args: argparse.Namespace) -> Prepared:
     key, demo = _key(args)
-    return prepare(load_spec(args.spec), key, demo)
+    return prepare(load_spec(args.spec), key, demo, window=getattr(args, "window", None))
+
+
+def _names(text: str | None) -> tuple[str, ...]:
+    return tuple(x for x in (text or "").split(",") if x)
 
 
 def _export_config(args: argparse.Namespace) -> ExportConfig:
@@ -52,6 +66,19 @@ def _export_config(args: argparse.Namespace) -> ExportConfig:
         row_level=args.row_level,
         lang=args.lang,
         seed=args.seed,
+        virtual_experiments=args.virtual_experiments,
+        experiment_units=args.experiment_units,
+        transition_states=args.transitions,
+        episodes=args.episodes,
+        plan_horizon=args.plan_horizon,
+        anchor=args.anchor,
+        driver_jitter=args.jitter,
+        epistemic=not args.no_epistemic,
+        scenarios=_names(args.scenarios) or None,
+        ood_scenarios=_names(args.ood_scenarios),
+        shards=args.shards,
+        jobs=args.jobs,
+        lab=not args.no_lab,
     )
 
 
@@ -111,6 +138,69 @@ def _run(args: argparse.Namespace) -> None:
     print(json.dumps({"warnings": validation["warnings"], "exports": manifest["counts"]}, indent=2))
 
 
+def _refresh(args: argparse.Namespace) -> None:
+    prepared = _prepare(args)
+    workdir = Path(args.workdir)
+    before = load_index(workdir)
+    twin, report = build(prepared, workdir)
+    after = load_index(workdir)
+    if before and after[-1]["hash"] != before[-1]["hash"]:
+        old = load_version(workdir, before[-1])
+        new = load_version(workdir, after[-1])
+        result = drift(old, new, before[-1], after[-1], args.threshold)
+    else:
+        note = "first version" if not before else "twin unchanged"
+        result = {"status": "PROTOTYPE_UNVALIDATED", "note": note, "drift": False, "effects": []}
+    (workdir / "drift.json").write_text(json.dumps(result, indent=2, default=str))
+    if "threshold_z" in result:
+        (workdir / "drift.md").write_text(render_drift(result))
+    summary: dict[str, Any] = {
+        "version": after[-1]["version"],
+        "drift": result["drift"],
+        "flagged": result.get("flagged_effects", []),
+    }
+    if not args.skip_validation:
+        validation = run_validation(prepared, workdir, args.repeats)
+        summary["warnings"] = validation["warnings"]
+        if args.export:
+            manifest = run_export(prepared, twin, workdir, report, validation, _export_config(args))
+            summary["exports"] = manifest["counts"]
+    print(json.dumps(summary, indent=2))
+    if args.fail_on_drift and result["drift"]:
+        sys.exit(3)
+
+
+def _serve(args: argparse.Namespace) -> None:
+    prepared = _prepare(args)
+    workdir = Path(args.workdir)
+    twin, _ = _load_twin(prepared, workdir)
+    config = _export_config(args)
+    if config.row_level and not prepared.spec.privacy.allow_row_level_export:
+        raise PermissionError("row-level episodes are not allowed by the spec privacy section")
+    require(prerequisites(prepared.spec, prepared.privacy, config.row_level, config.anchor))
+    service = EnvService(make_envs(twin, prepared.panel, config))
+    token = os.environ.get("CAUSALTWIN_SERVER_TOKEN", "")
+    server = make_server(service, args.host, args.port, token)
+    print(f"serving {prepared.spec.name} on http://{args.host}:{server.server_address[1]}")
+    if not token and args.host not in ("127.0.0.1", "localhost"):
+        print("warning: no CAUSALTWIN_SERVER_TOKEN on a non-local address", file=sys.stderr)
+    server.serve_forever()
+
+
+def _score(args: argparse.Namespace) -> None:
+    items = read_jsonl(Path(args.items))
+    if args.baseline:
+        outputs = baseline_outputs(items, args.baseline)
+    else:
+        outputs = {
+            str(r["id"]): str(r.get("output_text", "")) for r in read_jsonl(Path(args.predictions))
+        }
+    report = score(items, outputs)
+    if args.out:
+        Path(args.out).write_text(json.dumps(report, indent=2))
+    print(json.dumps(report, indent=2))
+
+
 def _demo(args: argparse.Namespace) -> None:
     workdir = Path(args.workdir)
     info = DOMAINS[args.domain](workdir / "data", seed=args.seed)
@@ -144,6 +234,19 @@ def _export_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--lang", choices=("en", "fr"), default="en")
     p.add_argument("--seed", type=int, default=0)
     p.add_argument("--repeats", type=int, default=5, help="refutation repeats")
+    p.add_argument("--virtual-experiments", type=int, default=3, help="tables per pair")
+    p.add_argument("--experiment-units", type=int, default=40)
+    p.add_argument("--transitions", type=int, default=30, help="states (all actions each)")
+    p.add_argument("--episodes", type=int, default=8, help="tool-calling episodes")
+    p.add_argument("--plan-horizon", type=int, default=3, help="planner expert horizon")
+    p.add_argument("--anchor", type=float, default=0.0, help="history anchor in [0, 1]")
+    p.add_argument("--jitter", type=float, default=0.1, help="driver smoothing (share of sd)")
+    p.add_argument("--no-epistemic", action="store_true", help="variants: priors only")
+    p.add_argument("--scenarios", help="comma-separated scenarios (default: all)")
+    p.add_argument("--ood-scenarios", help="scenarios held out as the test_ood split")
+    p.add_argument("--shards", type=int, default=1)
+    p.add_argument("--jobs", type=int, default=1, help="parallel processes over shards")
+    p.add_argument("--no-lab", action="store_true", help="skip the lab formats")
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -172,6 +275,35 @@ def main(argv: list[str] | None = None) -> None:
         p.add_argument("--demo-key", action="store_true", help="public key, synthetic data only")
         _export_args(p)
         p.set_defaults(func=func)
+
+    p = sub.add_parser("refresh", help="rebuild on new data and report drift")
+    p.add_argument("--spec", required=True)
+    p.add_argument("--workdir", required=True)
+    p.add_argument("--demo-key", action="store_true", help="public key, synthetic data only")
+    p.add_argument("--window", type=int, help="keep the last N periods (rolling window)")
+    p.add_argument("--threshold", type=float, default=3.0, help="|z| flagging an effect")
+    p.add_argument("--fail-on-drift", action="store_true", help="exit code 3 on drift")
+    p.add_argument("--skip-validation", action="store_true")
+    p.add_argument("--export", action="store_true", help="export after validation")
+    _export_args(p)
+    p.set_defaults(func=_refresh)
+
+    p = sub.add_parser("serve", help="HTTP environment server")
+    p.add_argument("--spec", required=True)
+    p.add_argument("--workdir", required=True)
+    p.add_argument("--demo-key", action="store_true", help="public key, synthetic data only")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=8765)
+    _export_args(p)
+    p.set_defaults(func=_serve)
+
+    p = sub.add_parser("score", help="grade outputs on exported RFT items")
+    p.add_argument("--items", required=True, help="lab/rft.<split>.jsonl")
+    group = p.add_mutually_exclusive_group(required=True)
+    group.add_argument("--predictions", help="JSONL of {id, output_text}")
+    group.add_argument("--baseline", choices=("naive", "default"))
+    p.add_argument("--out")
+    p.set_defaults(func=_score)
 
     p = sub.add_parser("demo", help="synthetic enterprise data with a known truth")
     p.add_argument("--workdir", required=True)

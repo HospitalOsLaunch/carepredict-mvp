@@ -105,12 +105,67 @@ class ExternalSource:
 
 
 @dataclass(frozen=True)
+class Alias:
+    """Public name (and description) replacing an internal column or experiment name."""
+
+    name: str
+    alias: str
+    description: str | None = None  # None keeps the original description
+
+
+SHIFTS = ("", "weekday", "season")
+
+
+@dataclass(frozen=True)
 class PrivacySpec:
     identifiers: tuple[str, ...] = ()  # HMAC-pseudonymized (the entity column always is)
     drop: tuple[str, ...] = ()
     detect_pii: bool = True
     k_min: int = 5
     allow_row_level_export: bool = False
+    # the data are synthetic: the public demonstration key is accepted
+    synthetic_data: bool = False
+    # categorical columns whose labels become keyed aliases ("*": every categorical variable)
+    alias_categories: tuple[str, ...] = ()
+    aliases: tuple[Alias, ...] = ()  # internal names -> public names
+    public_name: str = ""  # replaces the spec name (and description) in every output
+    public_description: str = ""
+    # variables rescaled to an index (mean |x| = 100); factors never leave the enclave
+    mask: tuple[str, ...] = ()
+    normalize_reward: bool = False  # rescale the objective so that rewards are in index units
+    shift_periods: str = ""  # "", "weekday" (keyed shift, weekday kept) or "season"
+    max_anchor: float = 0.5  # largest history anchor of synthetic contexts without row-level
+    max_copy_share: float = 0.01  # export audit: largest share of synthetic rows equal to real
+
+
+@dataclass(frozen=True)
+class DriverShift:
+    variable: str
+    scale: float = 1.0  # x -> scale * x + shift, on the exogenous driver
+    shift: float = 0.0
+
+
+@dataclass(frozen=True)
+class EffectOverride:
+    source: str
+    target: str
+    lag: int = 0
+    scale: float = 1.0  # coefficient -> scale * estimate, unless `value` is given
+    value: float | None = None
+
+
+@dataclass(frozen=True)
+class Scenario:
+    """An augmentation regime: shifted drivers, more or less volatility, stressed effects.
+
+    The implicit scenario "historical" keeps the fitted twin as it is."""
+
+    name: str
+    weight: float = 1.0  # share of the exported records
+    drivers: tuple[DriverShift, ...] = ()
+    noise_scale: float = 1.0  # multiplies the fresh exogenous terms of linear equations
+    effects: tuple[EffectOverride, ...] = ()
+    description: str = ""
 
 
 @dataclass(frozen=True)
@@ -129,6 +184,7 @@ class TwinSpec:
     privacy: PrivacySpec = field(default_factory=PrivacySpec)
     description: str = ""
     default_graph: bool = False
+    scenarios: tuple[Scenario, ...] = ()
     base_dir: str = ""  # directory of the spec file; relative paths resolve against it
 
     # -- queries ---------------------------------------------------------------------------
@@ -235,6 +291,57 @@ class TwinSpec:
                 out.append(f"experiment {x.name}: a main-source experiment needs filter_column")
         if self.privacy.k_min < 1:
             out.append("privacy.k_min must be at least 1")
+        out += self._privacy_problems(known)
+        out += self._scenario_problems(known)
+        return out
+
+    def _privacy_problems(self, known: set[str]) -> list[str]:
+        out: list[str] = []
+        p = self.privacy
+        if p.shift_periods not in SHIFTS:
+            out.append(f"privacy.shift_periods must be one of {SHIFTS}")
+        if not 0.0 <= p.max_anchor <= 1.0:
+            out.append("privacy.max_anchor must be in [0, 1]")
+        for name in p.mask:
+            if name not in known:
+                out.append(f"privacy.mask: unknown variable {name!r}")
+                continue
+            var = self.variable(name)
+            if var.type in ("binary", "categorical") or var.role in ("latent", "id", "ignore"):
+                out.append(f"privacy.mask: {name!r} ({var.role}, {var.type}) cannot be rescaled")
+        for name in p.alias_categories:
+            if name != "*" and (name not in known or self.variable(name).type != "categorical"):
+                out.append(f"privacy.alias_categories: {name!r} is not a categorical variable")
+        renamable = known | {self.entity, self.time} | {x.name for x in self.experiments}
+        targets = [a.alias for a in p.aliases]
+        for a in p.aliases:
+            if a.name not in renamable:
+                out.append(f"privacy.aliases: unknown name {a.name!r}")
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", a.alias):
+                out.append(f"privacy.aliases: {a.alias!r} is not a plain identifier")
+            if a.alias in renamable - {a.name}:
+                out.append(f"privacy.aliases: {a.alias!r} collides with an existing name")
+        if len(set(targets)) != len(targets):
+            out.append("privacy.aliases: two names share an alias")
+        return out
+
+    def _scenario_problems(self, known: set[str]) -> list[str]:
+        out: list[str] = []
+        names = [s.name for s in self.scenarios]
+        if len(set(names)) != len(names):
+            out.append("scenarios: duplicate names")
+        edges = {(e.source, e.target, e.lag) for e in self.edges}
+        for sc in self.scenarios:
+            if sc.weight <= 0:
+                out.append(f"scenario {sc.name}: weight must be positive")
+            if sc.noise_scale < 0:
+                out.append(f"scenario {sc.name}: noise_scale must be non-negative")
+            for d in sc.drivers:
+                if d.variable not in known or self.variable(d.variable).role != "exogenous":
+                    out.append(f"scenario {sc.name}: {d.variable!r} is not an exogenous driver")
+            for x in sc.effects:
+                if (x.source, x.target, x.lag) not in edges:
+                    out.append(f"scenario {sc.name}: no edge {x.source}->{x.target} at lag {x.lag}")
         return out
 
     def validate(self) -> TwinSpec:
@@ -359,18 +466,84 @@ def spec_from_dict(data: Mapping[str, Any], base_dir: str = "") -> TwinSpec:
             )
             for s in data.get("external", ())
         ),
-        privacy=PrivacySpec(
-            identifiers=_tuple(privacy.get("identifiers")),
-            drop=_tuple(privacy.get("drop")),
-            detect_pii=bool(privacy.get("detect_pii", True)),
-            k_min=int(privacy.get("k_min", 5)),
-            allow_row_level_export=bool(privacy.get("allow_row_level_export", False)),
-        ),
+        privacy=_privacy(privacy),
         description=str(data.get("description", "")),
         default_graph=bool(data.get("default_graph", False)),
+        scenarios=tuple(_scenario(x) for x in data.get("scenarios", ())),
         base_dir=base_dir,
     )
     return spec.validate()
+
+
+def _privacy(d: Mapping[str, Any]) -> PrivacySpec:
+    alias_categories = d.get("alias_categories", ())
+    if alias_categories is True:
+        alias_categories = ("*",)
+    elif alias_categories is False:
+        alias_categories = ()
+    return PrivacySpec(
+        identifiers=_tuple(d.get("identifiers")),
+        drop=_tuple(d.get("drop")),
+        detect_pii=bool(d.get("detect_pii", True)),
+        k_min=int(d.get("k_min", 5)),
+        allow_row_level_export=bool(d.get("allow_row_level_export", False)),
+        synthetic_data=bool(d.get("synthetic_data", False)),
+        alias_categories=_tuple(alias_categories),
+        aliases=_aliases(d.get("aliases")),
+        public_name=str(d.get("public_name", "")),
+        public_description=str(d.get("public_description", "")),
+        mask=_tuple(d.get("mask")),
+        normalize_reward=bool(d.get("normalize_reward", False)),
+        shift_periods=str(d.get("shift_periods", "") or ""),
+        max_anchor=float(d.get("max_anchor", 0.5)),
+        max_copy_share=float(d.get("max_copy_share", 0.01)),
+    )
+
+
+def _aliases(value: Any) -> tuple[Alias, ...]:
+    """`{name: alias}`, `{name: {alias, description}}` or a list of `{name, alias, ...}`."""
+    if not value:
+        return ()
+    items: list[Alias] = []
+    if isinstance(value, Mapping):
+        for name, target in value.items():
+            if isinstance(target, Mapping):
+                desc = target.get("description")
+                items.append(
+                    Alias(str(name), str(target["alias"]), None if desc is None else str(desc))
+                )
+            else:
+                items.append(Alias(str(name), str(target)))
+    else:
+        for x in value:
+            desc = x.get("description")
+            items.append(
+                Alias(str(x["name"]), str(x["alias"]), None if desc is None else str(desc))
+            )
+    return tuple(items)
+
+
+def _scenario(d: Mapping[str, Any]) -> Scenario:
+    return Scenario(
+        name=str(d["name"]),
+        weight=float(d.get("weight", 1.0)),
+        drivers=tuple(
+            DriverShift(str(x["variable"]), float(x.get("scale", 1.0)), float(x.get("shift", 0.0)))
+            for x in d.get("drivers", ())
+        ),
+        noise_scale=float(d.get("noise_scale", 1.0)),
+        effects=tuple(
+            EffectOverride(
+                str(x["source"]),
+                str(x["target"]),
+                int(x.get("lag", 0)),
+                float(x.get("scale", 1.0)),
+                None if x.get("value") is None else float(x["value"]),
+            )
+            for x in d.get("effects", ())
+        ),
+        description=str(d.get("description", "")),
+    )
 
 
 def load_spec(path: str | Path) -> TwinSpec:

@@ -217,7 +217,32 @@ def retail(directory: Path, seed: int = 0, stores: int = 30, days: int = 182) ->
             },
         ],
         "external": [{"path": "meteo.csv", "on": ["date", "region"]}],
-        "privacy": {"k_min": 5},
+        "privacy": {
+            "k_min": 5,
+            "synthetic_data": True,
+            "alias_categories": ["region"],
+            "shift_periods": "weekday",
+        },
+        "scenarios": [
+            {
+                "name": "canicule",
+                "description": "températures +6 °C",
+                "weight": 0.5,
+                "drivers": [{"variable": "temperature", "shift": 6.0}],
+            },
+            {
+                "name": "volatilite",
+                "description": "chocs de demande 1,5 fois plus forts",
+                "weight": 0.5,
+                "noise_scale": 1.5,
+            },
+            {
+                "name": "promo_affaiblie",
+                "description": "effet de la promotion divisé par deux (test de robustesse)",
+                "weight": 0.5,
+                "effects": [{"source": "promo", "target": "demand", "scale": 0.5}],
+            },
+        ],
     }
     (directory / "spec.json").write_text(json.dumps(spec, indent=2, ensure_ascii=False))
     (directory / "ground_truth.json").write_text(
@@ -314,7 +339,7 @@ def churn(directory: Path, seed: int = 0, accounts: int = 3000) -> dict[str, Any
             "description": "revenu annuel perdu par résiliation (1 200 €)",
             "terms": [{"variables": ["churn"], "weight": -1200.0}],
         },
-        "privacy": {"k_min": 5},
+        "privacy": {"k_min": 5, "synthetic_data": True},
     }
     (directory / "spec.json").write_text(json.dumps(spec, indent=2, ensure_ascii=False))
     (directory / "ground_truth.json").write_text(

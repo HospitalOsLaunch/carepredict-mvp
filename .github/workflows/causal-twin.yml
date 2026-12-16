@@ -37,3 +37,11 @@ jobs:
         run: |
           python -m causaltwin demo --workdir runs/ct-retail --domain retail
           python -m causaltwin demo --workdir runs/ct-churn --domain churn
+      - name: Lab files are gradable
+        run: |
+          python -m causaltwin score --baseline naive \
+            --items runs/ct-retail/export/lab/rft.train.jsonl
+      - name: Refresh with a rolling window reports drift
+        run: |
+          python -m causaltwin refresh --demo-key --skip-validation --window 120 \
+            --spec runs/ct-retail/data/spec.json --workdir runs/ct-retail

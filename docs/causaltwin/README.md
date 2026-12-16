@@ -16,6 +16,18 @@ objectif. Le jumeau en tire :
 
 Le jumeau hospitalier (`hospitalos.twin`) devient un domaine parmi d'autres.
 
+Ce que la chaîne garantit avant qu'un octet sorte de l'environnement du propriétaire :
+
+1. **Prérequis de confidentialité** : pseudonymisation, suppression des identifiants directs,
+   minimisation, remplacement des données internes sensibles (noms, libellés, ordres de
+   grandeur, dates), audit des exports en échec fermé.
+2. **Augmentation ancrée** : des futurs, des scénarios et des expériences que l'entreprise n'a
+   jamais vécus, rattachés à son historique par un ancrage réglable et un rapport de support.
+3. **Formats d'entraînement** directement chargeables : SFT conversationnel, RFT avec correcteur,
+   DPO, épisodes multi-tours avec appels d'outils, découpage train/val/test et chaîne canari.
+4. **Jumeau dynamique** : versions, rapport de dérive à chaque rafraîchissement, serveur HTTP
+   d'environnement pour le RL en ligne.
+
 ## Démarrage rapide
 
 ```bash
@@ -55,12 +67,38 @@ Sur ses propres données, il faut cinq étapes.
    ```
 
 5. Commandes séparées : `build`, `validate`, `export`. Options d'export :
-   - `--qa`, `--hints`, `--preferences` : nombre d'enregistrements ;
-   - `--horizon` : horizon contrefactuel ;
-   - `--variants` : variantes d'effets pour les préférences ;
+   - `--qa`, `--hints`, `--preferences`, `--virtual-experiments`, `--transitions`,
+     `--episodes` : nombre d'enregistrements ;
+   - `--horizon` : horizon contrefactuel ; `--plan-horizon` : horizon du planificateur expert ;
+   - `--variants` : variantes d'effets pour les préférences (`--no-epistemic` : a priori
+     seulement) ;
+   - `--anchor α` : ancrage historique des contextes augmentés ; `--jitter` : lissage des
+     facteurs externes ;
+   - `--scenarios a,b` : scénarios générés ; `--ood-scenarios c` : scénarios réservés au test
+     hors distribution ;
+   - `--shards N --jobs K` : génération par morceaux, en parallèle ;
    - `--row-level` : contextes tirés des lignes réelles pseudonymisées, seulement si la spec
      l'autorise ;
-   - `--lang fr|en`.
+   - `--no-lab` : pas de formats laboratoire ; `--lang fr|en`.
+6. Cycle de vie :
+
+   ```bash
+   # nouvelles données : nouvelle version, rapport de dérive, export
+   PYTHONPATH=src python -m causaltwin refresh --spec spec.yaml --workdir runs/mon-jumeau \
+       --export --fail-on-drift
+   ```
+
+   ```bash
+   # environnement en ligne pour le RL (127.0.0.1 par défaut)
+   CAUSALTWIN_SERVER_TOKEN=... PYTHONPATH=src python -m causaltwin serve \
+       --spec spec.yaml --workdir runs/mon-jumeau --port 8765
+   ```
+
+   ```bash
+   # notation des sorties d'un modèle sur les items RFT exportés
+   PYTHONPATH=src python -m causaltwin score \
+       --items runs/mon-jumeau/export/lab/rft.test.jsonl --predictions sorties.jsonl
+   ```
 
 ## Données acceptées (plug and play)
 
@@ -116,7 +154,22 @@ experiments:
   - {name: test_promo, action: promo, outcome: demand, source: test_promo.csv, assignment: arm}
 external:
   - {path: meteo.csv, on: [date, region]}
-privacy: {k_min: 5, allow_row_level_export: false}
+privacy:
+  k_min: 5
+  allow_row_level_export: false
+  alias_categories: [region]        # libellés → region_1, region_2… (ordre fixé par la clé)
+  aliases:                          # noms internes → noms publics
+    price: {alias: lever_b, description: indice tarifaire}
+    test_promo: exp_1
+  public_name: client_x             # remplace le nom (et la description) du jumeau
+  mask: [demand, price]             # grandeurs ramenées à un indice (moyenne |x| = 100)
+  normalize_reward: false
+  shift_periods: weekday            # dates décalées par la clé, jour de semaine conservé
+  max_anchor: 0.5
+scenarios:
+  - {name: canicule, weight: 0.5, drivers: [{variable: temperature, shift: 6}]}
+  - {name: volatilite, weight: 0.5, noise_scale: 1.5}
+  - {name: promo_affaiblie, weight: 0.5, effects: [{source: promo, target: demand, scale: 0.5}]}
 ```
 
 Rôles :
@@ -183,6 +236,29 @@ cas sont testés.
 - **Interface texte pour agents LLM** : `render(state)` donne l'état, les facteurs externes, les
   actions en JSON et l'objectif. `parse_action(texte)` lit un objet JSON ou un indice et le
   ramène à la grille.
+- **Interface outils** (`agentic.py`) : une fonction `set_levers` dont les paramètres sont les
+  leviers et leurs niveaux permis (énumérations JSON Schema). `parse_tool_call` accepte un appel
+  au format chat-completions, `{name, arguments}` ou l'objet d'arguments.
+
+## Augmentation ancrée dans l'historique
+
+L'objectif : enrichir l'apprentissage (plus d'états, de régimes et d'expériences que l'histoire
+n'en contient) sans perdre le lien avec ce que l'entreprise a réellement vécu.
+
+| Mécanisme | Réglage | Ce qu'il fait |
+|---|---|---|
+| Ancrage | `--anchor α` ∈ [0, 1] | Termes exogènes = √α × termes abductés de la fenêtre réelle de l'entité + √(1 − α) × termes neufs (pour un binaire : l'uniforme historique avec probabilité α). Facteurs externes de l'entité elle-même avec probabilité α. α = 0 : futurs neufs ; α = 1 : l'histoire réelle, décisions simulées. |
+| Lissage des facteurs | `--jitter` (part de l'écart-type, 0,1 par défaut) | Bootstrap lissé des facteurs externes et covariables continus : aucun contexte ne recopie le vecteur d'attributs d'une entité réelle. |
+| Scénarios | `scenarios` de la spec | Décalage ou mise à l'échelle des facteurs externes, volatilité, effets stressés (`scale` ou `value`). Chaque enregistrement porte son scénario ; un scénario peut être réservé au test hors distribution. |
+| Incertitude épistémique | par défaut pour les variantes | Coefficients des arêtes d'action tirés dans N(estimation, erreur type), en plus des intervalles a priori. Une préférence n'est gardée que si elle tient sous cette incertitude. |
+| Expériences virtuelles | `virtual_experiments.jsonl` | Expériences randomisées équilibrées dans le jumeau : la réponse vérifiable est la différence de moyennes de la table affichée ; l'effet moyen vrai du jumeau et l'erreur type de Welch sont en métadonnées. |
+| Transitions contrefactuelles | `transitions.jsonl` | Pour chaque état, toutes les actions avec récompense et observation suivante, à nombres aléatoires communs : données de RL hors ligne complètes. |
+
+**Rapport d'ancrage** (`anchoring.json`, fiche d'environnement) : pour chaque variable endogène
+et chaque action, part des valeurs synthétiques dans l'intervalle réel p1–p99, rapports des
+moyennes et des écarts-types, autocorrélation d'ordre 1 sur des fenêtres de même longueur. Alerte
+si la couverture passe sous 90 % ou si le rapport des écarts-types sort de [0,5 ; 2] (scénario
+historique). Démo commerce : couverture de la demande 98 %, rapport des écarts-types 0,89.
 
 ## Validation
 
@@ -214,8 +290,14 @@ l'identification du chemin causal et la source du contexte.
 | `sdpo_hints.jsonl` | SDPO, RL + autodistillation | `prompt` : ce que voit l'élève. `privileged` : retours contrefactuels de chaque action sur l'horizon, avantages, meilleure action, actions réussies, texte de retour. Réservé au professeur (`teacher_only_fields`). |
 | `preferences.jsonl` | DPO et apparentés | Paire meilleure/pire action depuis le même état, à nombres aléatoires communs. Gardée seulement si l'ordre tient dans au moins 90 % des variantes d'effets tirées dans les a priori : on n'enseigne pas une préférence qui dépend d'un effet non identifié. |
 | `trajectories.jsonl` | RL hors ligne, imitation | Déroulés des politiques de référence (défaut, comportement observé, aléatoire, myope), avec récompenses. |
-| `env_card.json`, `ENV_CARD.md` | Fiche d'environnement | Provenance (empreintes SHA-256, aucune valeur), confidentialité, identification, alertes de validation, limites. |
-| `manifest.json` | Intégrité | Empreintes SHA-256 des fichiers. |
+| `virtual_experiments.jsonl` | RL vérifiable, littératie expérimentale | Voir l'augmentation ancrée. |
+| `transitions.jsonl` | RL hors ligne | Voir l'augmentation ancrée. |
+| `episodes_chat.jsonl` | Agents outillés | Épisodes multi-tours : observation, appel `set_levers` du planificateur expert (meilleur retour contrefactuel sur l'horizon de planification), résultat de l'outil (récompense, observation suivante). Le retour de la politique par défaut sur la même graine est noté. |
+| `lab/` | Laboratoires | Formats d'entraînement par découpage (section suivante). |
+| `anchoring.json` | Ancrage | Rapport de support. |
+| `privacy_audit.json`, `prerequisites.json` | Conformité | Audit des exports et liste des prérequis. |
+| `env_card.json`, `ENV_CARD.md` | Fiche d'environnement | Provenance (empreintes SHA-256, ni valeur ni nom de fichier), confidentialité, identification, scénarios, ancrage, prérequis, alertes de validation, limites. |
+| `manifest.json` | Intégrité | Empreintes SHA-256 de tous les fichiers, chaîne canari. |
 
 Questions de `causal_qa.jsonl` :
 
@@ -235,6 +317,52 @@ est **négatif**.
 épisodes augmentés : bruit gaussien, préchauffage simulé, comportement observé reproduit. Les
 lignes réelles pseudonymisées n'apparaissent qu'avec `--row-level` et
 `privacy.allow_row_level_export: true`.
+
+## Formats pour laboratoires frontières (`export/lab/`)
+
+Chaque format est écrit par découpage : `train`, `val`, `test`, et `test_ood` pour les scénarios
+réservés.
+
+| Fichier | Format | Contenu |
+|---|---|---|
+| `sft_chat.<split>.jsonl` | `{"messages": [...]}`, plus `tools` pour les épisodes | Questions causales et expériences virtuelles avec un raisonnement **programmatique** (calculé par le jumeau, pas écrit par un modèle) terminé par `Answer: x` ; décisions (meilleure action) ; épisodes outillés. |
+| `rft.<split>.jsonl` | `messages` + `reference_answer`, `tolerance`, `kind`, métadonnées | Pour le RL à récompense vérifiable (RFT, GRPO). Pour une décision : le retour de chaque action, qui donne une récompense dense (regret normalisé). |
+| `grader.json`, `grader.py` | correcteur Python `grade(sample, item) -> [0, 1]` | Numérique : 1 dans la tolérance, puis décroissance linéaire jusqu'à 5 tolérances. Décision : (R(a) − R min) / (R max − R min). Le même code sert à `causaltwin score`. |
+| `dpo_openai.<split>.jsonl` | `input.messages`, `preferred_output`, `non_preferred_output` | Préférences robustes. |
+| `dpo_trl.<split>.jsonl` | `prompt`, `chosen`, `rejected` (conversationnel) | Les mêmes, au format TRL. |
+| `*.meta.jsonl` | une ligne de métadonnées par ligne de données | id, découpage, groupe, scénario, niveau de Pearl, piège, difficulté, identification, canari. |
+| `CANARY.txt` | chaîne canari | À exclure des corpus de pré-entraînement. |
+
+- **Fichiers SFT et DPO stricts** : seuls les champs des fournisseurs ; les métadonnées vont
+  dans le fichier `.meta.jsonl` aligné ligne à ligne. Les items RFT portent leurs métadonnées en
+  ligne : le correcteur les lit, le modèle ne les voit pas.
+- **Découpage par groupe de contexte** (hachage déterministe) : les trois questions posées sur une
+  même table, ou un même épisode, ne sont jamais à cheval sur deux découpages. Dédoublonnage par
+  empreinte du contenu.
+- **Pièges** : une question d'intervention est marquée `trap` quand l'association de
+  l'échantillon diffère de l'effet causal au-delà de la tolérance. `causaltwin score --baseline
+  naive` mesure ce que perd un modèle qui confond corrélation et causalité.
+- **Messages d'outils** : identifiants d'appel de 9 caractères alphanumériques, compatibles avec
+  les conventions les plus strictes.
+- **À vérifier** : ces formats suivent les conventions publiques des principales API de
+  fine-tuning et de TRL au moment de l'écriture. Vérifier la documentation à jour du fournisseur
+  avant tout téléversement.
+
+## Jumeau dynamique : versions, dérive, serveur
+
+- **Versions** : chaque construction enregistre `versions/<n>-<empreinte>/` (jumeau et rapport) et
+  complète `versions/index.json` : numéro, empreinte du contenu, parent, date UTC, empreinte des
+  données, dernière période. Une reconstruction identique ne crée pas de version.
+- **Rafraîchissement** (`refresh`) : reconstruction sur les nouvelles données, avec option
+  `--window N` (fenêtre glissante des N dernières périodes). Le rapport `drift.md` donne, pour
+  chaque effet identifié, z = (nouveau − ancien) / √(se² + se²) et tout changement d'étiquette
+  d'identification. `--fail-on-drift` renvoie le code 3 : un agent entraîné sur l'ancienne
+  version a peut-être appris un effet périmé.
+- **Serveur HTTP** (`serve`, bibliothèque standard) : `GET /health`, `GET /spec` (actions, schéma
+  d'outil, objectif, scénarios), `POST /reset` (graine, scénario), `POST /step` (texte, appel
+  d'outil ou indice), `POST /close`. Sessions limitées en nombre et en durée, verrou, jeton
+  `Authorization: Bearer` si `CAUSALTWIN_SERVER_TOKEN` est défini, écoute sur 127.0.0.1 par défaut.
+  Le serveur applique les mêmes prérequis que l'export (contextes synthétiques, ancrage borné).
 
 ## Le jumeau hospitalier comme domaine
 
@@ -263,25 +391,67 @@ Autres résultats, vérifiés par les tests :
   de la vérité, 8 × (1 − 0,45⁷) / (1 − 0,45).
 - **Validation temporelle (commerce)** : erreur à un pas 4,06 contre 7,40 pour la meilleure
   référence naïve.
-- **Volume exporté (commerce, réglages par défaut)** : 36 questions, 40 états SDPO, 40 paires de
-  préférences et 32 trajectoires, en environ 3 s.
+- **Volume exporté (commerce, réglages par défaut, 4 scénarios)** : 30 questions, 40 états
+  SDPO, 39 paires de préférences, 36 trajectoires, 8 expériences virtuelles, 300 transitions,
+  9 épisodes outillés ; dans `lab/`, 87 exemples SFT, 78 items RFT, 39 paires DPO ; le tout
+  en environ 3,5 s, audit compris.
+- **Audit (commerce)** : aucune trouvaille sur 41 000 chaînes ; distance au plus proche
+  enregistrement réel médiane 0,46 contre 0,43 entre lignes réelles ; aucune copie.
+- **Ligne de base naïve** (répondre l'association aux questions d'intervention) : score moyen
+  0,34 sur les items pièges, contre 1,0 pour les réponses de référence.
 
-## Confidentialité et menace
+## Prérequis de confidentialité et remplacement des données sensibles
 
-- **Pseudonymisation** : identifiants et entité en jetons HMAC-SHA256, sous une clé lue dans
-  `CAUSALTWIN_KEY`. La clé n'est jamais écrite.
-- **Identifiants directs** : courriels, téléphones, IBAN, NIR, IP, noms, adresses. Ils sont
-  détectés par nom de colonne ou par valeur, puis supprimés. Si une telle colonne sert de
-  variable, la construction s'arrête (échec fermé).
-- **Petites cellules** : les catégories de moins de `k_min` lignes sont fusionnées.
-- **Séparation des sorties** :
-  - `prepared/` contient la table pseudonymisée et reste chez le propriétaire ;
-  - `twin.json`, les rapports et `export/` ne contiennent que des paramètres, des agrégats et
-    des contextes synthétiques.
-- **Ce qui peut fuir des contextes synthétiques** : les trajectoires de facteurs externes et les
-  covariables statiques d'entités rééchantillonnées. La fiche d'environnement le dit.
-- **Pseudonymisé n'est pas anonymisé.** Une évaluation du risque de réidentification reste
-  nécessaire avant toute sortie de lignes.
+Ordre des étapes dans `prepare`, toutes exécutées chez le propriétaire des données :
+
+1. **Identifiants directs** (courriels, téléphones, IBAN, NIR, IP, noms, adresses) : détectés
+   par nom de colonne ou par valeur, puis supprimés. Si une telle colonne sert de variable, la
+   construction s'arrête (échec fermé).
+2. **Pseudonymisation** : identifiants et entité en jetons HMAC-SHA256, sous une clé lue dans
+   `CAUSALTWIN_KEY` (au moins 32 octets), jamais écrite. La clé publique de démonstration n'est
+   acceptée que si la spec déclare `privacy.synthetic_data: true`.
+3. **Petites cellules** : les catégories de moins de `k_min` lignes sont fusionnées.
+4. **Libellés de catégories** (`alias_categories`) : remplacés par `region_1`, `region_2`… dans
+   un ordre fixé par la clé, ni alphabétique ni par fréquence.
+5. **Minimisation** : la table préparée ne garde que l'entité, le temps, les variables du modèle
+   et les colonnes des expériences.
+6. **Masquage des grandeurs** (`mask`) : une variable sensible (chiffre d'affaires, volumes,
+   prix) est ramenée à un indice, moyenne |x| = 100. Le facteur est appliqué de façon cohérente
+   aux données, aux niveaux, bornes, défauts et coûts des leviers, aux a priori
+   (× a_cible / a_source), aux niveaux des expériences et aux poids de l'objectif (÷ Π a), si
+   bien que la récompense garde sa valeur. `normalize_reward` la ramène aussi à un indice. Le
+   masquage est une mise à l'échelle sans décalage : un décalage casserait les termes produits de
+   l'objectif (prix × demande).
+7. **Décalage des dates** (`shift_periods`) : les étiquettes de période sont décalées d'un
+   multiple de 7 jours tiré de la clé (`weekday`, jusqu'à deux ans) ou d'un multiple de 364 jours
+   (`season`). Le jour de semaine, ou la saison, est conservé.
+8. **Noms publics** (`aliases`, `public_name`) : les noms internes de colonnes, d'expériences et
+   du jumeau sont remplacés partout ; la spec publique ne contient plus la table de
+   correspondance ni les chemins de fichiers.
+
+Ce qui reste dans l'enclave : `prepared/` (table minimisée) et `private/owner_lookup.json`
+(correspondances des alias, facteurs de masquage, décalage), pour que le propriétaire puisse
+retraduire les résultats. Ces deux répertoires ne doivent jamais être partagés.
+
+**Audit des exports, avant toute écriture** (`audit.py`) :
+
+- toutes les chaînes de tous les enregistrements (clés comprises) sont fouillées : identifiants
+  bruts, libellés bruts des catégories aliasées, noms internes remplacés, motifs d'identifiants
+  directs ;
+- distance au plus proche enregistrement réel (DCR) des lignes synthétiques affichées, sur
+  variables standardisées : une part de copies exactes au-delà de `max_copy_share` (et de deux
+  fois la part de doublons des données réelles) fait échouer l'export ;
+- en cas d'échec, rien n'est écrit dans `export/` ; le rapport va dans
+  `privacy_audit_failed.json`, sans jamais répéter la valeur trouvée (empreinte seulement).
+
+**Liste des prérequis** (`prerequisites.json`, fiche d'environnement) : clé, recherche
+d'identifiants, pseudonymisation, minimisation, remplacement des données sensibles, permission de
+sortie de lignes, ancrage historique borné (`max_anchor`, 0,5 par défaut sans permission de
+lignes), relecture du graphe, audit. Un « fail » arrête l'export et le serveur.
+
+**Pseudonymisé n'est pas anonymisé.** Les contextes synthétiques réutilisent des trajectoires de
+facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exogènes réels. Une
+évaluation du risque de réidentification reste nécessaire avant toute sortie de lignes.
 
 ## Limites (à lire avant tout usage)
 
@@ -297,6 +467,14 @@ Autres résultats, vérifiés par les tests :
 - **Contrefactuels binaires** : ils supposent la monotonie.
 - **Tolérances des questions d'intervention** : heuristiques (10 % ou 5 % de l'écart-type du
   résultat), pas des intervalles de confiance.
+- **Scénarios et expériences virtuelles** : ils extrapolent la structure ajustée. Hors du
+  support observé (voir le rapport d'ancrage), leurs réponses valent ce que vaut le modèle
+  linéaire.
+- **Raisonnements SFT programmatiques** : courts et exacts, mais stéréotypés ; ils enseignent la
+  structure du raisonnement causal, pas un style.
+- **Audit** : recherche de jetons exacts (les identifiants numériques de moins de 6 chiffres et
+  les chaînes de moins de 3 caractères sont ignorés et comptés) et DCR ; ce n'est pas une preuve
+  de confidentialité différentielle.
 - **Démonstrations entièrement synthétiques** ; aucune validation sur données d'entreprise
   réelles.
 
@@ -306,13 +484,19 @@ Autres résultats, vérifiés par les tests :
 |---|---|
 | `table.py` | connecteurs, typage, jointures externes, empreintes |
 | `spec.py` | spécification, validation, JSON/YAML, brouillon `infer_spec` |
-| `privacy.py` | HMAC, détection d'identifiants, petites cellules |
+| `privacy.py` | HMAC, détection d'identifiants, petites cellules, alias, masquage, décalage des dates |
+| `audit.py` | audit des exports (jetons, motifs, DCR), liste des prérequis |
 | `panel.py` | grille entité × période |
 | `scm.py` | équations, identification, calibration expérimentale, abduction, simulation, comportement observé |
-| `env.py` | `TwinEnv`, modes `replay` et `augmented`, interface texte |
+| `env.py` | `TwinEnv`, modes `replay` et `augmented`, ancrage, scénarios, incertitude épistémique, interface texte |
+| `augment.py` | rapport d'ancrage, expériences virtuelles, transitions contrefactuelles |
+| `agentic.py` | schéma d'outil, appels d'outils, épisodes multi-tours, planificateur expert |
+| `formats.py` | SFT, RFT et correcteur, DPO, découpages, canari, notation |
+| `versioning.py` | versions, lignée, dérive |
+| `server.py` | serveur HTTP d'environnement |
 | `protocol.py` | contrat `Simulator`, retours contrefactuels génériques |
 | `validate.py` | validation temporelle, réfutations, expérience contre observation |
-| `export.py` | jeux de post-entraînement, fiche d'environnement, manifeste |
+| `export.py` | jeux de post-entraînement, scénarios, morceaux parallèles, fiche d'environnement, manifeste |
 | `pipeline.py`, `__main__.py` | chaîne et ligne de commande |
 | `demo.py` | données synthétiques à vérité connue |
 | `adapters/hospital.py` | le jumeau hospitalier comme domaine |
