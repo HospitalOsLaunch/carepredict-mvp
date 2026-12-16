@@ -9,6 +9,8 @@ The demos test the chain where the answer is known. No real data are involved.
   - Managers run promotions when they expect a local surge, a shock that is not observed
     (declared latent). The observational promotion effect is therefore biased upward.
   - A randomized promotion test in some stores identifies the true effect, +8.
+- `retail_ops`: the retail data operated through simulated systems (ERP, CRM, stock,
+  ledger) sharing the twin's state; see `retail_ops`.
 - `churn`: SaaS accounts, one row per account (cross-section).
   - Customer success offers a discount to low-usage accounts, which churn more. The raw
     association between discount and churn is positive, while the causal effect is
@@ -370,4 +372,72 @@ def churn(directory: Path, seed: int = 0, accounts: int = 3000) -> dict[str, Any
     return {"truth": CHURN_TRUTH, "spec": directory / "spec.json"}
 
 
-DOMAINS: dict[str, Callable[..., dict[str, Any]]] = {"retail": retail, "churn": churn}
+def retail_ops(directory: Path, seed: int = 0, stores: int = 30, days: int = 182) -> dict[str, Any]:
+    """The retail data operated through enterprise systems sharing the twin's state.
+
+    - ERP owns the price list, CRM owns promotions (lever dynamics as in `retail`).
+    - The stock holds what is sold: sales are min(demand, on hand). Goods are bought at 6 €
+      per unit when ordered (50, 100 or 150 units, delivered two days later, 30 € per order,
+      300 units at most), unsold units are valued at cost at the end, holding costs 0.20 € per
+      unit and day. A stock-out freezes promotions for two days.
+    - The objective becomes revenue on sales: the purchase cost moves to the orders.
+    - The proxy rule `rupture` of `retail` is gone: stock-outs now come from the stock itself.
+    """
+    out = retail(directory, seed=seed, stores=stores, days=days)
+    path = directory / "spec.json"
+    spec = json.loads(path.read_text())
+    spec["name"] = "retail_ops_demo"
+    spec["description"] = (
+        "Magasins × jours opérés par des systèmes : ERP (prix), CRM (promotions), stock "
+        "(commandes, ruptures) et comptabilité (synthétique)"
+    )
+    for v in spec["variables"]:
+        if v["name"] == "demand":
+            v["description"] = "demande du jour (les ventes sont plafonnées par le stock)"
+    spec["objective"] = {
+        "description": "chiffre d'affaires : prix × ventes ; achats, stockage et promotions "
+        "en charges",
+        "terms": [{"variables": ["price", "demand"], "weight": 1.0}],
+    }
+    spec["dynamics"]["rules"] = []
+    spec["systems"] = [
+        {
+            "name": "erp",
+            "type": "levers",
+            "description": "tarifs",
+            "levers": ["price"],
+        },
+        {
+            "name": "crm",
+            "type": "levers",
+            "description": "campagnes",
+            "levers": ["promo"],
+        },
+        {
+            "name": "stock",
+            "type": "inventory",
+            "description": "entrepôt du magasin",
+            "consumes": "demand",
+            "order": "commande",
+            "order_levels": [0, 50, 100, 150],
+            "lead_time": 2,
+            "initial": 100,
+            "capacity": 300,
+            "unit_cost": 6,
+            "order_cost": 30,
+            "holding_cost": 0.2,
+            "stockout_lock": ["promo"],
+            "stockout_duration": 2,
+            "stockout_message": "promotions suspendues pendant le réassort",
+        },
+        {"name": "finance", "type": "ledger", "description": "comptabilité"},
+    ]
+    path.write_text(json.dumps(spec, indent=2, ensure_ascii=False))
+    return {**out, "spec": path}
+
+
+DOMAINS: dict[str, Callable[..., dict[str, Any]]] = {
+    "retail": retail,
+    "churn": churn,
+    "retail_ops": retail_ops,
+}

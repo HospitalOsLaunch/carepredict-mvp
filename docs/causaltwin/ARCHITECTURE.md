@@ -21,7 +21,7 @@ piliers :
 
 | Pilier | Couvert | Manque |
 |---|---|---|
-| 1. Causalité et effets différés | modèle structurel identifié sur les données (expérience, ajustement, a priori) ; effets retardés (`lag`) ; file d'événements déterministe, délais de mise en œuvre, coûts de changement, irréversibilité avec engagement, règles différées avec alerte, réparation à temps, gel de leviers, imputation en fin d'horizon ; anticipation budgétée (`dynamics.py`) | un seul système : pas de propagation d'état entre logiciels simulés ; règles déclarées, pas apprises ; pas de stocks ni d'états accumulés hors des équations |
+| 1. Causalité et effets différés | modèle structurel identifié sur les données (expérience, ajustement, a priori) ; effets retardés (`lag`) ; file d'événements déterministe, délais de mise en œuvre, coûts de changement, irréversibilité avec engagement, règles différées avec alerte, réparation à temps, gel de leviers, imputation en fin d'horizon ; anticipation budgétée (`dynamics.py`) ; plusieurs systèmes simulés sur l'état du jumeau : ERP et CRM portent les leviers, un stock plafonne les ventes, livre avec délai et gèle des leviers en rupture, une comptabilité tient les comptes, outils par système (`systems.py`) | règles et paramètres des systèmes déclarés, pas appris ; les systèmes ne rétroagissent pas sur les équations du jumeau (une rupture ne décourage pas la demande suivante) ; pas de connecteur vers de vrais logiciels |
 | 2. Gouvernance | — | rôles et permissions, approbations, personnages non joueurs |
 | 3. Multi-agents, observabilité partielle | observabilité partielle pour un agent : confondeurs latents, règles cachées découvertes par leurs conséquences | plusieurs agents, objectifs en conflit, communication |
 | 4. Correcteurs et jalons | correcteur RFT à crédit partiel ; retour contrefactuel exact de chaque action sous nombres aléatoires communs (attribution du mérite) ; journal d'événements par épisode | invariants déclaratifs (« jamais d'action irréversible sans anticipation », « jamais de rupture ») et jalons notés sur le journal |
@@ -43,9 +43,11 @@ le serveur HTTP sont les points de branchement.
 
 1. **Fait** : file d'événements, délais, irréversibilité, règles différées, anticipation
    (`dynamics.py`, section `dynamics` de la spec).
-2. **Applications simulées** : plusieurs systèmes (ERP, CRM, stock) partageant l'état du jumeau,
-   chacun avec ses outils ; une décision passe par l'outil d'un système et se propage aux autres
-   par la file d'événements.
+2. **Fait** : applications simulées (`systems.py`, section `systems` de la spec). ERP, CRM,
+   stock et comptabilité partagent l'état du jumeau, chacun avec ses outils ; une décision passe
+   par le système qui la porte et se propage aux autres (campagne → demande → stock → rupture →
+   CRM gelé → comptes). Reste : rétroaction des systèmes sur le jumeau, paramètres appris des
+   journaux de commandes quand ils existent.
 3. **Gouvernance** : rôles et permissions sur les outils, approbations avec délai et refus,
    personnages non joueurs à comportement appris des données quand elles existent.
 4. **Invariants et jalons** : une section de spec déclarative, évaluée sur le journal d'événements,
@@ -57,8 +59,9 @@ le serveur HTTP sont les points de branchement.
 
 - `evaluate` : l'inférence causale question par question (associations, interventions,
   contrefactuels, décisions à un pas) contre les lignes de base et le plafond du contexte.
-- `episodes` : la conduite d'épisodes entiers avec la couche d'événements, contre des politiques
-  de référence sur les mêmes graines, avec un regret exact par décision ; avec ou sans les effets
-  identifiés donnés au modèle.
+- `episodes` : la conduite d'épisodes entiers avec la couche d'événements et, quand la spec en
+  déclare, les systèmes (commandes, ruptures, comptes), contre des politiques de référence sur
+  les mêmes graines, avec un regret exact par décision ; avec ou sans les effets identifiés
+  donnés au modèle.
 
 Ni l'une ni l'autre ne mesure encore la gouvernance ni le travail à plusieurs agents.

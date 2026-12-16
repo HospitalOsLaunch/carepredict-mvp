@@ -87,11 +87,11 @@ WORDS = {
         "commit_n": "reste {n} période(s) une fois appliqué",
         "previews": "Simulations d'anticipation restantes",
         "preview_cost": "coût unitaire",
-        "applied": "{lever} = {value} est maintenant appliqué",
+        "applied": "{lever} = {value} désormais appliqué",
         "warning": "alerte : {name} attendu dans {n} période(s)",
         "averted": "{name} évité",
-        "blocked": "{lever} = {value} annulé : le levier est engagé",
-        "frozen_now": "{lever} est gelé, de nouveau libre à la période {when} ({why})",
+        "blocked": "{lever} = {value} annulé : levier engagé",
+        "frozen_now": "{lever} gelé, de nouveau libre à la période {when} ({why})",
         "rule": "si {variable} {op} {threshold} : {name} après {n} période(s)",
         "rule_cost": "coût {c}",
         "rule_lock": "gèle {levers} pendant {n} période(s)",
@@ -144,11 +144,16 @@ class EventTwinEnv(TwinEnv):
         self.dynamics = self.spec.dynamics
         self.lever_dynamics = {d.lever: d for d in self.dynamics.levers}
         self.rules = {r.name: r for r in self.dynamics.rules}
-        self.defaults = {a: self._snap(a, self.twin.default_level(a)) for a in self.actions}
+        self.defaults = {a: self._snap(a, self._default_level(a)) for a in self.actions}
+        self.momentary = set(self.operational_defaults)  # flows, decided anew each period
 
     def plain(self) -> TwinEnv:
         view = TwinEnv.__new__(TwinEnv)
         view.__dict__.update(self.__dict__)
+        view.actions = view.causal_actions
+        view.levels = {a: self.levels[a] for a in self.causal_actions}
+        view.action_table = view.world_table
+        view.operational_defaults = {}
         return view
 
     def info(self) -> dict[str, Any]:
@@ -239,10 +244,14 @@ class EventTwinEnv(TwinEnv):
                 s.target[a] = v
                 due = t + self._delay(a)
                 self._push(s, due, APPLY, a, v)
-                s.log.append({"t": t, "kind": "decided", "name": a, "value": _num(v), "due": due})
+                if a not in self.momentary:
+                    entry = {"t": t, "kind": "decided", "name": a, "value": _num(v), "due": due}
+                    s.log.append(entry)
         self._process(s, t)  # changes without lead time
         cost, s.cost_due = s.cost_due, 0.0
         reward = super().step(s, self.action_index(s.applied))
+        for a in self.momentary:  # an order is placed once; keeping means not ordering again
+            s.target[a] = s.applied[a] = self.defaults[a]
         self._check_rules(s, t)
         if self.done(s):
             cost += self._settle(s)
@@ -315,7 +324,8 @@ class EventTwinEnv(TwinEnv):
             return
         s.applied[lever] = value
         d = self.lever_dynamics.get(lever)
-        s.log.append({"t": t, "kind": "applied", "name": lever, "value": _num(value)})
+        if lever not in self.momentary:
+            s.log.append({"t": t, "kind": "applied", "name": lever, "value": _num(value)})
         if d is None:
             return
         s.cost_due += d.switch_cost
@@ -492,7 +502,8 @@ def forecast(
     env: TwinEnv, state: EnvState, action: int, horizon: int, samples: int
 ) -> tuple[list[float], dict[str, float]]:
     """Returns of `action` then "change nothing" over `horizon` periods on `samples` forecast
-    branches, and the rate of each event in them. Costs already due at `state` are left out."""
+    branches (terminal value included), and the rate of each event in them. Costs already due
+    at `state` are left out."""
     returns: list[float] = []
     counts: dict[str, int] = {}
     for k in range(samples):
@@ -506,7 +517,7 @@ def forecast(
         while not env.done(branch) and n < horizon:
             total += env.step(branch, env.default_action(branch))
             n += 1
-        returns.append(total)
+        returns.append(total + env.terminal_value(branch))
         if isinstance(branch, EventState):
             for e in branch.log[start:]:
                 if e["kind"] in ("fired", "charged_at_end"):

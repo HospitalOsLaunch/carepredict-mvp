@@ -110,7 +110,7 @@ def test_model_agent_previews_refusals_and_fallback(
     assert "promo → demand" in seen[0][0]["content"]  # disclosed effects
     assert second["fallback"] and len(second["refusals"]) == 2
     assert "gelé" in second["refusals"][0]
-    assert "refusée : promo est gelé" in seen[3][1]["content"]
+    assert "refusée : promo gelé" in seen[3][1]["content"]
     assert second["action"] == '{"promo": 1, "price": 11}'  # kept
     assert record["events"]["preview"] == 1
     assert "Périodes récentes" in seen[2][1]["content"]

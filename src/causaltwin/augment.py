@@ -47,7 +47,7 @@ def _lag1(x: NDArray[np.float64], length: int) -> float | None:
 
 def anchoring_report(env: TwinEnv, episodes: int = 32, seed: int = 0) -> dict[str, Any]:
     """Augmented episodes under the observed behaviour, compared with the real panel."""
-    names = [*env.actions, *env.twin.order]
+    names = [*env.causal_actions, *env.twin.order]
     synth: dict[str, list[NDArray[np.float64]]] = {n: [] for n in names}
     rng = np.random.default_rng(seed)
     for _ in range(episodes):

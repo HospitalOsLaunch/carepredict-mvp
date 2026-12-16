@@ -35,7 +35,7 @@ import copy
 import itertools
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -162,14 +162,17 @@ class TwinEnv:
             )
         self._abducted = twin.abduct(panel, np.random.default_rng(seed))
         self._cov_names, self._cov = twin.residual_covariance(panel)
-        self.actions = self.spec.names("action")
-        self.levels = {a: self._levels(a) for a in self.actions}
-        grid = list(itertools.product(*(self.levels[a] for a in self.actions)))
-        if len(grid) > MAX_ACTIONS:
-            raise ValueError(f"{len(grid)} action combinations: declare fewer action levels")
-        default = tuple(self._snap(a, twin.default_level(a)) for a in self.actions)
-        grid.sort(key=lambda combo: combo != default)  # index 0 = change nothing
-        self.action_table = [dict(zip(self.actions, combo, strict=True)) for combo in grid]
+        # causal levers are variables of the twin; operational levers (an order quantity...)
+        # belong to the systems around it (systems.py) and never enter the equations
+        self.causal_actions = self.spec.names("action")
+        self._causal = set(self.causal_actions)
+        operational = self._operational_levers()
+        self.operational_defaults = {k: d for k, (_, d) in operational.items()}
+        self.actions = (*self.causal_actions, *operational)
+        self.levels = {a: self._levels(a) for a in self.causal_actions}
+        self.levels.update({k: levels for k, (levels, _) in operational.items()})
+        self.action_table = self._grid(self.actions)
+        self.world_table = self._grid(self.causal_actions)
         self.scenario_effects = self._scenario_effects()
         self._jitter_sd = {
             v.name: float(np.nanstd(panel.values[v.name]))
@@ -216,6 +219,41 @@ class TwinEnv:
         qs = np.unique(np.round(np.quantile(x, [0.1, 0.3, 0.5, 0.7, 0.9]), 6))
         return tuple(float(q) for q in qs)
 
+    def _grid(self, names: Sequence[str]) -> list[dict[str, float]]:
+        grid = list(itertools.product(*(self.levels[a] for a in names)))
+        if len(grid) > MAX_ACTIONS:
+            raise ValueError(f"{len(grid)} action combinations: declare fewer action levels")
+        default = tuple(self._snap(a, self._default_level(a)) for a in names)
+        grid.sort(key=lambda combo: combo != default)  # index 0 = change nothing
+        return [dict(zip(names, combo, strict=True)) for combo in grid]
+
+    def _operational_levers(self) -> dict[str, tuple[tuple[float, ...], float]]:
+        """Levers outside the twin: name -> (levels, default). None here."""
+        return {}
+
+    def _default_level(self, action: str) -> float:
+        if action in self.operational_defaults:
+            return self.operational_defaults[action]
+        return self.twin.default_level(action)
+
+    def lever_description(self, action: str) -> str:
+        """Description of a lever for tool schemas."""
+        var = self.spec.variable(action)
+        return (var.description or action) + (f" ({var.unit})" if var.unit else "")
+
+    def terminal_value(self, state: EnvState) -> float:
+        """Value left at the end of a truncated window (none in a plain twin)."""
+        return 0.0
+
+    def objective_text(self, lang: str | None = None) -> str:
+        """The reward in one sentence, for instructions."""
+        terms = " + ".join(
+            f"{t.weight:g}·{'×'.join(t.variables)}" for t in self.spec.objective.terms
+        )
+        if (lang or self.lang) == "fr":
+            return f"Objectif par période : {terms}, moins le coût des leviers."
+        return f"Objective per period: {terms}, minus lever costs."
+
     def _snap(self, action: str, value: float) -> float:
         levels = np.asarray(self.levels[action])
         return float(levels[int(np.argmin(np.abs(levels - value)))])
@@ -227,7 +265,7 @@ class TwinEnv:
         or its default level."""
         fill = base or {}
         target = {
-            a: self._snap(a, float(levels.get(a, fill.get(a, self.twin.default_level(a)))))
+            a: self._snap(a, float(levels.get(a, fill.get(a, self._default_level(a)))))
             for a in self.actions
         }
         for i, combo in enumerate(self.action_table):
@@ -248,7 +286,7 @@ class TwinEnv:
         """The logged action (replay mode) or a draw from the observed behaviour
         (augmented mode), snapped to the grid."""
         if self.mode == "replay":
-            logged = {a: float(state.values[a][0, state.t]) for a in self.actions}
+            logged = {a: float(state.values[a][0, state.t]) for a in self.causal_actions}
         else:
             drawn = self.twin.sample_actions(state.values, state.t, state.policy_rng)
             logged = {a: float(v[0]) for a, v in drawn.items()}
@@ -433,18 +471,29 @@ class TwinEnv:
         t = state.t
         levels = self.action_table[action]
         for a, v in levels.items():
-            state.values[a][0, t] = v
+            if a in self._causal:
+                state.values[a][0, t] = v
         effects = {**state.effects, **self.fixed_effects}
         probabilities: dict[str, NDArray[np.float64]] = {}
         self.twin.step(
             state.values, state.noise, t, state.rng, effects or None, self.post, probabilities
         )
         expected = probabilities if self.expected_binary_reward else {}
-        reward = self.reward(state.values, t, levels, expected)
+        reward = self._step_reward(state, t, levels, expected)
         state.t += 1
         state.total += reward
         self._prepare(state)
         return reward
+
+    def _step_reward(
+        self,
+        state: EnvState,
+        t: int,
+        levels: Mapping[str, float],
+        expected: Mapping[str, NDArray[np.float64]],
+    ) -> float:
+        """Reward of period t once the twin has realized it (systems.py adds its accounts)."""
+        return self.reward(state.values, t, levels, expected)
 
     def reward(
         self,
@@ -465,6 +514,8 @@ class TwinEnv:
                     prod *= float(np.nan_to_num(values[name][0, t]))
             total += prod
         for a, v in levels.items():
+            if a not in self._causal:
+                continue
             var = self.spec.variable(a)
             if var.cost:
                 total -= var.cost * abs(v - self.twin.default_level(a))
@@ -479,7 +530,7 @@ class TwinEnv:
         }
         for name in self.pre:
             obs[name] = _num(float(state.values[name][0, t]))
-        for name in (*self.post, *self.actions):
+        for name in (*self.post, *self.causal_actions):
             obs[f"{name}[t-1]"] = _num(float(state.values[name][0, t - 1])) if t > 0 else None
         for name in self.spec.names("exogenous", "covariate"):
             obs[name] = self._display(name, float(state.values[name][0, t]))
@@ -511,7 +562,7 @@ class TwinEnv:
         lines.append(f"{words['entity']}: {state.entity} · {words['period']}: {period}")
         shown = [(n, 0) for n in self.pre]
         if state.t > 0:
-            shown += [(n, 1) for n in (*self.post, *self.actions)]
+            shown += [(n, 1) for n in (*self.post, *self.causal_actions)]
         if shown:
             lines.append(f"{words['state']}:")
         for name, back in shown:

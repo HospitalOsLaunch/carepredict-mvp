@@ -8,6 +8,9 @@
     POST /preview {"session", "action" | "tool_call" | "action_index", "steps"}
                                        -> projected return and event rates (event layer only,
                                           within the episode's look-ahead budget)
+    POST /tool   {"session", "name", "arguments"}
+                                       -> per-system tools (systems layer only): read a
+                                          system, stage a decision, or `end_period`
     POST /close  {"session"}
 
 `action` is the agent's text (a JSON object of levers, or an index); `tool_call` is a
@@ -34,6 +37,7 @@ from typing import Any
 from .agentic import parse_tool_call, tool_schema
 from .dynamics import EventTwinEnv
 from .env import EnvState, TwinEnv
+from .systems import SystemsEnv, ToolSession, system_tools
 
 STATUS = "PROTOTYPE_UNVALIDATED"
 MAX_BODY = 1 << 20
@@ -51,15 +55,17 @@ class EnvService:
         self.default = envs[0].scenario_name
         self.max_sessions, self.ttl = max_sessions, ttl
         self.sessions: dict[str, tuple[str, EnvState, float]] = {}
+        self.staged: dict[str, dict[str, float]] = {}  # per session, decisions staged by /tool
         self.lock = threading.Lock()
 
     def _expire(self, now: float) -> None:
         for sid in [s for s, (_, _, seen) in self.sessions.items() if now - seen > self.ttl]:
             del self.sessions[sid]
+            self.staged.pop(sid, None)
 
     def spec(self) -> dict[str, Any]:
         env = self.envs[self.default]
-        return {
+        out = {
             "domain": env.name,
             "status": STATUS,
             "actions": [env.action_label(a) for a in range(len(env.action_table))],
@@ -68,6 +74,9 @@ class EnvService:
             "scenarios": sorted(self.envs),
             "generation": env.info(),
         }
+        if isinstance(env, SystemsEnv):
+            out["system_tools"] = system_tools(env)
+        return out
 
     def handle(self, method: str, path: str, body: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
         try:
@@ -114,7 +123,17 @@ class EnvService:
             env = self.envs[scenario]
             if path == "/close":
                 del self.sessions[sid]
+                self.staged.pop(sid, None)
                 return 200, {"closed": sid, "total": state.total}
+            if path == "/tool":
+                if not isinstance(env, SystemsEnv):
+                    return 404, {"error": "this environment has no systems"}
+                session = ToolSession(env, state, self.staged.setdefault(sid, {}))
+                result = session.call(str(body["name"]), body.get("arguments"))
+                self.sessions[sid] = (scenario, state, now)
+                if "reward" in result:
+                    result["total"] = state.total
+                return 200, result
             if path not in ("/step", "/preview"):
                 return 404, {"error": f"no route {method} {path}"}
             if env.done(state):
@@ -135,6 +154,7 @@ class EnvService:
                 self.sessions[sid] = (scenario, state, now)
                 return 200, result
             reward = env.step(state, action)
+            self.staged.pop(sid, None)
             self.sessions[sid] = (scenario, state, now)
             done = env.done(state)
             return 200, {

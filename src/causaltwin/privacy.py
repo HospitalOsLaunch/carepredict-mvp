@@ -354,6 +354,20 @@ def mask_spec(
         ),
         preview_cost=d.preview_cost * reward,
     )
+    systems = []
+    for x in spec.systems:
+        k = a(x.consumes) if x.type == "inventory" else 1.0
+        systems.append(
+            replace(
+                x,
+                order_levels=tuple(v * k for v in x.order_levels),
+                initial=x.initial * k,
+                capacity=None if x.capacity is None else x.capacity * k,
+                unit_cost=x.unit_cost * reward / k,
+                order_cost=x.order_cost * reward,
+                holding_cost=x.holding_cost * reward / k,
+            )
+        )
     out = replace(
         spec,
         variables=tuple(variables),
@@ -362,6 +376,7 @@ def mask_spec(
         experiments=tuple(experiments),
         scenarios=tuple(scenarios),
         dynamics=dynamics,
+        systems=tuple(systems),
     )
     return out.validate(), reward
 
@@ -448,6 +463,17 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
             for x in d.rules
         ),
     )
+    systems = tuple(
+        replace(
+            x,
+            description=text(x.description),
+            levers=tuple(r(n) for n in x.levers),
+            consumes=r(x.consumes) if x.consumes else "",
+            stockout_lock=tuple(r(n) for n in x.stockout_lock),
+            stockout_message=text(x.stockout_message),
+        )
+        for x in spec.systems
+    )
     privacy = replace(
         p,
         identifiers=tuple(r(n) for n in p.identifiers),
@@ -471,6 +497,7 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
         experiments=experiments,
         scenarios=scenarios,
         dynamics=dynamics,
+        systems=systems,
         time=r(spec.time),
         entity=r(spec.entity),
         privacy=privacy,

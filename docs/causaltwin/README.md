@@ -38,6 +38,7 @@ PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-retail --domain retai
 ```bash
 # démonstration SaaS : attrition, coupe transversale
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-churn --domain churn
+PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-ops --domain retail_ops --lang fr
 ```
 
 Sur ses propres données, il faut cinq étapes.
@@ -318,6 +319,84 @@ promotion engagée quand la demande frôle le seuil.
 Où se situe cette couche parmi les briques d'un environnement d'entreprise complet :
 [`ARCHITECTURE.md`](ARCHITECTURE.md).
 
+## Systèmes simulés : ERP, CRM, stock, comptabilité
+
+Section `systems` de la spec, facultative (elle demande une colonne de temps). Quand elle est
+présente, `make_envs` construit un `SystemsEnv` (`systems.py`), qui étend la couche
+d'événements. Le jumeau répond à « que fait le marché ? » (demande, attrition) ; les systèmes
+répondent à « que fait l'entreprise de cette demande ? », dans des logiciels que l'agent opère.
+
+| Type | Paramètres | Rôle |
+|---|---|---|
+| `levers` | `levers` | porte des leviers causaux (tarifs dans un ERP, campagnes dans un CRM) ; une décision passe par le système qui la porte et atteint le jumeau avec les délais et engagements de la couche d'événements |
+| `inventory` | `consumes`, `order`, `order_levels`, `lead_time`, `initial`, `capacity`, `unit_cost`, `order_cost`, `holding_cost`, `salvage`, `stockout_lock`, `stockout_duration`, `stockout_message` | un stock consommé par une variable de résultat : ventes = min(demande, stock), le reste est perdu ; les commandes arrivent après `lead_time`, dans la limite de `capacity` (le surplus est refusé et signalé) ; une rupture gèle des leviers d'autres systèmes et prévient l'agent |
+| `ledger` | — | les comptes de chaque période : objectif sur les ventes, coûts d'actions, commandes, stockage, objectif perdu en rupture, événements, net ; valorisation du stock restant en fin d'épisode |
+
+- **Propagation entre systèmes** par l'état partagé et la file d'événements : une campagne du
+  CRM fait monter la demande du jumeau, la demande vide le stock, la rupture gèle le CRM et
+  apparaît dans la comptabilité comme objectif perdu.
+- **Le jumeau ne change pas** : la demande reste celle du marché (ses effets retardés compris) ;
+  seuls les ventes et les comptes dépendent des systèmes. L'objectif est calculé sur les ventes ;
+  commandes (`order_cost` par commande, `unit_cost` par unité) et stockage (`holding_cost` par
+  unité et période) sont des charges au fil de l'eau ; le stock restant (en main et en transit)
+  est valorisé au coût unitaire à la fin de l'épisode (`salvage`).
+- **Fenêtres tronquées** : un retour sur quelques périodes (retours contrefactuels, anticipation,
+  planificateurs) ajoute la valeur du stock laissé à la fin de la fenêtre, comme la fin
+  d'épisode (`terminal_value`). Sans elle, une fenêtre courte compte ce que coûte une commande et
+  jamais ce qu'elle achète. La fenêtre doit aussi couvrir le délai de livraison + 1, sinon le
+  bénéfice d'une commande tombe hors de la fenêtre : `episodes` avertit quand l'horizon ne couvre
+  pas le plus long délai.
+- **Leviers opérationnels** : la quantité commandée entre dans la grille des décisions mais n'est
+  pas une variable du jumeau. Elle est momentanée (« ne rien changer » = ne rien commander), absente
+  des équations, des questions causales et des expériences virtuelles (`plain()`). Faute de
+  commandes dans les données, la politique de référence `behaviour` commande selon une règle :
+  remonter la position (stock en main et en transit) jusqu'à 1,2 × demande moyenne × (délai + 1).
+- **Deux interfaces** : une décision par période (tous les leviers à la fois ; l'outil
+  `set_levers` indique le système de chaque levier) ou des **outils par système**
+  (`system_tools`, `ToolSession`, `POST /tool`) : `<système>_view` (état du système),
+  `<système>_set` (préparer de nouveaux niveaux dans le système qui porte les leviers),
+  `<système>_order` (préparer une commande), puis `end_period` applique ce qui a été préparé ; un
+  levier non préparé garde sa décision, sans commande préparée rien n'est commandé. Un levier
+  qu'un système ne porte pas, un niveau non proposé ou un levier gelé sont refusés avec leur
+  motif.
+- **Ce que voit l'agent** : un bloc « Systèmes » dans le rendu (leviers en vigueur et changements
+  en cours, stock, livraisons attendues, dernière période, conditions de commande, comptes) et la
+  même information structurée dans `observe()["systems"]`.
+- **Confidentialité** : quantités (stock initial, capacité, niveaux de commande) masquées avec la
+  variable consommée, coûts suivant le facteur de récompense ; leviers, variable consommée et
+  leviers gelés renommés ; alias substitués dans les descriptions et les messages. Les noms des
+  systèmes et du levier de commande sont affichés tels quels : n'y mettez pas de nom interne.
+
+Démo `retail_ops` : les données du commerce opérées par un ERP (prix), un CRM (promotions), un
+stock (commandes de 50, 100 ou 150 unités achetées 6 € l'unité, livrées en 2 jours, 30 € par
+commande, 300 unités au plus, stockage 0,20 € par unité et jour, rupture : promotions gelées
+2 jours) et une comptabilité. L'objectif devient le chiffre d'affaires sur les ventes ; l'achat
+passe dans les commandes. La règle « rupture » de `retail`, qui imitait un stock, disparaît :
+les ruptures viennent du stock lui-même.
+
+Références (graine 0, 30 épisodes de 14 jours, horizon 3, 8 branches) :
+
+| Politique | Retour moyen [IC 95 %] | Score normalisé | Regret par décision | Ruptures / épisode | Commandes / épisode |
+|---|---|---|---|---|---|
+| ne rien changer | 978 [976 ; 981] | 0 | 92 | 11,3 | 0 |
+| politique observée (réassort par règle) | 1 836 [1 740 ; 1 928] | 0,50 | 120 | 1,4 | 11,3 |
+| aléatoire | 67 [−426 ; 537] | −0,53 | 240 | 0,6 | 10,2 |
+| planificateur par prévision | 2 653 [2 494 ; 2 806] | 0,97 | 6,6 | 1,4 | 8,0 |
+| oracle | 2 711 [2 539 ; 2 870] | 1 | 0 | 1,7 | 8,0 |
+
+Lecture : sans commande, le stock initial s'épuise en trois jours et 11 jours sur 14 sont en
+rupture. La règle de réassort évite la plupart des ruptures, mais commande plus souvent
+(11,3 commandes contre 8,0) et garde les prix et promotions observés. Les planificateurs
+commandent moins souvent et subissent encore 1,4 à 1,7 rupture par épisode, réparties sur tout
+l'épisode : même l'oracle préfère une rupture ponctuelle à un stock de sécurité permanent. L'écart entre
+prévision et oracle (0,97) est plus grand que sur `retail` (0,99) : avec un stock, le bruit de la
+demande compte. Avec un horizon de 2, plus court que le délai + 1, l'oracle ne commande jamais
+et tombe à 754 [664 ; 849], sous « ne rien changer » : le regret et le score normalisé ne valent
+que pour un horizon qui couvre les délais (`episodes` l'écrit dans `report.json`, champ
+`settings.warnings`). Une exécution complète d'un modèle sur ces épisodes est estimée à
+630 appels et environ 41 USD (mêmes hypothèses que pour `retail`) ; aucun modèle n'a encore été
+mesuré.
+
 ## Augmentation ancrée dans l'historique
 
 L'objectif : enrichir l'apprentissage (plus d'états, de régimes et d'expériences que l'histoire
@@ -480,6 +559,24 @@ banc : tolérances tirées de l'erreur type de l'estimateur sur l'échantillon m
 grandes ou statistiques suffisantes, résultat d'expérience fourni dans le contexte quand l'effet
 n'est identifié que par expérience.
 
+**Reproduire ce jeu.** Les chiffres ci-dessus portent sur le jeu figé dont la concaténation des
+fichiers `export/lab/rft.*.jsonl` (commerce puis SaaS) a l'empreinte SHA-256 `82b81a5758cda724…`.
+Il se régénère à l'identique depuis le commit `26f9348` :
+
+```bash
+for d in retail churn; do
+  PYTHONPATH=src python -m causaltwin demo --domain $d --workdir runs/eval/$d --seed 101 \
+    --qa 12 --hints 60 --preferences 10 --trajectories 2 --virtual-experiments 4 \
+    --transitions 5 --episodes 2 --repeats 3
+done
+cat runs/eval/*/export/lab/rft.*.jsonl > runs/eval/items.jsonl
+```
+
+Depuis la couche d'événements (`8be6d3b`), la démo commerce déclare des règles de
+fonctionnement : la même commande donne les mêmes 175 items de questions, mais les 60 décisions du
+commerce affichent ces règles et leurs retours en tiennent compte (empreinte `201122ca190011c6…`).
+Pour comparer un modèle aux lignes de base ci-dessus, utiliser le jeu figé.
+
 ## Mesurer la conduite d'épisodes : `episodes`
 
 `evaluate` mesure l'inférence causale question par question. `causaltwin episodes` mesure la
@@ -559,7 +656,9 @@ par appel) ; aucun modèle n'a encore été mesuré.
 - **Serveur HTTP** (`serve`, bibliothèque standard) : `GET /health`, `GET /spec` (actions, schéma
   d'outil, objectif, scénarios), `POST /reset` (graine, scénario), `POST /step` (texte, appel
   d'outil ou indice ; un levier omis garde son niveau courant), `POST /preview` (anticipation,
-  couche d'événements seulement), `POST /close`. Sessions limitées en nombre et en durée, verrou, jeton
+  couche d'événements seulement), `POST /tool` (outils par système : lire un système, préparer
+  une décision dans le système qui la porte, `end_period` ; couche des systèmes seulement),
+  `POST /close`. Sessions limitées en nombre et en durée, verrou, jeton
   `Authorization: Bearer` si `CAUSALTWIN_SERVER_TOKEN` est défini, écoute sur 127.0.0.1 par défaut.
   Le serveur applique les mêmes prérequis que l'export (contextes synthétiques, ancrage borné).
 
@@ -679,9 +778,15 @@ facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exo
   0,35 sur les interventions et contrefactuels identifiables). Voir « Mesurer un modèle ».
 - **Couche d'événements** : règles à seuil sur une seule variable observée, périodes
   discrètes ; un événement coûte et gèle des leviers mais ne modifie pas les équations causales
-  (pas de stock ni d'état accumulé) ; l'anticipation suppose les facteurs externes connus. Les
+  (les stocks sont dans la couche des systèmes, pas dans le jumeau) ; l'anticipation suppose les
+  facteurs externes connus. Les
   règles sont déclarées, pas apprises des données. En rejeu, une histoire qui viole les règles
   (promotion retirée avant la fin de son engagement) est rendue faisable, donc s'en écarte.
+- **Couche des systèmes** : les systèmes ne modifient pas la demande du jumeau (une rupture ne
+  décourage pas les clients des périodes suivantes, la demande perdue est observée telle quelle,
+  sans censure) ; délais de livraison fixes, coûts linéaires, un stock par variable consommée ;
+  la politique de réassort de référence est une règle (« commander jusqu'au stock cible »), pas
+  un comportement appris des données, faute de commandes dans les données.
 - **Démonstrations entièrement synthétiques** ; aucune validation sur données d'entreprise
   réelles.
 
@@ -697,6 +802,7 @@ facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exo
 | `scm.py` | équations, identification, calibration expérimentale, abduction, simulation, comportement observé |
 | `env.py` | `TwinEnv`, modes `replay` et `augmented`, ancrage, scénarios, incertitude épistémique, interface texte |
 | `dynamics.py` | `EventTwinEnv` : file d'événements, délais, irréversibilité, règles différées, anticipation |
+| `systems.py` | `SystemsEnv` : ERP, CRM, stock et comptabilité sur l'état du jumeau, leviers opérationnels, outils par système (`ToolSession`) |
 | `augment.py` | rapport d'ancrage, expériences virtuelles, transitions contrefactuelles |
 | `agentic.py` | schéma d'outil, appels d'outils, épisodes multi-tours, planificateur expert |
 | `formats.py` | SFT, RFT et correcteur, DPO, découpages, canari, notation |

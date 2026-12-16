@@ -10,6 +10,9 @@ SDPO hints, preferences and trajectories once it implements it.
   so return differences between branches are counterfactual effects;
 - `render(state)` is what the student (the agent being trained) sees. Privileged
   information (counterfactual returns) never goes into it.
+
+Optionally, `terminal_value(state)` values what a truncated window leaves behind (stock
+bought but not yet sold, for instance); returns over a window add it at the window's end.
 """
 
 from __future__ import annotations
@@ -40,6 +43,12 @@ class Simulator(Protocol[S]):
     def default_action(self, state: S) -> int: ...
 
 
+def terminal_value(sim: Simulator[S], state: S) -> float:
+    """The simulator's `terminal_value(state)` if it has one, else 0."""
+    value = getattr(sim, "terminal_value", None)
+    return float(value(state)) if callable(value) else 0.0
+
+
 def rollout(
     sim: Simulator[S], state: S, policy: Callable[[S], int], steps: int | None = None
 ) -> float:
@@ -58,12 +67,13 @@ def counterfactual_returns(
     continuation: Callable[[S], int] | None = None,
 ) -> dict[int, float]:
     """Return over `horizon` steps of each legal action at `state`, followed by the
-    continuation policy (the simulator's default action by default)."""
+    continuation policy (the simulator's default action by default), plus the terminal value
+    left at the window's end."""
     follow = continuation or sim.default_action
     out: dict[int, float] = {}
     for action in sim.legal_actions(state):
         branch = sim.clone(state)
         total = sim.step(branch, action)
         total += rollout(sim, branch, follow, horizon - 1)
-        out[action] = total
+        out[action] = total + terminal_value(sim, branch)
     return out

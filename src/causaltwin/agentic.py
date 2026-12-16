@@ -35,16 +35,11 @@ def tool_schema(sim: Simulator[Any]) -> dict[str, Any]:
     if isinstance(sim, TwinEnv):
         properties: dict[str, Any] = {}
         for a in sim.actions:
-            var = sim.spec.variable(a)
-            prop: dict[str, Any] = {
+            properties[a] = {
                 "type": "number",
                 "enum": [_num(x) for x in sim.levels[a]],
+                "description": sim.lever_description(a),
             }
-            desc = var.description or a
-            if var.unit:
-                desc += f" ({var.unit})"
-            prop["description"] = desc
-            properties[a] = prop
         parameters = {
             "type": "object",
             "properties": properties,
@@ -123,14 +118,7 @@ def planner_policy(sim: Simulator[S], horizon: int) -> Callable[[S], int]:
 
 
 def _system(sim: Simulator[Any], lang: str) -> str:
-    objective = ""
-    if isinstance(sim, TwinEnv):
-        terms = " + ".join(
-            f"{t.weight:g}·{'×'.join(t.variables)}" for t in sim.spec.objective.terms
-        )
-        objective = f" Objective per period: {terms}, minus lever costs."
-        if lang == "fr":
-            objective = f" Objectif par période : {terms}, moins le coût des leviers."
+    objective = " " + sim.objective_text(lang) if isinstance(sim, TwinEnv) else ""
     if lang == "fr":
         return (
             f"Tu pilotes « {sim.name} » dans un jumeau numérique causal (statut {STATUS}). "

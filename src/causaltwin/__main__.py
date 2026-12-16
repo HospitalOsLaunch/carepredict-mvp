@@ -298,6 +298,19 @@ def _episodes(args: argparse.Namespace) -> None:
         "fallbacks": args.fallbacks,
         "disclose_effects": args.disclose_effects,
     }
+    # a window shorter than the longest lead time + 1 never sees what an order or a delayed
+    # change brings, only what it costs: references become myopic
+    lead = max(
+        [x.lead_time for x in twin.spec.systems] + [x.delay for x in twin.spec.dynamics.levers],
+        default=0,
+    )
+    if min(args.regret_horizon, args.plan_horizon) <= lead:
+        warning = (
+            f"regret/plan horizon {min(args.regret_horizon, args.plan_horizon)} does not cover "
+            f"the longest lead time ({lead}) + 1: references are myopic"
+        )
+        settings["warnings"] = [warning]
+        print(f"warning: {warning}", file=sys.stderr)
     if args.dry_run:
         if args.price_in is None or args.price_out is None:
             raise SystemExit("--dry-run needs --price-in and --price-out (USD per million tokens)")

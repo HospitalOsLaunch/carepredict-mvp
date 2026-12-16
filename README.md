@@ -109,7 +109,10 @@ Les world models et la prévision restent de la R&D, derrière l'interface du pl
   scénarios, incertitude épistémique), versions avec rapport de dérive, serveur HTTP
   d'environnement. Couche d'événements facultative : délais de mise en œuvre, coûts de
   changement, leviers irréversibles, règles différées (alerte, réparation à temps, gel de
-  leviers), anticipation budgétée ; positionnement parmi les quatre piliers d'un environnement
+  leviers), anticipation budgétée. Systèmes simulés facultatifs partageant l'état du jumeau :
+  ERP et CRM portent les leviers, un stock plafonne les ventes et livre avec délai (une rupture
+  gèle les promotions), une comptabilité tient les comptes, avec des outils par système
+  (démo `retail_ops`). Positionnement parmi les quatre piliers d'un environnement
   d'entreprise dans `docs/causaltwin/ARCHITECTURE.md`. Évaluation sur épisodes (`episodes`) :
   un modèle conduit des épisodes entiers à côté de politiques de référence (dont un planificateur
   par prévision et un oracle), regret exact par décision. Harnais d'évaluation de modèles (`evaluate`, reprise, intervalles

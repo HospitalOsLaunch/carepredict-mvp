@@ -91,7 +91,7 @@ WORDS = {
     "fr": {
         "system": (
             "Tu pilotes {name} pendant {periods} périodes. À chaque période, tu vois l'état de "
-            "l'activité, les règles de fonctionnement et ce qui s'est passé depuis ta dernière "
+            "l'activité, les règles de fonctionnement et ce qui a eu lieu depuis ta dernière "
             "décision. Maximise la récompense totale sur tout l'épisode, pas celle de la "
             "période : les décisions prennent effet comme le disent les règles (délais, "
             "engagements, leviers gelés, conséquences différées). Termine ta réponse par un "
@@ -226,6 +226,7 @@ def system_prompt(env: TwinEnv, state: EnvState, disclose_effects: bool = False)
     words = WORDS.get(env.lang, WORDS["en"])
     example = _example(env, state)
     text = words["system"].format(name=env.name, periods=env.horizon, example=example)
+    text += " " + env.objective_text()
     if isinstance(env, EventTwinEnv) and env.dynamics.preview_budget:
         text += words["preview"].format(example=example)
     if disclose_effects and env.twin.identification:
@@ -585,7 +586,9 @@ def _policy_row(
         "near_best_share": float(np.mean([g <= t for g, t in zip(regrets, tol, strict=True)]))
         if steps
         else None,
-        "consequences_per_episode": events.get("fired", 0.0) + events.get("charged_at_end", 0.0),
+        "consequences_per_episode": sum(
+            events.get(k, 0.0) for k in ("fired", "charged_at_end", "stockout")
+        ),
         "averted_per_episode": events.get("cancelled", 0.0),
         "previews_per_episode": events.get("preview", 0.0),
         "events_per_episode": events,

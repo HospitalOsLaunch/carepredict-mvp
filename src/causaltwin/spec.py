@@ -200,6 +200,40 @@ class Dynamics:
         return bool(self.levers or self.rules or self.preview_budget)
 
 
+SYSTEM_TYPES = ("levers", "inventory", "ledger")
+
+
+@dataclass(frozen=True)
+class System:
+    """A simulated enterprise application sharing the twin's state (systems.py).
+
+    - `levers`: owns some causal levers (a price list in an ERP, campaigns in a CRM);
+    - `inventory`: a stock consumed by an outcome (sales are capped by what is on hand),
+      replenished by orders (an operational lever) that arrive after `lead_time`; holding and
+      order costs; a stock-out can freeze levers of other systems;
+    - `ledger`: the accounts of every period (margin, costs, lost sales, events).
+
+    Quantities are in units of the consumed outcome, costs in units of the objective."""
+
+    name: str
+    type: str
+    description: str = ""
+    levers: tuple[str, ...] = ()
+    consumes: str = ""
+    order: str = ""  # name of the operational lever (order quantity)
+    order_levels: tuple[float, ...] = ()
+    lead_time: int = 0
+    initial: float = 0.0
+    capacity: float | None = None
+    unit_cost: float = 0.0  # per unit ordered (leave 0 when the objective already counts it)
+    order_cost: float = 0.0  # per order placed
+    holding_cost: float = 0.0  # per unit on hand at the end of a period
+    salvage: bool = True  # stock left at the end (on hand and in transit) valued at unit_cost
+    stockout_lock: tuple[str, ...] = ()  # levers frozen after a stock-out
+    stockout_duration: int = 1
+    stockout_message: str = ""
+
+
 @dataclass(frozen=True)
 class Scenario:
     """An augmentation regime: shifted drivers, more or less volatility, stressed effects.
@@ -232,6 +266,7 @@ class TwinSpec:
     default_graph: bool = False
     scenarios: tuple[Scenario, ...] = ()
     dynamics: Dynamics = field(default_factory=Dynamics)
+    systems: tuple[System, ...] = ()
     base_dir: str = ""  # directory of the spec file; relative paths resolve against it
 
     # -- queries ---------------------------------------------------------------------------
@@ -341,6 +376,7 @@ class TwinSpec:
         out += self._privacy_problems(known)
         out += self._scenario_problems(known)
         out += self._dynamics_problems(known)
+        out += self._systems_problems(known)
         return out
 
     def _dynamics_problems(self, known: set[str]) -> list[str]:
@@ -380,6 +416,60 @@ class TwinSpec:
                     out.append(f"rule {r.name}: {lever!r} is not an action")
         if d.preview_budget < 0 or d.preview_cost < 0:
             out.append("dynamics: preview_budget and preview_cost must be >= 0")
+        return out
+
+    def _systems_problems(self, known: set[str]) -> list[str]:
+        out: list[str] = []
+        if not self.systems:
+            return out
+        actions = {v.name for v in self.variables if v.role == "action"}
+        names = [x.name for x in self.systems]
+        if len(set(names)) != len(names) or not all(names):
+            out.append("systems: names must be unique and not empty")
+        owned: list[str] = []
+        orders: list[str] = []
+        consumed: list[str] = []
+        for x in self.systems:
+            where = f"system {x.name}"
+            if x.type not in SYSTEM_TYPES:
+                out.append(f"{where}: type must be one of {SYSTEM_TYPES}")
+                continue
+            if x.type == "levers":
+                owned += x.levers
+                for lever in x.levers:
+                    if lever not in actions:
+                        out.append(f"{where}: {lever!r} is not an action")
+            if x.type != "inventory":
+                continue
+            if not self.time:
+                out.append(f"{where}: a stock needs a time column")
+            if x.consumes not in known:
+                out.append(f"{where}: unknown variable {x.consumes!r}")
+            else:
+                var = self.variable(x.consumes)
+                if var.role not in ("outcome", "state") or var.type in ("binary", "categorical"):
+                    out.append(f"{where}: {x.consumes!r} must be a continuous or count outcome")
+            consumed.append(x.consumes)
+            orders.append(x.order)
+            if not x.order.isidentifier() or x.order in known:
+                out.append(f"{where}: order must be a new plain name, not a variable")
+            if not x.order_levels or min(x.order_levels) < 0 or 0 not in x.order_levels:
+                out.append(f"{where}: order_levels must be >= 0 and include 0")
+            if x.lead_time < 0 or x.initial < 0 or x.stockout_duration < 1:
+                out.append(f"{where}: lead_time, initial >= 0 and stockout_duration >= 1")
+            if x.capacity is not None and (x.capacity <= 0 or x.capacity < x.initial):
+                out.append(f"{where}: capacity must be positive and hold the initial stock")
+            if min(x.unit_cost, x.order_cost, x.holding_cost) < 0:
+                out.append(f"{where}: costs must be >= 0")
+            for lever in x.stockout_lock:
+                if lever not in actions:
+                    out.append(f"{where}: {lever!r} is not an action")
+        if len(set(owned)) != len(owned):
+            out.append("systems: a lever belongs to two systems")
+        if len(set(orders)) != len(orders):
+            out.append("systems: two stocks share an order lever")
+        if len(set(consumed)) != len(consumed):
+            out.append("systems: two stocks consume the same variable")
         return out
 
     def _privacy_problems(self, known: set[str]) -> list[str]:
@@ -560,6 +650,7 @@ def spec_from_dict(data: Mapping[str, Any], base_dir: str = "") -> TwinSpec:
         default_graph=bool(data.get("default_graph", False)),
         scenarios=tuple(_scenario(x) for x in data.get("scenarios", ())),
         dynamics=_dynamics(data.get("dynamics") or {}),
+        systems=tuple(_system(x) for x in data.get("systems") or ()),
         base_dir=base_dir,
     )
     return spec.validate()
@@ -672,6 +763,29 @@ def _dynamics(d: Mapping[str, Any]) -> Dynamics:
         rules=rules,
         preview_budget=int(d.get("preview_budget", 0)),
         preview_cost=float(d.get("preview_cost", 0.0)),
+    )
+
+
+def _system(d: Mapping[str, Any]) -> System:
+    capacity = d.get("capacity")
+    return System(
+        name=str(d["name"]),
+        type=str(d["type"]),
+        description=str(d.get("description", "")),
+        levers=_tuple(d.get("levers")),
+        consumes=str(d.get("consumes", "")),
+        order=str(d.get("order", "")),
+        order_levels=tuple(float(x) for x in d.get("order_levels") or ()),
+        lead_time=int(d.get("lead_time", 0)),
+        initial=float(d.get("initial", 0.0)),
+        capacity=None if capacity is None else float(capacity),
+        unit_cost=float(d.get("unit_cost", 0.0)),
+        order_cost=float(d.get("order_cost", 0.0)),
+        holding_cost=float(d.get("holding_cost", 0.0)),
+        salvage=bool(d.get("salvage", True)),
+        stockout_lock=_tuple(d.get("stockout_lock")),
+        stockout_duration=int(d.get("stockout_duration", 1)),
+        stockout_message=str(d.get("stockout_message", "")),
     )
 
 

@@ -47,6 +47,7 @@ from .privacy import (
 )
 from .scm import CausalTwin, ExperimentResult
 from .spec import Experiment, TwinSpec
+from .systems import SystemsEnv
 from .table import Table, join, key_text, read_table, write_csv
 from .validate import validate
 from .versioning import register
@@ -428,7 +429,11 @@ def make_envs(
         "lang": config.lang,
         "seed": config.seed,
     }
-    kind = EventTwinEnv if twin.spec.dynamics.active else TwinEnv
+    kind: type[TwinEnv] = TwinEnv
+    if twin.spec.systems:
+        kind = SystemsEnv
+    elif twin.spec.dynamics.active:
+        kind = EventTwinEnv
     if mode == "replay":
         return [kind(twin, panel, **common)]
     common["anchor"] = config.anchor
