@@ -41,6 +41,8 @@ jobs:
         run: |
           python -m causaltwin score --baseline naive \
             --items runs/ct-retail/export/lab/rft.train.jsonl
+          python -m causaltwin evaluate --report-only --model none --out runs/ct-eval \
+            --items runs/ct-retail/export/lab/rft.*.jsonl runs/ct-churn/export/lab/rft.*.jsonl
       - name: Refresh with a rolling window reports drift
         run: |
           python -m causaltwin refresh --demo-key --skip-validation --window 120 \

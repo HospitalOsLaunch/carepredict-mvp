@@ -100,6 +100,14 @@ Sur ses propres données, il faut cinq étapes.
        --items runs/mon-jumeau/export/lab/rft.test.jsonl --predictions sorties.jsonl
    ```
 
+   ```bash
+   # interroger un modèle sur chaque item, puis le noter à côté des lignes de base
+   # (reprise automatique ; --dry-run estime le coût sans rien envoyer)
+   ANTHROPIC_API_KEY=... PYTHONPATH=src python -m causaltwin evaluate \
+       --items runs/mon-jumeau/export/lab/rft.*.jsonl --model <identifiant> \
+       --out runs/eval/<nom> --effort high --price-in <USD/M> --price-out <USD/M>
+   ```
+
 ## Données acceptées (plug and play)
 
 | Source | Lecture |
@@ -348,6 +356,60 @@ réservés.
   fine-tuning et de TRL au moment de l'écriture. Vérifier la documentation à jour du fournisseur
   avant tout téléversement.
 
+## Mesurer un modèle : `evaluate` et plafond du contexte
+
+`causaltwin evaluate` envoie chaque item RFT à un modèle, ajoute chaque réponse à
+`predictions.jsonl` dès son arrivée (une exécution interrompue reprend là où elle s'est arrêtée ;
+les erreurs sont redemandées) et écrit `report.json`, `report.md` et `graded.jsonl` (une ligne
+par item pour l'analyse d'erreurs). Le modèle est toujours un argument : rien dans le code n'en
+nomme un. Le dorsal fourni passe par le SDK officiel d'Anthropic (`pip install anthropic`, clé
+dans `ANTHROPIC_API_KEY`), en flux continu, avec effort et réflexion adaptative explicites ; tout
+appelable `messages -> Completion` est un dorsal, et les sorties d'un autre fournisseur se notent
+avec `score --predictions`. Le repli automatique vers un autre modèle est désactivé par défaut :
+une mesure doit venir du modèle nommé, et le modèle qui a répondu est enregistré.
+
+Le rapport place le modèle à côté de trois lignes de base, avec des intervalles bootstrap à 95 %
+(par item, et appariés pour les écarts) :
+
+| Ligne de base | Réponse |
+|---|---|
+| `naive` | l'association de l'échantillon donnée comme effet causal |
+| `default` | 0, et l'action par défaut pour les décisions |
+| `context` | ce que les lignes affichées permettent avec le graphe déclaré (`answerability.py`) |
+
+**Plafond du contexte.** Les réponses de rang 2 et 3 viennent du jumeau, ajusté sur toutes les
+données et ses expériences ; la question n'affiche que 24 lignes. Chaque item numérique porte
+donc `context_answer` (régression du résultat sur ses parents observés, moindres carrés ou
+logistique ridge, effets propagés par les médiateurs observés, puis le même contraste ou la même
+abduction que le jumeau) et `context_identifiable` (faux quand un parent de l'action absent de la
+table atteint aussi le résultat : aucun ajustement sur la table ne retire ce biais). La
+« fidélité au contexte » note les réponses du modèle contre `context_answer` : elle sépare
+« calcule juste sur les données montrées » de « sait ce que les données ne montrent pas ».
+
+Mesuré sur un jeu frais (graine 101, commerce + SaaS, 235 items dont 115 numériques et 120
+décisions), sans aucun modèle :
+
+| Groupe | n | naïf | défaut | plafond du contexte |
+|---|---|---|---|---|
+| association | 33 | 0 | 0 | 1,00 |
+| expérience virtuelle | 14 | 0 | 0 | 1,00 |
+| intervention identifiable depuis la table | 23 | 0,18 | 0,21 | 0,35 |
+| intervention non identifiable (promotion, choc latent) | 11 | 0,34 | 0 | 0,44 |
+| contrefactuel identifiable | 11 | 0 | 0 | 0,09 |
+| contrefactuel non identifiable | 11 | 0 | 0 | 0,28 |
+| probabilité contrefactuelle | 12 | 0,07 | 0,07 | 0,18 |
+| décision (action par défaut) | 120 | 0,71 | 0,71 | — |
+| **numérique** | 115 | 0,08 | 0,05 | **0,57** |
+
+Lecture : seules les associations et les expériences virtuelles sont entièrement déterminées par
+le prompt. Pour les interventions et surtout les contrefactuels, 24 lignes ne permettent pas
+d'atteindre les tolérances (1 à 2 % pour un contrefactuel) : un score de modèle sur ces items se
+lit par rapport au plafond, pas par rapport à 1. Les décisions ne donnent aucun effet dans le
+prompt ; elles mesurent des a priori de domaine, pas une inférence. Pistes avant de publier un
+banc : tolérances tirées de l'erreur type de l'estimateur sur l'échantillon montré, tables plus
+grandes ou statistiques suffisantes, résultat d'expérience fourni dans le contexte quand l'effet
+n'est identifié que par expérience.
+
 ## Jumeau dynamique : versions, dérive, serveur
 
 - **Versions** : chaque construction enregistre `versions/<n>-<empreinte>/` (jumeau et rapport) et
@@ -475,6 +537,9 @@ facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exo
 - **Audit** : recherche de jetons exacts (les identifiants numériques de moins de 6 chiffres et
   les chaînes de moins de 3 caractères sont ignorés et comptés) et DCR ; ce n'est pas une preuve
   de confidentialité différentielle.
+- **Items de rang 2 et 3 sous-déterminés par leur contexte** : sur le jeu de la graine 101, un
+  analyste parfait qui ne voit que les 24 lignes obtient 0,57 sur les items numériques (0,09 à
+  0,35 sur les interventions et contrefactuels identifiables). Voir « Mesurer un modèle ».
 - **Démonstrations entièrement synthétiques** ; aucune validation sur données d'entreprise
   réelles.
 
@@ -492,6 +557,8 @@ facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exo
 | `augment.py` | rapport d'ancrage, expériences virtuelles, transitions contrefactuelles |
 | `agentic.py` | schéma d'outil, appels d'outils, épisodes multi-tours, planificateur expert |
 | `formats.py` | SFT, RFT et correcteur, DPO, découpages, canari, notation |
+| `answerability.py` | estimateur de référence sur les lignes affichées, identifiabilité depuis le contexte |
+| `evaluate.py` | interrogation d'un modèle (reprise, concurrence), rapport contre les lignes de base |
 | `versioning.py` | versions, lignée, dérive |
 | `server.py` | serveur HTTP d'environnement |
 | `protocol.py` | contrat `Simulator`, retours contrefactuels génériques |

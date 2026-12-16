@@ -9,6 +9,7 @@
     refresh   rebuild on new data, new version, drift report against the previous one
     serve     HTTP environment server (reset / step / tool calls)
     score     grade model outputs on exported RFT items (or a reference baseline)
+    evaluate  ask a model every RFT item, grade it beside the baselines (resumable)
     demo      synthetic enterprise data with a known truth, then the full chain
 
 The pseudonymization key comes from the environment variable CAUSALTWIN_KEY (at least 32
@@ -27,8 +28,18 @@ from typing import Any
 
 from .audit import prerequisites, require
 from .demo import DOMAINS
+from .evaluate import (
+    anthropic_backend,
+    estimate,
+    graded_rows,
+    load_items,
+    load_predictions,
+    render_report,
+)
+from .evaluate import report as eval_report
+from .evaluate import run as eval_run
 from .export import ExportConfig, read_jsonl
-from .formats import baseline_outputs, score
+from .formats import BASELINES, baseline_outputs, score
 from .pipeline import Prepared, build, make_envs, prepare, run_export, run_validation
 from .privacy import DEMO_KEY, load_key
 from .scm import CausalTwin
@@ -201,6 +212,55 @@ def _score(args: argparse.Namespace) -> None:
     print(json.dumps(report, indent=2))
 
 
+def _evaluate(args: argparse.Namespace) -> None:
+    items = load_items([Path(p) for p in args.items], _names(args.splits))
+    out = Path(args.out)
+    settings = {
+        "provider": args.provider,
+        "effort": args.effort or None,
+        "thinking": args.thinking or None,
+        "max_tokens": args.max_tokens,
+        "fallbacks": args.fallbacks,
+        "concurrency": args.concurrency,
+        "items_files": [str(p) for p in args.items],
+        "splits": list(_names(args.splits)),
+    }
+    if args.dry_run:
+        if args.price_in is None or args.price_out is None:
+            raise SystemExit("--dry-run needs --price-in and --price-out (USD per million tokens)")
+        print(json.dumps(estimate(items, args.assume_output_tokens, args.price_in, args.price_out)))
+        return
+    predictions_path = out / "predictions.jsonl"
+    if not args.report_only:
+        backend = anthropic_backend(
+            args.model,
+            max_tokens=args.max_tokens,
+            effort=args.effort or None,
+            thinking=args.thinking or None,
+            fallbacks=args.fallbacks,
+        )
+
+        def progress(k: int, n: int, record: dict[str, Any]) -> None:
+            status = "error " + str(record["error"]) if record["error"] else record["stop_reason"]
+            print(f"[{k}/{n}] {record['id']} {status} {record['seconds']}s", file=sys.stderr)
+
+        counts = eval_run(
+            items, backend, predictions_path, args.concurrency, args.limit, progress=progress
+        )
+        print(json.dumps(counts), file=sys.stderr)
+    predictions = load_predictions(predictions_path)
+    rep = eval_report(
+        items, predictions, args.model, settings, args.price_in, args.price_out, args.seed
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.json").write_text(json.dumps(rep, indent=2))
+    (out / "report.md").write_text(render_report(rep))
+    with (out / "graded.jsonl").open("w") as fh:
+        for row in graded_rows(items, predictions):
+            fh.write(json.dumps(row) + "\n")
+    print(render_report(rep))
+
+
 def _demo(args: argparse.Namespace) -> None:
     workdir = Path(args.workdir)
     info = DOMAINS[args.domain](workdir / "data", seed=args.seed)
@@ -301,9 +361,29 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--items", required=True, help="lab/rft.<split>.jsonl")
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--predictions", help="JSONL of {id, output_text}")
-    group.add_argument("--baseline", choices=("naive", "default"))
+    group.add_argument("--baseline", choices=BASELINES)
     p.add_argument("--out")
     p.set_defaults(func=_score)
+
+    p = sub.add_parser("evaluate", help="ask a model every RFT item and grade it")
+    p.add_argument("--items", required=True, nargs="+", help="lab/rft.<split>.jsonl files")
+    p.add_argument("--splits", help="comma-separated splits to keep (default: all)")
+    p.add_argument("--model", required=True, help="model identifier of the provider")
+    p.add_argument("--out", required=True, help="directory for predictions and the report")
+    p.add_argument("--provider", choices=("anthropic",), default="anthropic")
+    p.add_argument("--effort", default="high", help="output effort ('' to omit)")
+    p.add_argument("--thinking", default="adaptive", help="thinking type ('' to omit)")
+    p.add_argument("--max-tokens", type=int, default=32000)
+    p.add_argument("--fallbacks", help="server-side fallback mode (off: measure one model)")
+    p.add_argument("--concurrency", type=int, default=8)
+    p.add_argument("--limit", type=int, help="ask at most N new items (smoke test)")
+    p.add_argument("--price-in", type=float, help="USD per million input tokens")
+    p.add_argument("--price-out", type=float, help="USD per million output tokens")
+    p.add_argument("--dry-run", action="store_true", help="estimate the cost, ask nothing")
+    p.add_argument("--assume-output-tokens", type=float, default=4000.0)
+    p.add_argument("--report-only", action="store_true", help="grade existing predictions")
+    p.add_argument("--seed", type=int, default=0, help="bootstrap seed")
+    p.set_defaults(func=_evaluate)
 
     p = sub.add_parser("demo", help="synthetic enterprise data with a known truth")
     p.add_argument("--workdir", required=True)

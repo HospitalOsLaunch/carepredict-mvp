@@ -107,8 +107,11 @@ Les world models et la prévision restent de la R&D, derrière l'interface du pl
   avant toute sortie : pseudonymisation, minimisation, alias, masquage des grandeurs, décalage
   des dates, audit en échec fermé. Augmentation ancrée dans l'historique (ancrage réglable,
   scénarios, incertitude épistémique), versions avec rapport de dérive, serveur HTTP
-  d'environnement. Le jumeau hospitalier en devient un domaine. Démontré sur données
-  synthétiques à vérité connue (`docs/causaltwin/README.md`).
+  d'environnement. Harnais d'évaluation de modèles (`evaluate`, reprise, intervalles
+  bootstrap) avec un plafond « contexte » : ce qu'un analyste parfait tire des seules lignes
+  affichées (0,57 sur les items numériques du jeu de la graine 101). Le jumeau hospitalier en
+  devient un domaine. Démontré sur données synthétiques à vérité connue
+  (`docs/causaltwin/README.md`).
 - **Correctifs du 23 novembre** sur les campagnes de filtrage (`docs/research/CORRECTIFS_2026-11-23.md`).
 
 L'ancien README (CarePredict) est archivé dans `docs/carepredict/README_CAREPREDICT_2026-10.md`.

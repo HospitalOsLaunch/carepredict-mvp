@@ -167,6 +167,8 @@ def virtual_experiments(
                         "context": f"Randomized experiment ({len(shown)} units):\n{table}",
                         "answer": diff,
                         "tolerance": max(1e-3 * abs(diff), 1e-6),
+                        "context_answer": diff,
+                        "context_identifiable": True,
                         "welch_se": se,
                         "twin_sample_effect": float(np.mean(effects)),
                         "n_treated": int(len(yt)),

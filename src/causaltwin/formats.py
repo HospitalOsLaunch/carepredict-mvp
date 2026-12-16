@@ -247,7 +247,7 @@ def _decision_difficulty(returns: Mapping[str, float]) -> str:
 
 # -- assembly -----------------------------------------------------------------------------------
 def _meta(r: Mapping[str, Any], source: str, canary: str, **extra: Any) -> dict[str, Any]:
-    keep = ("id", "group", "scenario", "rung", "type", "identification", "context_source")
+    keep = ("id", "domain", "group", "scenario", "rung", "type", "identification", "context_source")
     out = {k: r[k] for k in keep if k in r}
     out.update(source=source, canary=canary, status=STATUS, **extra)
     return out
@@ -305,6 +305,8 @@ def build_lab(
             "reference_answer": r["answer"],
             "tolerance": r["tolerance"],
             "naive_answer": r.get("naive_answer"),
+            "context_answer": r.get("context_answer"),
+            "context_identifiable": r.get("context_identifiable"),
             **{k: v for k, v in meta.items() if k not in ("id",)},
         }
         out["rft"].append((item, meta))
@@ -435,49 +437,87 @@ def write_lab(
 
 
 # -- scoring --------------------------------------------------------------------------------------
+BASELINES = ("naive", "default", "context")
+
+
 def baseline_outputs(items: Sequence[Mapping[str, Any]], kind: str) -> dict[str, str]:
-    """Reference outputs: `naive` answers rung-2 questions with the association (what a
-    model that confuses correlation and causation would say) and decisions with the default
-    action; `default` answers 0 and the default action."""
+    """Reference outputs.
+
+    - `naive` answers rung-2 questions with the association (a model that confuses
+      correlation and causation) and the rest with 0;
+    - `default` answers 0;
+    - `context` answers with what the rows shown allow (`context_answer`, answerability.py):
+      the ceiling from the prompt alone.
+
+    Decisions get the default action in every case."""
+    if kind not in BASELINES:
+        raise ValueError(f"unknown baseline {kind!r}")
     out: dict[str, str] = {}
     for item in items:
         if item.get("kind") == "action":
             out[item["id"]] = str(item["default_action"])
         elif kind == "naive" and item.get("naive_answer") is not None:
             out[item["id"]] = f"Answer: {item['naive_answer']}"
+        elif kind == "context" and item.get("context_answer") is not None:
+            out[item["id"]] = f"Answer: {item['context_answer']}"
         else:
             out[item["id"]] = "Answer: 0"
     return out
 
 
-def score(items: Sequence[Mapping[str, Any]], outputs: Mapping[str, str]) -> dict[str, Any]:
-    """Mean grade overall, by type and on trap items; missing outputs score 0."""
+def grades(items: Sequence[Mapping[str, Any]], outputs: Mapping[str, str]) -> list[float | None]:
+    """The grade of each item (None when its output is missing)."""
     grade = load_grader()
-    by: dict[str, list[float]] = {}
-    traps: list[float] = []
-    total: list[float] = []
-    missing = 0
+    out: list[float | None] = []
     for item in items:
         text = outputs.get(item["id"])
-        if text is None:
-            missing += 1
-            value = 0.0
-        else:
-            value = float(grade({"output_text": text}, item))
-        total.append(value)
+        out.append(None if text is None else float(grade({"output_text": text}, item)))
+    return out
+
+
+def _mean(xs: Sequence[float]) -> float | None:
+    return sum(xs) / len(xs) if xs else None
+
+
+def score(items: Sequence[Mapping[str, Any]], outputs: Mapping[str, str]) -> dict[str, Any]:
+    """Mean grade overall, by type and on trap items; missing outputs score 0. When items
+    carry `context_answer`, the same means for the context baseline (the ceiling from the
+    prompt alone) are reported beside them."""
+    values = [0.0 if g is None else g for g in grades(items, outputs)]
+    missing = sum(1 for item in items if item["id"] not in outputs)
+    with_context = [i for i in items if i.get("context_answer") is not None]
+    ceiling: dict[str, float | None] = {}
+    if with_context:
+        context = grades(items, baseline_outputs(items, "context"))
+        ceiling = {i["id"]: g for i, g in zip(items, context, strict=True)}
+    by: dict[str, list[float]] = {}
+    by_ceiling: dict[str, list[float]] = {}
+    traps: list[float] = []
+    for item, value in zip(items, values, strict=True):
         key = str(item.get("type") or item.get("kind"))
         by.setdefault(key, []).append(value)
+        c = ceiling.get(item["id"])
+        if item.get("context_answer") is not None and c is not None:
+            by_ceiling.setdefault(key, []).append(c)
         if item.get("trap"):
             traps.append(value)
-
-    def mean(xs: list[float]) -> float | None:
-        return sum(xs) / len(xs) if xs else None
-
-    return {
+    report: dict[str, Any] = {
         "items": len(items),
         "missing_outputs": missing,
-        "mean": mean(total),
-        "by_type": {k: {"n": len(v), "mean": mean(v)} for k, v in sorted(by.items())},
-        "trap": {"n": len(traps), "mean": mean(traps)},
+        "mean": _mean(values),
+        "by_type": {
+            k: {"n": len(v), "mean": _mean(v), "context_ceiling": _mean(by_ceiling.get(k, []))}
+            for k, v in sorted(by.items())
+        },
+        "trap": {"n": len(traps), "mean": _mean(traps)},
         "status": STATUS,
     }
+    if with_context:
+        report["context"] = {
+            "items": len(with_context),
+            "not_identifiable_from_context": sum(
+                1 for i in with_context if i.get("context_identifiable") is False
+            ),
+            "ceiling_mean": _mean([ceiling[i["id"]] or 0.0 for i in with_context]),
+        }
+    return report

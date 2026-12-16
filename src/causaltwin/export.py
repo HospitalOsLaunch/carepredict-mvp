@@ -36,6 +36,10 @@ Questions by rung:
 3. Counterfactual: for one row, abduction, action, prediction. For a binary outcome, the
    answer is the counterfactual probability under monotonicity.
 
+Each numeric question also carries `context_answer`: what the rows shown allow with the declared
+graph alone (answerability.py), and `context_identifiable`. They measure how much of the twin's
+answer a model can reach from the prompt.
+
 Contexts are synthetic by default: augmented episodes with Gaussian noise and a simulated
 burn-in. Real pseudonymized rows appear only when the spec allows row-level export.
 """
@@ -53,6 +57,7 @@ from typing import Any, TypeVar
 
 import numpy as np
 
+from .answerability import context_oracle
 from .env import EnvState, TwinEnv, _num
 from .protocol import Simulator, counterfactual_returns, rollout
 from .scm import CausalTwin, _sigmoid
@@ -237,6 +242,16 @@ def causal_qa(
                     "group": f"qa-{action}-{outcome}-{k}",
                     "status": STATUS,
                 }
+                oracle = context_oracle(
+                    spec,
+                    twin.order,
+                    [r.values for r in rows],
+                    columns,
+                    set(env.panel.categories),
+                    {v for v, eq in twin.equations.items() if eq.kind == "logistic"},
+                    action,
+                    outcome,
+                )
                 graph = _graph_text(twin)
                 context = (
                     f"Causal graph declared by the data owner: {graph}\n\nObserved sample "
@@ -252,6 +267,8 @@ def causal_qa(
                             "context": context,
                             "answer": naive,
                             "tolerance": max(1e-6, 1e-3 * abs(naive)),
+                            "context_answer": naive,
+                            "context_identifiable": True,
                             **base,
                         }
                     )
@@ -275,6 +292,8 @@ def causal_qa(
                         "answer": sate,
                         "tolerance": max(0.1 * abs(sate), 0.05 * scale, 1e-6),
                         "naive_answer": naive,
+                        "context_answer": oracle.intervention(low, high) if oracle else None,
+                        "context_identifiable": oracle.identifiable if oracle else None,
                         **base,
                     }
                 )
@@ -297,6 +316,8 @@ def causal_qa(
                         if kind == "counterfactual_probability"
                         else max(0.01 * abs(answer), 0.02 * scale, 1e-6),
                         "factual": row.values[outcome],
+                        "context_answer": oracle.counterfactual(row_i, alt) if oracle else None,
+                        "context_identifiable": oracle.identifiable if oracle else None,
                         **base,
                     }
                 )
