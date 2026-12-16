@@ -223,6 +223,28 @@ def retail(directory: Path, seed: int = 0, stores: int = 30, days: int = 182) ->
             "alias_categories": ["region"],
             "shift_periods": "weekday",
         },
+        "dynamics": {
+            "levers": {
+                "price": {"delay": 1, "switch_cost": 15},
+                "promo": {"irreversible": True, "commit": 3},
+            },
+            "rules": [
+                {
+                    "name": "rupture",
+                    "variable": "demand",
+                    "threshold": 55,
+                    "delay": 2,
+                    "cost": 250,
+                    "lock": ["promo"],
+                    "duration": 3,
+                    "cancel_if_cleared": True,
+                    "announce": True,
+                    "message": "rupture de stock : réassort d'urgence, promotions suspendues",
+                },
+            ],
+            "preview_budget": 3,
+            "preview_cost": 5,
+        },
         "scenarios": [
             {
                 "name": "canicule",

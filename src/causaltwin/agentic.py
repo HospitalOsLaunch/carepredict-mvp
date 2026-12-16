@@ -81,9 +81,12 @@ def tool_arguments(sim: Simulator[Any], action: int) -> dict[str, Any]:
     return {"action": sim.action_label(action)}
 
 
-def parse_tool_call(sim: Simulator[Any], call: Mapping[str, Any] | str) -> int:
+def parse_tool_call(
+    sim: Simulator[Any], call: Mapping[str, Any] | str, state: Any | None = None
+) -> int:
     """Action index from a tool call: `{"name", "arguments"}`, a chat-completions tool call
-    `{"id", "type", "function": {...}}`, or the arguments object itself (dict or JSON)."""
+    `{"id", "type", "function": {...}}`, or the arguments object itself (dict or JSON). With
+    a state, a lever left out keeps its current level."""
     data: Any = json.loads(call) if isinstance(call, str) else call
     if not isinstance(data, Mapping):
         raise ValueError("a tool call must be a JSON object")
@@ -100,7 +103,8 @@ def parse_tool_call(sim: Simulator[Any], call: Mapping[str, Any] | str) -> int:
         unknown = set(args) - set(sim.actions)
         if unknown:
             raise ValueError(f"unknown levers {sorted(unknown)}")
-        return sim.action_index({k: float(v) for k, v in args.items()})
+        levels = {k: float(v) for k, v in args.items()}
+        return sim.action_index(levels, sim.keep_levels(state))
     label = str(args.get("action", ""))
     for a in range(_n_actions(sim)):
         if sim.action_label(a) == label:

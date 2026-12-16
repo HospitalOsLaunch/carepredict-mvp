@@ -345,6 +345,15 @@ def mask_spec(
         reward = 100.0 / top if top > 0 else 1.0
         terms = [replace(t, weight=t.weight * reward) for t in terms]
         variables = [replace(v, cost=v.cost * reward) for v in variables]
+    d = spec.dynamics
+    dynamics = replace(
+        d,
+        levers=tuple(replace(x, switch_cost=x.switch_cost * reward) for x in d.levers),
+        rules=tuple(
+            replace(r, threshold=r.threshold * a(r.variable), cost=r.cost * reward) for r in d.rules
+        ),
+        preview_cost=d.preview_cost * reward,
+    )
     out = replace(
         spec,
         variables=tuple(variables),
@@ -352,6 +361,7 @@ def mask_spec(
         objective=replace(spec.objective, terms=tuple(terms)),
         experiments=tuple(experiments),
         scenarios=tuple(scenarios),
+        dynamics=dynamics,
     )
     return out.validate(), reward
 
@@ -418,6 +428,26 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
         )
         for sc in spec.scenarios
     )
+    d = spec.dynamics
+    words = sorted(mapping, key=len, reverse=True)
+    pattern = re.compile(r"\b(" + "|".join(map(re.escape, words)) + r")\b") if words else None
+
+    def text(message: str) -> str:
+        return pattern.sub(lambda m: mapping[m.group(0)], message) if pattern else message
+
+    dynamics = replace(
+        d,
+        levers=tuple(replace(x, lever=r(x.lever)) for x in d.levers),
+        rules=tuple(
+            replace(
+                x,
+                variable=r(x.variable),
+                lock=tuple(r(n) for n in x.lock),
+                message=text(x.message),
+            )
+            for x in d.rules
+        ),
+    )
     privacy = replace(
         p,
         identifiers=tuple(r(n) for n in p.identifiers),
@@ -440,6 +470,7 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
         objective=replace(spec.objective, terms=terms),
         experiments=experiments,
         scenarios=scenarios,
+        dynamics=dynamics,
         time=r(spec.time),
         entity=r(spec.entity),
         privacy=privacy,

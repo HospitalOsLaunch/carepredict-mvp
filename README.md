@@ -107,7 +107,10 @@ Les world models et la prévision restent de la R&D, derrière l'interface du pl
   avant toute sortie : pseudonymisation, minimisation, alias, masquage des grandeurs, décalage
   des dates, audit en échec fermé. Augmentation ancrée dans l'historique (ancrage réglable,
   scénarios, incertitude épistémique), versions avec rapport de dérive, serveur HTTP
-  d'environnement. Harnais d'évaluation de modèles (`evaluate`, reprise, intervalles
+  d'environnement. Couche d'événements facultative : délais de mise en œuvre, coûts de
+  changement, leviers irréversibles, règles différées (alerte, réparation à temps, gel de
+  leviers), anticipation budgétée ; positionnement parmi les quatre piliers d'un environnement
+  d'entreprise dans `docs/causaltwin/ARCHITECTURE.md`. Harnais d'évaluation de modèles (`evaluate`, reprise, intervalles
   bootstrap) avec un plafond « contexte » : ce qu'un analyste parfait tire des seules lignes
   affichées (0,57 sur les items numériques du jeu de la graine 101). Le jumeau hospitalier en
   devient un domaine. Démontré sur données synthétiques à vérité connue

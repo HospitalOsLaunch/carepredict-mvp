@@ -210,6 +210,7 @@ def causal_qa(
     sink: list[dict[str, float]] | None = None,
 ) -> list[dict[str, Any]]:
     """Questions by rung; the rows shown are appended to `sink` (for the export audit)."""
+    env = env.plain()  # one-step questions: no lead times or events
     twin, spec = env.twin, env.spec
     outcomes = spec.names("outcome", "state")
     drivers = spec.names("exogenous", "covariate")

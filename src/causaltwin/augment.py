@@ -112,6 +112,7 @@ def virtual_experiments(
 ) -> list[dict[str, Any]]:
     """Randomized experiments in the twin, one table per record, for every identified
     (action, outcome) pair of the same period."""
+    env = env.plain()  # one-step questions: no lead times or events
     twin, spec = env.twin, env.spec
     covariates = [*env.pre, *spec.names("exogenous", "covariate")]
     out: list[dict[str, Any]] = []

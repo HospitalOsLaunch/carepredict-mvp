@@ -218,9 +218,15 @@ class TwinEnv:
         levels = np.asarray(self.levels[action])
         return float(levels[int(np.argmin(np.abs(levels - value)))])
 
-    def action_index(self, levels: Mapping[str, float]) -> int:
+    def action_index(
+        self, levels: Mapping[str, float], base: Mapping[str, float] | None = None
+    ) -> int:
+        """Index of a combination of levels; a lever left out takes its level in `base`,
+        or its default level."""
+        fill = base or {}
         target = {
-            a: self._snap(a, float(levels.get(a, self.twin.default_level(a)))) for a in self.actions
+            a: self._snap(a, float(levels.get(a, fill.get(a, self.twin.default_level(a)))))
+            for a in self.actions
         }
         for i, combo in enumerate(self.action_table):
             if combo == target:
@@ -253,15 +259,21 @@ class TwinEnv:
         other.fixed_effects = {**self.fixed_effects, **effects}
         return other
 
-    def parse_action(self, text: str) -> int:
-        """Action index from an agent's answer: a JSON object of levels, or an index."""
+    def keep_levels(self, state: EnvState | None) -> dict[str, float] | None:
+        """Levels of "change nothing" at `state` (None without a state)."""
+        return None if state is None else dict(self.action_table[self.default_action(state)])
+
+    def parse_action(self, text: str, state: EnvState | None = None) -> int:
+        """Action index from an agent's answer: a JSON object of levels, or an index. With
+        a state, a lever left out keeps its current level (otherwise its default)."""
         match = re.search(r"\{[^{}]*\}", text)
         if match:
             data = json.loads(match.group(0))
             unknown = set(data) - set(self.actions)
             if unknown:
                 raise ValueError(f"unknown actions {sorted(unknown)}")
-            return self.action_index({k: float(v) for k, v in data.items()})
+            levels = {k: float(v) for k, v in data.items()}
+            return self.action_index(levels, self.keep_levels(state))
         number = re.search(r"-?\d+", text)
         if number and 0 <= int(number.group(0)) < len(self.action_table):
             return int(number.group(0))
@@ -470,6 +482,15 @@ class TwinEnv:
             obs[name] = self._display(name, float(state.values[name][0, t]))
         return obs
 
+    def _render_extra(self, state: EnvState) -> list[str]:
+        """Lines shown before the actions (the event layer adds its own)."""
+        return []
+
+    def plain(self) -> TwinEnv:
+        """The environment without an event layer: one-step semantics of the twin, used by
+        the causal questions and the virtual experiments."""
+        return self
+
     def _display(self, name: str, value: float) -> Any:
         levels = self.panel.categories.get(name)
         if levels and not np.isnan(value):
@@ -507,9 +528,12 @@ class TwinEnv:
                 lines.append(
                     f"- {name}: {shown if isinstance(shown, str) else _fmt(float(shown))}{desc}"
                 )
+        lines += self._render_extra(state)
         lines.append(f"{words['actions']}:")
-        for i, combo in enumerate(self.action_table):
-            tag = f" ({words['keep']})" if i == 0 else ""
+        keep = self.default_action(state)
+        for i in self.legal_actions(state):
+            combo = self.action_table[i]
+            tag = f" ({words['keep']})" if i == keep else ""
             lines.append(f"  {json.dumps({a: _num(v) for a, v in combo.items()})}{tag}")
         terms = " + ".join(f"{t.weight:g}·{'×'.join(t.variables)}" for t in spec.objective.terms)
         costs = ", ".join(

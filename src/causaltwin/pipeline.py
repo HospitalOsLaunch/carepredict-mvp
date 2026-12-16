@@ -27,6 +27,7 @@ from typing import Any
 import numpy as np
 
 from .audit import audit_exports, prerequisites, require
+from .dynamics import EventTwinEnv
 from .env import TwinEnv
 from .export import ExportConfig, export_all
 from .panel import Panel, build_panel, modelled_variables, to_period
@@ -427,16 +428,17 @@ def make_envs(
         "lang": config.lang,
         "seed": config.seed,
     }
+    kind = EventTwinEnv if twin.spec.dynamics.active else TwinEnv
     if mode == "replay":
-        return [TwinEnv(twin, panel, **common)]
+        return [kind(twin, panel, **common)]
     common["anchor"] = config.anchor
     common["driver_jitter"] = config.driver_jitter
-    envs = [TwinEnv(twin, panel, **common)]
+    envs = [kind(twin, panel, **common)]
     wanted = config.scenarios
     for sc in twin.spec.scenarios:
         if sc.name == "historical" or (wanted is not None and sc.name not in wanted):
             continue
-        envs.append(TwinEnv(twin, panel, scenario=sc, **common))
+        envs.append(kind(twin, panel, scenario=sc, **common))
     unknown = set(wanted or ()) - {sc.name for sc in twin.spec.scenarios} - {"historical"}
     if unknown:
         raise ValueError(f"unknown scenarios {sorted(unknown)}")

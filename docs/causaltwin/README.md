@@ -178,6 +178,15 @@ scenarios:
   - {name: canicule, weight: 0.5, drivers: [{variable: temperature, shift: 6}]}
   - {name: volatilite, weight: 0.5, noise_scale: 1.5}
   - {name: promo_affaiblie, weight: 0.5, effects: [{source: promo, target: demand, scale: 0.5}]}
+dynamics:                           # couche d'événements (facultative, voir plus bas)
+  levers:
+    price: {delay: 1, switch_cost: 15}          # appliqué le lendemain, chaque changement coûte
+    promo: {irreversible: true, commit: 3}      # une promotion lancée tient 3 jours
+  rules:
+    - {name: rupture, variable: demand, threshold: 55, delay: 2, cost: 250, lock: [promo],
+       duration: 3, cancel_if_cleared: true, announce: true}
+  preview_budget: 3                 # simulations d'anticipation par épisode
+  preview_cost: 5
 ```
 
 Rôles :
@@ -242,11 +251,72 @@ cas sont testés.
 - **Récompense** : l'objectif de la spec moins le coût des actions. Un résultat binaire compte par
   sa probabilité : même espérance, variance plus faible.
 - **Interface texte pour agents LLM** : `render(state)` donne l'état, les facteurs externes, les
-  actions en JSON et l'objectif. `parse_action(texte)` lit un objet JSON ou un indice et le
-  ramène à la grille.
+  actions permises en JSON et l'objectif. `parse_action(texte, state)` lit un objet JSON ou un
+  indice et le ramène à la grille ; un levier omis garde son niveau courant (son niveau par
+  défaut sans état).
 - **Interface outils** (`agentic.py`) : une fonction `set_levers` dont les paramètres sont les
   leviers et leurs niveaux permis (énumérations JSON Schema). `parse_tool_call` accepte un appel
   au format chat-completions, `{name, arguments}` ou l'objet d'arguments.
+
+## Couche d'événements : délais, irréversibilité, conséquences différées
+
+Section `dynamics` de la spec, facultative. Quand elle est présente, `make_envs` construit un
+`EventTwinEnv` (`dynamics.py`) : la dynamique causale du jumeau ne change pas, mais ce qui sépare
+une décision de ses effets dans une entreprise est simulé.
+
+| Élément | Paramètres | Effet dans l'épisode |
+|---|---|---|
+| Délai de mise en œuvre | `levers.<levier>.delay` | décidé en t, appliqué en t + délai ; les changements en cours arrivent dans l'ordre |
+| Coût de changement | `switch_cost` | chaque changement du niveau appliqué coûte (mise en place, réparation, communication) |
+| Irréversibilité | `irreversible`, `commit` | un niveau autre que le défaut, une fois appliqué, reste `commit` périodes (0 : jusqu'à la fin) ; les décisions qui le retireraient ne sont pas permises et les changements encore en cours sur ce levier sont annulés |
+| Règle différée | `rules[]` : `variable`, `threshold`, `above`, `delay`, `cost`, `lock`, `duration` | quand une variable observée franchit le seuil, l'événement survient `delay` périodes plus tard : un coût, des leviers gelés `duration` périodes, un message ; une fois par franchissement |
+| Réparation à temps | `cancel_if_cleared` | l'événement est évité si la condition a cessé la période précédente |
+| Alerte | `announce` | l'agent est prévenu dès que l'événement est programmé |
+| Règle cachée | `hidden` | non décrite à l'agent : il l'apprend par ses conséquences |
+| Anticipation | `preview_budget`, `preview_cost` | `preview(state, action)` projette le retour de l'action puis « ne rien changer » sur des branches où le bruit futur est tiré à nouveau, dans un budget et à un coût |
+
+- **Une file d'événements déterministe**, ordonnée par (période, nature, séquence) : dans une
+  période, les conséquences passent avant les changements de leviers. Les événements de la
+  période t sont traités à la fin du pas t − 1, donc l'agent les voit avant de décider en t.
+  Même graine et mêmes actions donnent le même épisode ; un clone continue le même futur, si bien
+  que les retours contrefactuels par action restent exacts.
+- **Rien n'échappe à l'horizon** : les conséquences déjà déclenchées mais dues après la fin de
+  l'épisode sont imputées à la dernière récompense. Repousser un coût au-delà de l'horizon ne paie
+  jamais.
+- **« Ne rien changer »** devient garder les décisions en cours (et non revenir au défaut) ; les
+  actions affichées sont les actions permises.
+- **Anticipation** : les branches tirent à nouveau le bruit de toutes les équations à partir de la
+  période courante, indépendamment du futur réalisé (une prévision, pas une fuite). Les mêmes
+  branches servent pour toutes les actions d'un état (comparaison appariée). Les facteurs
+  externes gardent leur trajectoire (calendrier, météo comme prévue). Vérifier avant d'agir
+  devient un choix que l'agent apprend à doser.
+- **Rejeu** : la politique observée anticipe les délais (elle décide au niveau que le relevé
+  montre à l'arrivée du changement) ; les leviers gelés gardent leur décision.
+- **Ce qui l'utilise** : décisions, indices SDPO, préférences, trajectoires, transitions (avec les
+  événements dans l'observation suivante), épisodes outillés et serveur (`POST /preview`). Les
+  questions causales et les expériences virtuelles gardent la sémantique à un pas du jumeau
+  (`plain()`).
+- **Confidentialité** : seuils masqués avec leur variable, coûts suivant le facteur de récompense,
+  leviers et variables renommés ; dans les messages, les noms internes sont remplacés mot à mot
+  par leurs alias. Les noms de règles et les messages sont affichés tels quels : n'y mettez ni
+  grandeur masquée ni nom interne composé.
+
+Démo commerce (graine 0, 200 épisodes augmentés de 14 jours, mêmes graines pour les trois
+politiques) :
+
+| Politique | Retour moyen | Ruptures subies par épisode |
+|---|---|---|
+| observée | 1 654 | 0,31 |
+| « ne rien changer » | 1 793 | 0,005 |
+| planificateur expert (retours contrefactuels sur 3 pas, information privilégiée) | 2 535 | 0,02 |
+
+Sous la politique observée, une rupture est programmée 0,67 fois par épisode : évitée 0,33
+fois (la demande retombe), survenue 0,23 fois, imputée en fin d'épisode 0,08 fois. L'écart avec
+l'expert est le signal qu'apprend un agent : anticiper le délai du prix, ne pas lancer une
+promotion engagée quand la demande frôle le seuil.
+
+Où se situe cette couche parmi les briques d'un environnement d'entreprise complet :
+[`ARCHITECTURE.md`](ARCHITECTURE.md).
 
 ## Augmentation ancrée dans l'historique
 
@@ -422,7 +492,8 @@ n'est identifié que par expérience.
   version a peut-être appris un effet périmé.
 - **Serveur HTTP** (`serve`, bibliothèque standard) : `GET /health`, `GET /spec` (actions, schéma
   d'outil, objectif, scénarios), `POST /reset` (graine, scénario), `POST /step` (texte, appel
-  d'outil ou indice), `POST /close`. Sessions limitées en nombre et en durée, verrou, jeton
+  d'outil ou indice ; un levier omis garde son niveau courant), `POST /preview` (anticipation,
+  couche d'événements seulement), `POST /close`. Sessions limitées en nombre et en durée, verrou, jeton
   `Authorization: Bearer` si `CAUSALTWIN_SERVER_TOKEN` est défini, écoute sur 127.0.0.1 par défaut.
   Le serveur applique les mêmes prérequis que l'export (contextes synthétiques, ancrage borné).
 
@@ -540,6 +611,11 @@ facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exo
 - **Items de rang 2 et 3 sous-déterminés par leur contexte** : sur le jeu de la graine 101, un
   analyste parfait qui ne voit que les 24 lignes obtient 0,57 sur les items numériques (0,09 à
   0,35 sur les interventions et contrefactuels identifiables). Voir « Mesurer un modèle ».
+- **Couche d'événements** : règles à seuil sur une seule variable observée, périodes
+  discrètes ; un événement coûte et gèle des leviers mais ne modifie pas les équations causales
+  (pas de stock ni d'état accumulé) ; l'anticipation suppose les facteurs externes connus. Les
+  règles sont déclarées, pas apprises des données. En rejeu, une histoire qui viole les règles
+  (promotion retirée avant la fin de son engagement) est rendue faisable, donc s'en écarte.
 - **Démonstrations entièrement synthétiques** ; aucune validation sur données d'entreprise
   réelles.
 
@@ -554,6 +630,7 @@ facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exo
 | `panel.py` | grille entité × période |
 | `scm.py` | équations, identification, calibration expérimentale, abduction, simulation, comportement observé |
 | `env.py` | `TwinEnv`, modes `replay` et `augmented`, ancrage, scénarios, incertitude épistémique, interface texte |
+| `dynamics.py` | `EventTwinEnv` : file d'événements, délais, irréversibilité, règles différées, anticipation |
 | `augment.py` | rapport d'ancrage, expériences virtuelles, transitions contrefactuelles |
 | `agentic.py` | schéma d'outil, appels d'outils, épisodes multi-tours, planificateur expert |
 | `formats.py` | SFT, RFT et correcteur, DPO, découpages, canari, notation |

@@ -155,6 +155,52 @@ class EffectOverride:
 
 
 @dataclass(frozen=True)
+class LeverDynamics:
+    """How a decision on one lever reaches the world (dynamics.py)."""
+
+    lever: str
+    delay: int = 0  # periods between the decision and its application (lead time)
+    switch_cost: float = 0.0  # reward cost each time the applied level changes
+    irreversible: bool = False  # once applied, a level other than the default stays
+    commit: int = 0  # with irreversible: periods it stays (0: until the end of the episode)
+
+
+@dataclass(frozen=True)
+class Rule:
+    """A delayed consequence: when `variable` crosses `threshold` at a period, the event
+    fires `delay` periods later. It fires once per crossing (it re-arms when the condition
+    clears)."""
+
+    name: str
+    variable: str
+    threshold: float
+    above: bool = True  # condition: variable > threshold (or < when False)
+    delay: int = 1
+    cost: float = 0.0  # reward cost when the event fires
+    lock: tuple[str, ...] = ()  # levers frozen from the event on
+    duration: int = 1  # periods the levers stay frozen
+    cancel_if_cleared: bool = False  # the condition must still hold when the event is due
+    announce: bool = False  # a warning reaches the agent as soon as the event is scheduled
+    message: str = ""
+    hidden: bool = False  # not described to the agent: learned from the events it causes
+
+
+@dataclass(frozen=True)
+class Dynamics:
+    """Event layer over the twin: lead times, delayed consequences, irreversibility and
+    budgeted look-ahead (verify before acting)."""
+
+    levers: tuple[LeverDynamics, ...] = ()
+    rules: tuple[Rule, ...] = ()
+    preview_budget: int = 0  # look-ahead simulations the agent may run per episode
+    preview_cost: float = 0.0  # reward cost of each look-ahead
+
+    @property
+    def active(self) -> bool:
+        return bool(self.levers or self.rules or self.preview_budget)
+
+
+@dataclass(frozen=True)
 class Scenario:
     """An augmentation regime: shifted drivers, more or less volatility, stressed effects.
 
@@ -185,6 +231,7 @@ class TwinSpec:
     description: str = ""
     default_graph: bool = False
     scenarios: tuple[Scenario, ...] = ()
+    dynamics: Dynamics = field(default_factory=Dynamics)
     base_dir: str = ""  # directory of the spec file; relative paths resolve against it
 
     # -- queries ---------------------------------------------------------------------------
@@ -293,6 +340,46 @@ class TwinSpec:
             out.append("privacy.k_min must be at least 1")
         out += self._privacy_problems(known)
         out += self._scenario_problems(known)
+        out += self._dynamics_problems(known)
+        return out
+
+    def _dynamics_problems(self, known: set[str]) -> list[str]:
+        out: list[str] = []
+        d = self.dynamics
+        if not d.active:
+            return out
+        if not self.time:
+            out.append("dynamics: delays and events need a time column")
+        actions = {v.name for v in self.variables if v.role == "action"}
+        levers = [x.lever for x in d.levers]
+        if len(set(levers)) != len(levers):
+            out.append("dynamics: a lever is listed twice")
+        for x in d.levers:
+            if x.lever not in actions:
+                out.append(f"dynamics: {x.lever!r} is not an action")
+            if x.delay < 0 or x.commit < 0 or x.switch_cost < 0:
+                out.append(f"dynamics {x.lever}: delay, commit and switch_cost must be >= 0")
+            if x.commit and not x.irreversible:
+                out.append(f"dynamics {x.lever}: commit applies to an irreversible lever")
+        names = [r.name for r in d.rules]
+        if len(set(names)) != len(names):
+            out.append("dynamics: duplicate rule names")
+        for r in d.rules:
+            if r.variable not in known:
+                out.append(f"rule {r.name}: unknown variable {r.variable!r}")
+            elif self.variable(r.variable).role in ("latent", "id", "ignore"):
+                out.append(f"rule {r.name}: {r.variable!r} is not observed")
+            if r.delay < 1:
+                out.append(f"rule {r.name}: delay must be at least 1 period")
+            if r.duration < 1:
+                out.append(f"rule {r.name}: duration must be at least 1 period")
+            if r.cost < 0:
+                out.append(f"rule {r.name}: cost must be >= 0")
+            for lever in r.lock:
+                if lever not in actions:
+                    out.append(f"rule {r.name}: {lever!r} is not an action")
+        if d.preview_budget < 0 or d.preview_cost < 0:
+            out.append("dynamics: preview_budget and preview_cost must be >= 0")
         return out
 
     def _privacy_problems(self, known: set[str]) -> list[str]:
@@ -354,6 +441,8 @@ class TwinSpec:
     def to_dict(self) -> dict[str, Any]:
         d = asdict(self)
         d.pop("base_dir")
+        if not self.dynamics.active:
+            d.pop("dynamics")  # specs without an event layer serialize as before
         d["spec_version"] = SPEC_VERSION
         return _drop_empty(d)
 
@@ -470,6 +559,7 @@ def spec_from_dict(data: Mapping[str, Any], base_dir: str = "") -> TwinSpec:
         description=str(data.get("description", "")),
         default_graph=bool(data.get("default_graph", False)),
         scenarios=tuple(_scenario(x) for x in data.get("scenarios", ())),
+        dynamics=_dynamics(data.get("dynamics") or {}),
         base_dir=base_dir,
     )
     return spec.validate()
@@ -543,6 +633,45 @@ def _scenario(d: Mapping[str, Any]) -> Scenario:
             for x in d.get("effects", ())
         ),
         description=str(d.get("description", "")),
+    )
+
+
+def _dynamics(d: Mapping[str, Any]) -> Dynamics:
+    """`levers` as a mapping {lever: {delay, ...}} or a list of {lever, delay, ...}."""
+    raw = d.get("levers") or ()
+    items = [{"lever": k, **(v or {})} for k, v in raw.items()] if isinstance(raw, Mapping) else raw
+    levers = tuple(
+        LeverDynamics(
+            lever=str(x["lever"]),
+            delay=int(x.get("delay", 0)),
+            switch_cost=float(x.get("switch_cost", 0.0)),
+            irreversible=bool(x.get("irreversible", False)),
+            commit=int(x.get("commit", 0)),
+        )
+        for x in items
+    )
+    rules = tuple(
+        Rule(
+            name=str(r["name"]),
+            variable=str(r["variable"]),
+            threshold=float(r["threshold"]),
+            above=bool(r.get("above", True)),
+            delay=int(r.get("delay", 1)),
+            cost=float(r.get("cost", 0.0)),
+            lock=_tuple(r.get("lock")),
+            duration=int(r.get("duration", 1)),
+            cancel_if_cleared=bool(r.get("cancel_if_cleared", False)),
+            announce=bool(r.get("announce", False)),
+            message=str(r.get("message", "")),
+            hidden=bool(r.get("hidden", False)),
+        )
+        for r in d.get("rules", ())
+    )
+    return Dynamics(
+        levers=levers,
+        rules=rules,
+        preview_budget=int(d.get("preview_budget", 0)),
+        preview_cost=float(d.get("preview_cost", 0.0)),
     )
 
 

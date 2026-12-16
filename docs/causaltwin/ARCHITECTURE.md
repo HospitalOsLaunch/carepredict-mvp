@@ -1,0 +1,62 @@
+# causaltwin dans un environnement d'entreprise complet
+
+Statut : `PROTOTYPE_UNVALIDATED`. Note d'architecture : ce que `causaltwin` couvre, ce qu'il ne
+couvre pas, et dans quel ordre combler les manques.
+
+## Le cadre
+
+Un environnement d'entraînement d'agents d'entreprise de type « world model » repose sur quatre
+piliers :
+
+1. **Graphe causal et effets différés** : horloge simulée et file d'événements, propagation d'état
+   entre logiciels, irréversibilité et coût de réparation.
+2. **Gouvernance** : permissions (RBAC, ABAC), approbations, personnages non joueurs (collègues,
+   clients, fournisseurs) qui répondent, refusent ou tardent.
+3. **Multi-agents et observabilité partielle** : plusieurs agents, des objectifs en conflit,
+   chacun ne voyant qu'une partie de l'état.
+4. **Correcteurs d'invariants et jalons** : des règles qui ne doivent jamais être violées, des
+   étapes intermédiaires vérifiables, une attribution du mérite sur de longues trajectoires.
+
+## Où en est causaltwin
+
+| Pilier | Couvert | Manque |
+|---|---|---|
+| 1. Causalité et effets différés | modèle structurel identifié sur les données (expérience, ajustement, a priori) ; effets retardés (`lag`) ; file d'événements déterministe, délais de mise en œuvre, coûts de changement, irréversibilité avec engagement, règles différées avec alerte, réparation à temps, gel de leviers, imputation en fin d'horizon ; anticipation budgétée (`dynamics.py`) | un seul système : pas de propagation d'état entre logiciels simulés ; règles déclarées, pas apprises ; pas de stocks ni d'états accumulés hors des équations |
+| 2. Gouvernance | — | rôles et permissions, approbations, personnages non joueurs |
+| 3. Multi-agents, observabilité partielle | observabilité partielle pour un agent : confondeurs latents, règles cachées découvertes par leurs conséquences | plusieurs agents, objectifs en conflit, communication |
+| 4. Correcteurs et jalons | correcteur RFT à crédit partiel ; retour contrefactuel exact de chaque action sous nombres aléatoires communs (attribution du mérite) ; journal d'événements par épisode | invariants déclaratifs (« jamais d'action irréversible sans anticipation », « jamais de rupture ») et jalons notés sur le journal |
+
+## Positionnement : un moteur de conséquences
+
+Les simulateurs d'environnement d'entreprise reproduisent surtout des **flux de travail** : des
+applications, des tickets, des courriels, des permissions. Ils répondent à « l'agent a-t-il fait la
+bonne suite d'opérations ? ». Ce qu'ils ne savent pas dire, c'est **ce que cette suite produit
+dans le monde** : la demande, l'attrition, la marge, les ruptures, des semaines plus tard.
+
+`causaltwin` répond à cette seconde question à partir des données de l'entreprise : un modèle
+causal identifié, des contrefactuels exacts, des conséquences différées et irréversibles. Il est
+complémentaire d'un simulateur de flux : celui-ci décide quelles actions sont possibles et qui
+doit les approuver ; `causaltwin` calcule leurs effets. Le contrat `Simulator` (`protocol.py`) et
+le serveur HTTP sont les points de branchement.
+
+## Ordre proposé
+
+1. **Fait** : file d'événements, délais, irréversibilité, règles différées, anticipation
+   (`dynamics.py`, section `dynamics` de la spec).
+2. **Applications simulées** : plusieurs systèmes (ERP, CRM, stock) partageant l'état du jumeau,
+   chacun avec ses outils ; une décision passe par l'outil d'un système et se propage aux autres
+   par la file d'événements.
+3. **Gouvernance** : rôles et permissions sur les outils, approbations avec délai et refus,
+   personnages non joueurs à comportement appris des données quand elles existent.
+4. **Invariants et jalons** : une section de spec déclarative, évaluée sur le journal d'événements,
+   exportée comme correcteur (pénalité, échec, crédit partiel par jalon).
+5. **Multi-agents** : plusieurs agents sur un même jumeau, objectifs propres, observations
+   restreintes, arbitrage des conflits sur les leviers partagés.
+
+## Ce que mesure aujourd'hui l'évaluation
+
+Le harnais `evaluate` mesure l'inférence causale (associations, interventions, contrefactuels,
+décisions à un pas) contre les lignes de base et le plafond du contexte. Il ne mesure ni la
+conduite d'un épisode avec la couche d'événements, ni la gouvernance. Les épisodes outillés
+exportés (`episodes_chat.jsonl`) et le serveur (`/step`, `/preview`) permettent une évaluation
+sur épisodes, qui reste à écrire.

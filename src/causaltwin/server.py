@@ -5,6 +5,9 @@
     POST /reset  {"seed", "scenario"}  -> {"session", "observation", "text", "done"}
     POST /step   {"session", "action" | "tool_call" | "action_index"}
                                        -> {"reward", "done", "total", "observation", "text"}
+    POST /preview {"session", "action" | "tool_call" | "action_index", "steps"}
+                                       -> projected return and event rates (event layer only,
+                                          within the episode's look-ahead budget)
     POST /close  {"session"}
 
 `action` is the agent's text (a JSON object of levers, or an index); `tool_call` is a
@@ -29,6 +32,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
 
 from .agentic import parse_tool_call, tool_schema
+from .dynamics import EventTwinEnv
 from .env import EnvState, TwinEnv
 
 STATUS = "PROTOTYPE_UNVALIDATED"
@@ -70,6 +74,8 @@ class EnvService:
             return self._handle(method, path, body)
         except (KeyError, ValueError, TypeError) as exc:
             return 400, {"error": str(exc)}
+        except RuntimeError as exc:
+            return 409, {"error": str(exc)}
 
     def _handle(
         self, method: str, path: str, body: Mapping[str, Any]
@@ -109,18 +115,25 @@ class EnvService:
             if path == "/close":
                 del self.sessions[sid]
                 return 200, {"closed": sid, "total": state.total}
-            if path != "/step":
+            if path not in ("/step", "/preview"):
                 return 404, {"error": f"no route {method} {path}"}
             if env.done(state):
                 return 409, {"error": "episode finished", "total": state.total}
             if "tool_call" in body:
-                action = parse_tool_call(env, body["tool_call"])
+                action = parse_tool_call(env, body["tool_call"], state)
             elif "action_index" in body:
                 action = int(body["action_index"])
                 if not 0 <= action < len(env.action_table):
                     raise ValueError(f"action_index {action} out of range")
             else:
-                action = env.parse_action(str(body["action"]))
+                action = env.parse_action(str(body["action"]), state)
+            if path == "/preview":
+                if not isinstance(env, EventTwinEnv):
+                    return 404, {"error": "this environment has no look-ahead (no dynamics)"}
+                steps = body.get("steps")
+                result = env.preview(state, action, None if steps is None else int(steps))
+                self.sessions[sid] = (scenario, state, now)
+                return 200, result
             reward = env.step(state, action)
             self.sessions[sid] = (scenario, state, now)
             done = env.done(state)
