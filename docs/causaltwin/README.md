@@ -29,7 +29,8 @@ Ce que la chaîne garantit avant qu'un octet sorte de l'environnement du propri�
    d'environnement pour le RL en ligne.
 5. **Environnement d'entreprise** : délais, irréversibilité et conséquences différées ;
    systèmes simulés (ERP, CRM, stock, comptabilité) ; gouvernance (rôle de l'agent, limites,
-   approbations par des personnages non joueurs).
+   approbations par des personnages non joueurs) ; plusieurs agents aux objectifs propres et
+   aux vues partielles, qui partagent des leviers et échangent des messages.
 
 ## Démarrage rapide
 
@@ -43,6 +44,7 @@ PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-retail --domain retai
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-churn --domain churn
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-ops --domain retail_ops --lang fr
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-gov --domain retail_gov --lang fr
+PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-team --domain retail_team --lang fr
 ```
 
 Sur ses propres données, il faut cinq étapes.
@@ -503,6 +505,156 @@ Lecture :
   réalisé. Ce n'est pas l'optimum de l'épisode entier, et une suite de choix myopes peut faire
   moins bien qu'une autre. Le regret par décision reste exact pour cette définition.
 
+## Plusieurs agents : objectifs propres, vues partielles, arbitrage
+
+Section `multiagent` de la spec, facultative (module `multiagent.py`). Plusieurs agents pilotent
+le même jumeau : chacun décide ses leviers, sous son propre rôle de gouvernance, voit une partie
+de l'état et poursuit son propre objectif. Ils peuvent s'envoyer de courts messages.
+
+```yaml
+multiagent:
+  max_messages: 2            # par agent et par période
+  max_chars: 300             # par message
+  agents:                    # l'ordre fixe la priorité sur un levier partagé
+    - name: commercial
+      role: commercial       # un rôle de governance.roles (vide : ses leviers, sans limite)
+      levers: [price, promo]
+      observe: [demand, temperature, week_end, erp, crm]   # vide : tout
+      objective:
+        team: 0              # poids de la récompense commune
+        ledger: {objective: 1, action_costs: -1}           # lignes de la comptabilité
+    - name: approvisionnement
+      role: approvisionnement
+      levers: [commande]
+      observe: [demand, week_end, stock]
+      objective:
+        team: 0
+        ledger: {orders: -1, holding: -1, lost_objective: -1, salvage: 1}
+```
+
+- **Une période** :
+  1. chaque agent reçoit sa vue : l'état restreint à ce qu'il observe, les niveaux que ses
+     leviers peuvent prendre maintenant, les messages qui lui sont adressés et l'arbitrage de la
+     période précédente ;
+  2. chaque agent répond par les niveaux de ses leviers (un levier omis garde sa décision) et
+     jusqu'à `max_messages` messages ;
+  3. les décisions sont combinées, puis le jumeau avance d'un pas (événements, gouvernance,
+     systèmes, comme pour un agent seul) ;
+  4. chaque agent reçoit sa récompense ; les messages arrivent à la période suivante.
+- **Vues partielles** : `observe` liste des variables et des systèmes ; l'agent voit en plus ses
+  propres leviers. Tout le reste est filtré : état, facteurs externes, règles, leviers en
+  transit ou gelés, systèmes, personnages non joueurs. Un message d'événement n'est montré qu'à
+  un agent qui voit l'un de ses sujets. Par exemple, « price = 11 désormais appliqué » ne
+  concerne que le prix. Une rupture concerne le stock, la commande et les promotions qu'elle
+  gèle.
+- **Rôles** : chaque agent agit dans les limites de son rôle. Un agent sans rôle peut changer
+  tous ses leviers, sans limite. `governance.role` doit rester vide. Une décision hors des
+  droits est refusée avec son motif, qui nomme l'agent.
+- **Arbitrage** : un levier garde sa décision tant qu'aucun des agents qui le décident ne la
+  change. Quand plusieurs agents changent différemment un levier partagé, le premier listé
+  l'emporte. Les autres en sont informés à la période suivante, par exemple « price : tu
+  demandais 9, commercial a décidé 11 (il passe en premier) ». Un levier qu'aucun agent ne
+  décide garde sa décision.
+- **Récompenses** :
+  - la récompense d'équipe est celle de l'environnement ;
+  - celle d'un agent vaut `team` × récompense d'équipe, plus ses termes d'objectif sur les
+    variables réalisées, plus les poids des lignes de la comptabilité de la période (les
+    charges y sont positives : leur donner un poids négatif), moins le coût de ses propres
+    leviers avec `lever_costs` ;
+  - en fin de fenêtre, la valeur du stock restant revient à l'agent en proportion de
+    `team` + poids `salvage` + poids `net`.
+- **Notation** (sur le futur réalisé, jamais montrée) :
+  - regret d'équipe : meilleur retour contrefactuel parmi les actions conjointes que les agents
+    peuvent atteindre, moins celui de l'action combinée ;
+  - regret unilatéral de chaque agent : son meilleur retour parmi ses propres options, les
+    décisions des autres agents fixées (arbitrage compris), moins celui de sa décision.
+
+  Les deux suivent la fenêtre contrefactuelle d'`episodes` (horizon, puis « ne rien changer »)
+  et restent exacts : nombres aléatoires communs, tirages des personnages partagés.
+- **Politiques de référence** (mêmes graines) :
+
+  | Nom | Ce qu'elle fait |
+  |---|---|
+  | `keep`, `behaviour`, `random` | comme dans `episodes` ; `behaviour` est répartie par levier et rendue faisable pour chaque rôle ; `random` tire, pour chaque agent, parmi ses options |
+  | `forecast_self` | chaque agent joue sa meilleure réponse à « les autres gardent leurs décisions », selon son propre objectif, sur les branches de prévision : décentralisé, sans concertation |
+  | `forecast_team` | un planificateur central sur les mêmes branches (récompense d'équipe), son plan réparti par levier |
+  | `oracle` | le meilleur retour d'équipe sur le futur réalisé (information privilégiée) |
+
+  `forecast_team` − `forecast_self` mesure le **prix de la décentralisation** (un prix de
+  l'anarchie) sur ce jumeau. Les deux disposent de la même information ; l'écart cumule les
+  objectifs partiels et l'absence de coordination, sans les séparer.
+- **Agents modèles** : sans état, comme dans `episodes`, avec un appel par agent et par période.
+  Chaque appel porte les instructions de l'agent (son rôle, ses leviers, les autres agents,
+  l'ordre de priorité, son objectif, le format des messages) et sa vue. Il porte aussi ses
+  dernières périodes et, dans la période, le motif d'un refus. La réponse se termine par un
+  objet JSON : `{"price": 11, "promo": 1, "messages": [{"to": "approvisionnement", "text": "…"}]}`
+  (`"to": "all"` pour tous). Une réponse illisible ou interdite est redemandée une fois, puis
+  l'agent garde ses décisions pour la période. Les messages sont ramenés à une ligne et coupés à
+  `max_chars`. L'anticipation de la couche d'événements n'est pas offerte dans ce mode.
+- **Ligne de commande** :
+
+  ```bash
+  # politiques de référence seules
+  python -m causaltwin multi --spec <spec> --workdir <workdir> --demo-key --out runs/multi \
+    --model none --n-episodes 30 --length 14 --regret-horizon 4 --plan-horizon 4 --lang fr
+  # le modèle joue l'approvisionnement, le commercial suit forecast_self
+  python -m causaltwin multi ... --model <identifiant> --agents approvisionnement \
+    --others forecast_self --dry-run --price-in <$> --price-out <$>
+  ```
+
+  Le rapport (`report.md`, en français) donne :
+  - pour l'équipe : retour, score normalisé, regret par décision, conflits et messages par
+    épisode ;
+  - pour chaque agent : retour propre et regret unilatéral ;
+  - le prix de la décentralisation et les demandes d'approbation ;
+  - pour le modèle : protocole, jetons et coût.
+- **Serveur** : `POST /multi/reset`, `POST /multi/observe` (la vue d'un agent),
+  `POST /multi/step` (`decisions` et `messages` par agent). La réponse donne les récompenses,
+  les arbitrages et la vue suivante de chaque agent. Le client remet chaque vue à son seul
+  agent. Une session multi-agents refuse les routes à un agent, et inversement. `/spec` décrit
+  les agents.
+- **Export** : `multiagent_episodes.jsonl` contient un dialogue par agent et par épisode, avec
+  les mêmes invites qu'un agent modèle. L'expert est le planificateur d'équipe sur le futur
+  réalisé, son plan réparti par levier. Un agent qui change un levier l'annonce aux autres
+  (« Je change : price → 11. »). Les agents d'un même épisode partagent le même découpage. Les
+  dialogues rejoignent `lab/sft_chat` (source `multiagent_episodes`).
+- **Confidentialité** : termes d'objectif masqués comme l'objectif ; noms d'agents, leviers,
+  rôles, observations et descriptions renommés par les alias.
+
+Démo `retail_team` : `retail_gov` pilotée par deux agents.
+- Le **commercial** fixe le prix (9 à 11 €, au plus 1 € par décision) et les promotions. Il voit
+  la demande, le calendrier, la météo, l'ERP et le CRM, pas le stock. Il est payé sur le
+  chiffre d'affaires des ventes, moins le coût des promotions.
+- L'**approvisionnement** commande. Il voit la demande, le calendrier et le stock, pas les prix
+  ni les promotions. Il est payé sur les comptes du stock : moins les achats, le stockage et le
+  chiffre d'affaires perdu en rupture, plus la valeur du stock restant.
+- Aucun des deux n'est payé sur le résultat commun. Ils peuvent s'envoyer deux messages par
+  jour. Les approbations sont celles de `retail_gov`.
+
+Références (graine 0, 30 épisodes de 14 jours, horizon 4, 8 branches) :
+
+| Politique | Retour d'équipe [IC 95 %] | Score | Regret d'équipe / décision | commercial : retour | approvisionnement : retour |
+|---|---|---|---|---|---|
+| ne rien changer | 978 [975 ; 981] | 0,00 | 178 | 1 000 | −3 585 |
+| politique observée | 1 830 [1 722 ; 1 941] | 0,61 | 77 | 4 704 | −2 811 |
+| aléatoire | 1 546 [1 386 ; 1 714] | 0,40 | 97 | 4 538 | −3 307 |
+| chacun pour soi (prévision) | 2 195 [2 037 ; 2 341] | 0,87 | 20 | 4 652 | −2 407 |
+| planificateur central (prévision) | 2 396 [2 242 ; 2 536] | 1,01 | 9 | 5 237 | −2 830 |
+| oracle d'équipe | 2 385 [2 237 ; 2 524] | 1,00 | 0 | 5 169 | −2 771 |
+
+Lecture :
+
+- **Prix de la décentralisation : 201 [160 ; 243] par épisode**, soit 8,4 % du retour du
+  planificateur central.
+- **L'approvisionnement y gagne seul** (−2 407 contre −2 830) : il commande moins, donc achète et
+  stocke moins.
+- **Le commercial y perd aussi** (4 652 contre 5 237) : ses ventes butent sur un stock plus
+  maigre, et il ne voit pas ce stock. Chacun optimise sa ligne de compte et l'équipe perd.
+  C'est ce qu'un agent doit apprendre à corriger, en communiquant ou en tenant compte de
+  l'autre.
+- **L'oracle d'équipe ne maximise le retour d'aucun agent** : il maximise la somme des comptes de
+  l'entreprise.
+
 ## Augmentation ancrée dans l'historique
 
 L'objectif : enrichir l'apprentissage (plus d'états, de régimes et d'expériences que l'histoire
@@ -556,6 +708,7 @@ l'identification du chemin causal et la source du contexte.
 | `virtual_experiments.jsonl` | RL vérifiable, littératie expérimentale | Voir l'augmentation ancrée. |
 | `transitions.jsonl` | RL hors ligne | Voir l'augmentation ancrée. |
 | `episodes_chat.jsonl` | Agents outillés | Épisodes multi-tours : observation, appel `set_levers` du planificateur expert (meilleur retour contrefactuel sur l'horizon de planification), résultat de l'outil (récompense, observation suivante). Le retour de la politique par défaut sur la même graine est noté. |
+| `multiagent_episodes.jsonl` | Agents à plusieurs | Avec une section `multiagent` : un dialogue par agent et par épisode (vue partielle, réponse de l'expert d'équipe pour ses leviers, annonces aux autres agents). Les retours d'équipe et d'agent sont comparés à « ne rien changer ». |
 | `lab/` | Laboratoires | Formats d'entraînement par découpage (section suivante). |
 | `anchoring.json` | Ancrage | Rapport de support. |
 | `privacy_audit.json`, `prerequisites.json` | Conformité | Audit des exports et liste des prérequis. |
@@ -764,7 +917,9 @@ par appel) ; aucun modèle n'a encore été mesuré.
   d'outil ou indice ; un levier omis garde son niveau courant), `POST /preview` (anticipation,
   couche d'événements seulement), `POST /tool` (outils par système : lire un système, préparer
   une décision dans le système qui la porte, `end_period` ; couche des systèmes seulement),
-  `POST /close`. Sessions limitées en nombre (256) et en durée (1 h d'inactivité). Le serveur
+  `POST /close` ; avec une section `multiagent`, `POST /multi/reset`, `/multi/observe` et
+  `/multi/step` (voir « Plusieurs agents »). Sessions limitées en nombre (256) et en durée (1 h
+  d'inactivité). Le serveur
   applique les mêmes prérequis que l'export (contextes synthétiques, ancrage borné).
 - **Sécurité du serveur** :
   - écoute sur 127.0.0.1 par défaut ; une adresse non locale exige un jeton
@@ -939,11 +1094,21 @@ Ce qui a changé :
   un comportement appris des données, faute de commandes dans les données.
 - **Serveur** : prévu pour un réseau de confiance ou derrière un mandataire TLS ; il ne chiffre
   pas lui-même (pas de HTTPS) et n'a pas de limite de débit par client.
-- **Gouvernance** : un seul rôle par environnement, celui de l'agent ; une règle d'approbation
+- **Gouvernance** : un rôle par agent (un seul agent sans section `multiagent`) ; une règle d'approbation
   par levier et un approbateur par règle ; les personnages suivent des règles déclarées, pas
   un comportement appris ; pas de budget cumulé ni de négociation (un refus est définitif pour
   la demande, l'agent peut redemander) ; une condition sur un stock lit les unités disponibles
   au moment de la réponse.
+- **Plusieurs agents** :
+  - décisions simultanées, une fois par période, arbitrées par un ordre de priorité fixe ; ni
+    vote, ni négociation, ni enchères ;
+  - messages en texte libre, ni vérifiés ni contraints (un agent peut mentir) ;
+  - `forecast_self` n'est pas un équilibre : chaque agent répond à « les autres gardent leurs
+    décisions », sans itérer ; le prix de la décentralisation dépend de cette définition ;
+  - l'anticipation n'est pas offerte aux agents ; le regret unilatéral suit la continuation
+    « ne rien changer » de tous ;
+  - les vues partielles portent sur les noms déclarés : un agent qui voit la demande en déduit
+    une partie de ce qu'il ne voit pas, comme dans une entreprise réelle.
 - **Démonstrations entièrement synthétiques** ; aucune validation sur données d'entreprise
   réelles.
 
@@ -966,6 +1131,7 @@ Ce qui a changé :
 | `answerability.py` | estimateur de référence sur les lignes affichées, identifiabilité depuis le contexte |
 | `evaluate.py` | interrogation d'un modèle (reprise, concurrence), rapport contre les lignes de base |
 | `episodes.py` | évaluation sur épisodes : politiques de référence, agent modèle sans état, regret par décision, rapport apparié |
+| `multiagent.py` | plusieurs agents : vues partielles, rôles et objectifs propres, arbitrage d'un levier partagé, messages, regrets d'équipe et unilatéraux, références (dont le prix de la décentralisation), agents modèles, export |
 | `versioning.py` | versions, lignée, dérive |
 | `server.py` | serveur HTTP d'environnement |
 | `protocol.py` | contrat `Simulator`, retours contrefactuels génériques |

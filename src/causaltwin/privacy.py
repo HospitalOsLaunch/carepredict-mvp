@@ -405,6 +405,23 @@ def mask_spec(
             replace(x, refuse_if=tuple(condition(c) for c in x.refuse_if)) for x in g.actors
         ),
     )
+
+    def agent_terms(ts: tuple[ObjectiveTerm, ...]) -> tuple[ObjectiveTerm, ...]:
+        # as the objective: masked units, then the reward factor (ledger weights need none:
+        # the ledger is already in reward units)
+        return tuple(
+            replace(t, weight=t.weight * reward / float(np.prod([a(n) for n in t.variables])))
+            for t in ts
+        )
+
+    m = spec.multiagent
+    multiagent = replace(
+        m,
+        agents=tuple(
+            replace(x, objective=replace(x.objective, terms=agent_terms(x.objective.terms)))
+            for x in m.agents
+        ),
+    )
     out = replace(
         spec,
         variables=tuple(variables),
@@ -415,6 +432,7 @@ def mask_spec(
         dynamics=dynamics,
         systems=tuple(systems),
         governance=governance,
+        multiagent=multiagent,
     )
     return out.validate(), reward
 
@@ -539,6 +557,29 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
             for x in g.actors
         ),
     )
+    m = spec.multiagent
+    multiagent = replace(
+        m,
+        agents=tuple(
+            replace(
+                x,
+                name=r(x.name),
+                levers=tuple(r(n) for n in x.levers),
+                description=text(x.description),
+                role=r(x.role) if x.role else "",
+                observe=tuple(r(n) for n in x.observe),
+                objective=replace(
+                    x.objective,
+                    terms=tuple(
+                        ObjectiveTerm(tuple(r(n) for n in t.variables), t.weight)
+                        for t in x.objective.terms
+                    ),
+                    description=text(x.objective.description),
+                ),
+            )
+            for x in m.agents
+        ),
+    )
     privacy = replace(
         p,
         identifiers=tuple(r(n) for n in p.identifiers),
@@ -564,6 +605,7 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
         dynamics=dynamics,
         systems=systems,
         governance=governance,
+        multiagent=multiagent,
         time=r(spec.time),
         entity=r(spec.entity),
         privacy=privacy,

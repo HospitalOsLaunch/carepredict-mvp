@@ -23,7 +23,7 @@ piliers :
 |---|---|---|
 | 1. Causalité et effets différés | modèle structurel identifié sur les données (expérience, ajustement, a priori) ; effets retardés (`lag`) ; file d'événements déterministe, délais de mise en œuvre, coûts de changement, irréversibilité avec engagement, règles différées avec alerte, réparation à temps, gel de leviers, imputation en fin d'horizon ; anticipation budgétée (`dynamics.py`) ; plusieurs systèmes simulés sur l'état du jumeau : ERP et CRM portent les leviers, un stock plafonne les ventes, livre avec délai et gèle des leviers en rupture, une comptabilité tient les comptes, outils par système (`systems.py`) | règles et paramètres des systèmes déclarés, pas appris ; les systèmes ne rétroagissent pas sur les équations du jumeau (une rupture ne décourage pas la demande suivante) ; pas de connecteur vers de vrais logiciels |
 | 2. Gouvernance | rôle de l'agent avec refus par défaut, limites par levier (plage, plus grand changement par décision), approbations avec délai de réponse, personnages non joueurs qui refusent sur condition observée, quota ou au hasard (tirages fixés par épisode, contrefactuels exacts), outils et serveur filtrés par le rôle (`dynamics.py`, section `governance`) | personnages au comportement appris des journaux d'approbation ; approbations à plusieurs niveaux ; budget cumulé par rôle ; séparation des tâches ; personnages qui prennent l'initiative (demandes, relances) |
-| 3. Multi-agents, observabilité partielle | observabilité partielle pour un agent : confondeurs latents, règles cachées découvertes par leurs conséquences | plusieurs agents, objectifs en conflit, communication |
+| 3. Multi-agents, observabilité partielle | plusieurs agents sur un même jumeau, chacun avec ses leviers, son rôle, sa vue (variables, systèmes et messages d'événements filtrés) et son objectif (part de la récompense commune, termes, lignes de comptabilité) ; arbitrage d'un levier partagé par priorité, avec notification ; messages remis à la période suivante ; regret d'équipe et regret unilatéral exacts ; prix de la décentralisation mesuré contre un planificateur central (`multiagent.py`, section `multiagent`) ; confondeurs latents, règles et personnages cachés | négociation, vote ou enchères ; messages vérifiés ; équilibres (meilleures réponses itérées) ; agents qui arrivent ou partent en cours d'épisode ; vues apprises des droits d'accès réels |
 | 4. Correcteurs et jalons | correcteur RFT à crédit partiel ; retour contrefactuel exact de chaque action sous nombres aléatoires communs (attribution du mérite) ; journal d'événements par épisode | invariants déclaratifs (« jamais d'action irréversible sans anticipation », « jamais de rupture ») et jalons notés sur le journal |
 
 ## Positionnement : un moteur de conséquences
@@ -54,10 +54,13 @@ le serveur HTTP sont les points de branchement.
    joueur qui peut refuser (condition, quota, hasard). Reste : comportement des personnages
    appris des journaux d'approbation quand ils existent, approbations à plusieurs niveaux,
    budget cumulé, séparation des tâches.
-4. **Invariants et jalons** : une section de spec déclarative, évaluée sur le journal d'événements,
+4. **Fait** : plusieurs agents (section `multiagent` de la spec, `multiagent.py`). Chaque agent
+   décide ses leviers sous son rôle, voit une partie de l'état et poursuit son objectif ; un
+   levier partagé est arbitré par priorité ; les agents échangent de courts messages. Le
+   rapport mesure le retour d'équipe et celui de chaque agent, les regrets et le prix de la
+   décentralisation. Reste : négociation, équilibres, messages vérifiés.
+5. **Invariants et jalons** : une section de spec déclarative, évaluée sur le journal d'événements,
    exportée comme correcteur (pénalité, échec, crédit partiel par jalon).
-5. **Multi-agents** : plusieurs agents sur un même jumeau, objectifs propres, observations
-   restreintes, arbitrage des conflits sur les leviers partagés.
 
 ## Ce que mesure aujourd'hui l'évaluation
 
@@ -69,4 +72,8 @@ le serveur HTTP sont les points de branchement.
   donnés au modèle. Sous gouvernance, les actions comparées sont les actions permises et le
   rapport compte demandes, accords et refus par motif.
 
-Ni l'une ni l'autre ne mesure encore le travail à plusieurs agents.
+- `multi` : le travail à plusieurs agents. Le modèle joue tout ou partie des agents, les autres
+  suivent une politique de référence. On mesure le retour d'équipe et celui de chaque agent, les
+  regrets d'équipe et unilatéraux, les conflits d'arbitrage, les messages et les demandes
+  d'approbation. Le prix de la décentralisation est mesuré entre un planificateur central et
+  des agents qui ne suivent que leur intérêt.

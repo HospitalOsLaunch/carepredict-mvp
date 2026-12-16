@@ -13,8 +13,10 @@ A `TwinSpec` (JSON or YAML) declares:
 - the causal graph: edges with lags; an unidentified edge can carry a declared prior range;
 - the objective (reward), the experiments that identify effects, the external sources to
   join, and the privacy rules;
-- optionally an event layer (`dynamics`), simulated systems (`systems`) and governance
-  (`governance`: the agent's role, its permissions, approvals by non-player actors).
+- optionally an event layer (`dynamics`), simulated systems (`systems`), governance
+  (`governance`: the agent's role, its permissions, approvals by non-player actors) and
+  several agents on the same twin (`multiagent`: levers, roles, partial observations, own
+  objectives, messages).
 
 `infer_spec` drafts a spec from a table. A drafted graph is a default (every action and
 exogenous driver into every outcome, plus autoregression), flagged `default_graph`. Every
@@ -311,6 +313,61 @@ class Governance:
         return bool(self.roles or self.approvals)
 
 
+LEDGER_LINES = (
+    "objective",
+    "action_costs",
+    "orders",
+    "holding",
+    "lost_objective",
+    "events",
+    "salvage",
+    "net",
+)
+
+
+@dataclass(frozen=True)
+class AgentObjective:
+    """An agent's own reward per period: `team` x the environment's reward, plus objective
+    terms on the twin's variables (realized values), plus weights on the ledger lines of the
+    systems (costs are booked as positive amounts: weigh them negatively), minus the costs of
+    its own levers with `lever_costs`."""
+
+    team: float = 1.0
+    terms: tuple[ObjectiveTerm, ...] = ()
+    ledger: tuple[tuple[str, float], ...] = ()  # (ledger line, weight)
+    lever_costs: bool = False
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class AgentSpec:
+    """One agent of a multi-agent environment: the levers it decides, the governance role
+    whose limits apply to it, what it sees (variables and systems; empty: everything) and
+    its own objective."""
+
+    name: str
+    levers: tuple[str, ...]
+    description: str = ""
+    role: str = ""
+    observe: tuple[str, ...] = ()
+    objective: AgentObjective = field(default_factory=AgentObjective)
+
+
+@dataclass(frozen=True)
+class MultiAgent:
+    """Several agents deciding together each period. When two agents change a shared lever
+    differently, the one listed first wins. Agents may send short messages, delivered at the
+    next period."""
+
+    agents: tuple[AgentSpec, ...] = ()
+    max_messages: int = 2  # per agent and period
+    max_chars: int = 400  # per message
+
+    @property
+    def active(self) -> bool:
+        return bool(self.agents)
+
+
 @dataclass(frozen=True)
 class Scenario:
     """An augmentation regime: shifted drivers, more or less volatility, stressed effects.
@@ -345,6 +402,7 @@ class TwinSpec:
     dynamics: Dynamics = field(default_factory=Dynamics)
     systems: tuple[System, ...] = ()
     governance: Governance = field(default_factory=Governance)
+    multiagent: MultiAgent = field(default_factory=MultiAgent)
     base_dir: str = ""  # directory of the spec file; relative paths resolve against it
 
     # -- queries ---------------------------------------------------------------------------
@@ -456,6 +514,61 @@ class TwinSpec:
         out += self._dynamics_problems(known)
         out += self._systems_problems(known)
         out += self._governance_problems(known)
+        out += self._multiagent_problems(known)
+        return out
+
+    def _multiagent_problems(self, known: set[str]) -> list[str]:
+        out: list[str] = []
+        m = self.multiagent
+        if not m.active:
+            return out
+        if not self.time:
+            out.append("multiagent: several agents need a time column")
+        levers = {v.name for v in self.variables if v.role == "action"} | set(self.order_levers)
+        systems = {x.name for x in self.systems}
+        roles = {r.name for r in self.governance.roles}
+        actors = {a.name for a in self.governance.actors}
+        names = [a.name for a in m.agents]
+        if len(set(names)) != len(names):
+            out.append("multiagent: agent names must be unique")
+        if self.governance.role:
+            out.append("multiagent: each agent holds its own role; leave governance.role empty")
+        if m.max_messages < 0 or m.max_chars < 1:
+            out.append("multiagent: max_messages must be >= 0 and max_chars >= 1")
+        for a in m.agents:
+            where = f"agent {a.name}"
+            if not re.match(r"^[A-Za-z_][A-Za-z0-9_]*$", a.name):
+                out.append(f"{where}: the name must be a plain identifier")
+            if a.name in actors:
+                out.append(f"{where}: an actor has the same name")
+            if a.name == "all":
+                out.append(f"{where}: 'all' is reserved (messages to every agent)")
+            if not a.levers:
+                out.append(f"{where}: needs at least one lever")
+            for lever in a.levers:
+                if lever not in levers:
+                    out.append(f"{where}: {lever!r} is not a lever")
+                if lever == "messages":
+                    out.append(f"{where}: 'messages' is reserved, rename the lever")
+            if a.role and a.role not in roles:
+                out.append(f"{where}: unknown role {a.role!r}")
+            for name in a.observe:
+                if name in systems:
+                    continue
+                if name not in known:
+                    out.append(f"{where}: cannot observe unknown {name!r}")
+                elif self.variable(name).role in ("latent", "id", "ignore"):
+                    out.append(f"{where}: {name!r} is not observed")
+            o = a.objective
+            for t in o.terms:
+                for name in t.variables:
+                    if name not in known or self.variable(name).role == "latent":
+                        out.append(f"{where}: objective on unknown or latent {name!r}")
+            for line, _ in o.ledger:
+                if line not in LEDGER_LINES:
+                    out.append(f"{where}: ledger line must be one of {LEDGER_LINES}")
+            if o.ledger and not self.systems:
+                out.append(f"{where}: ledger weights need systems")
         return out
 
     @property
@@ -475,7 +588,7 @@ class TwinSpec:
         roles = [r.name for r in g.roles]
         if len(set(roles)) != len(roles) or not all(roles):
             out.append("governance: role names must be unique and not empty")
-        if g.roles and g.role not in roles:
+        if g.roles and g.role not in roles and (g.role or not self.multiagent.active):
             out.append(f"governance: role {g.role!r} is not among the roles")
         if g.role and not g.roles:
             out.append("governance: a role needs the roles section")
@@ -643,6 +756,7 @@ class TwinSpec:
             | {x.name for x in self.experiments}
             | {x.name for x in g.roles}
             | {x.name for x in g.actors}  # a role or actor may be named after a person
+            | {x.name for x in self.multiagent.agents}
         )
         targets = [a.alias for a in p.aliases]
         for a in p.aliases:
@@ -689,6 +803,8 @@ class TwinSpec:
             d.pop("dynamics")  # specs without an event layer serialize as before
         if not (self.governance.active or self.governance.actors):
             d.pop("governance")
+        if not self.multiagent.active:
+            d.pop("multiagent")
         d["spec_version"] = SPEC_VERSION
         return _drop_empty(d)
 
@@ -808,6 +924,7 @@ def spec_from_dict(data: Mapping[str, Any], base_dir: str = "") -> TwinSpec:
         dynamics=_dynamics(data.get("dynamics") or {}),
         systems=tuple(_system(x) for x in data.get("systems") or ()),
         governance=_governance(data.get("governance") or {}),
+        multiagent=_multiagent(data.get("multiagent") or {}),
         base_dir=base_dir,
     )
     return spec.validate()
@@ -999,6 +1116,39 @@ def _governance(d: Mapping[str, Any]) -> Governance:
         for x in d.get("approvals") or ()
     )
     return Governance(role=str(d.get("role", "")), roles=roles, approvals=approvals, actors=actors)
+
+
+def _multiagent(d: Mapping[str, Any]) -> MultiAgent:
+    """`ledger` weights as a mapping {line: weight} or a list of [line, weight] pairs."""
+
+    def objective(o: Mapping[str, Any] | None) -> AgentObjective:
+        o = o or {}
+        raw = o.get("ledger") or ()
+        pairs = raw.items() if isinstance(raw, Mapping) else raw
+        return AgentObjective(
+            team=float(o.get("team", 1.0)),
+            terms=_objective({"terms": o.get("terms", ())}).terms,
+            ledger=tuple((str(k), float(v)) for k, v in pairs),
+            lever_costs=bool(o.get("lever_costs", False)),
+            description=str(o.get("description", "")),
+        )
+
+    agents = tuple(
+        AgentSpec(
+            name=str(a["name"]),
+            levers=_tuple(a.get("levers")),
+            description=str(a.get("description", "")),
+            role=str(a.get("role", "")),
+            observe=_tuple(a.get("observe")),
+            objective=objective(a.get("objective")),
+        )
+        for a in d.get("agents") or ()
+    )
+    return MultiAgent(
+        agents=agents,
+        max_messages=int(d.get("max_messages", 2)),
+        max_chars=int(d.get("max_chars", 400)),
+    )
 
 
 def load_spec(path: str | Path) -> TwinSpec:

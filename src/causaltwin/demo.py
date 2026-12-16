@@ -490,9 +490,91 @@ def retail_gov(directory: Path, seed: int = 0, stores: int = 30, days: int = 182
     return {**out, "spec": path}
 
 
+def retail_team(
+    directory: Path, seed: int = 0, stores: int = 30, days: int = 182
+) -> dict[str, Any]:
+    """`retail_gov` run by two agents with their own objectives and partial views.
+
+    - `commercial` sets the price (9 to 11 €, by at most 1 € per decision) and the
+      promotions; it sees the demand, the calendar, the weather, the ERP and the CRM, not the
+      stock. Its reward: revenue on sales minus the cost of promotions.
+    - `approvisionnement` orders stock; it sees the demand, the calendar and the stock, not
+      the prices or the promotions. Its reward: minus purchases, holding and the revenue lost
+      to stock-outs, plus the value of the stock left at the end.
+    - Neither is rewarded on the shared result (team weight 0): the team reward stays the
+      business result, and the gap between a central planner and selfish agents is the price
+      of decentralization. Each may send two short messages per day.
+    - Approvals as in `retail_gov`; no look-ahead simulation.
+    """
+    out = retail_gov(directory, seed=seed, stores=stores, days=days)
+    path = directory / "spec.json"
+    spec = json.loads(path.read_text())
+    spec["name"] = "retail_team_demo"
+    spec["description"] = (
+        "Magasins × jours opérés par deux agents : commercial (prix, promotions) et "
+        "approvisionnement (commandes), objectifs propres, vues partielles (synthétique)"
+    )
+    spec["dynamics"]["preview_budget"] = 0
+    gov = spec["governance"]
+    gov["role"] = ""
+    gov["roles"] = [
+        {
+            "name": "commercial",
+            "description": "responsable commercial du magasin",
+            "levers": ["price", "promo"],
+            "limits": {"price": {"min": 9, "max": 11, "max_step": 1}},
+        },
+        {
+            "name": "approvisionnement",
+            "description": "responsable des achats du magasin",
+            "levers": ["commande"],
+        },
+    ]
+    spec["multiagent"] = {
+        "max_messages": 2,
+        "max_chars": 300,
+        "agents": [
+            {
+                "name": "commercial",
+                "role": "commercial",
+                "description": "responsable commercial : prix et promotions",
+                "levers": ["price", "promo"],
+                "observe": ["demand", "temperature", "week_end", "erp", "crm"],
+                "objective": {
+                    "team": 0,
+                    "ledger": {"objective": 1, "action_costs": -1},
+                    "description": "chiffre d'affaires sur les ventes, moins le coût des "
+                    "promotions",
+                },
+            },
+            {
+                "name": "approvisionnement",
+                "role": "approvisionnement",
+                "description": "responsable des achats : commandes de stock",
+                "levers": ["commande"],
+                "observe": ["demand", "week_end", "stock"],
+                "objective": {
+                    "team": 0,
+                    "ledger": {
+                        "orders": -1,
+                        "holding": -1,
+                        "lost_objective": -1,
+                        "salvage": 1,
+                    },
+                    "description": "moins les achats, le stockage et le chiffre d'affaires perdu "
+                    "en rupture, plus la valeur du stock restant en fin d'épisode",
+                },
+            },
+        ],
+    }
+    path.write_text(json.dumps(spec, indent=2, ensure_ascii=False))
+    return {**out, "spec": path}
+
+
 DOMAINS: dict[str, Callable[..., dict[str, Any]]] = {
     "retail": retail,
     "churn": churn,
     "retail_ops": retail_ops,
     "retail_gov": retail_gov,
+    "retail_team": retail_team,
 }

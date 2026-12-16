@@ -246,6 +246,12 @@ class TwinEnv:
             for v in self.spec.by_role("exogenous", "covariate")
             if v.type == "continuous" and v.name in panel.values
         }
+        # names an observer sees (None: all); agent views restrict it (multiagent.py)
+        self.visible: frozenset[str] | None = None
+
+    def shows(self, name: str) -> bool:
+        """Whether this view shows the variable, lever or system `name`."""
+        return self.visible is None or name in self.visible
 
     def _scenario_effects(self) -> dict[EffectKey, float]:
         out: dict[EffectKey, float] = {}
@@ -633,12 +639,17 @@ class TwinEnv:
             "entity": state.entity,
             "period": self.panel.label(state.origin + t),
         }
+        shows = self.shows
         for name in self.pre:
-            obs[name] = _num(float(state.values[name][0, t]))
+            if shows(name):
+                obs[name] = _num(float(state.values[name][0, t]))
         for name in (*self.post, *self.causal_actions):
-            obs[f"{name}[t-1]"] = _num(float(state.values[name][0, t - 1])) if t > 0 else None
+            if shows(name):
+                value = float(state.values[name][0, t - 1])
+                obs[f"{name}[t-1]"] = _num(value) if t > 0 else None
         for name in self.spec.names("exogenous", "covariate"):
-            obs[name] = self._display(name, float(state.values[name][0, t]))
+            if shows(name):
+                obs[name] = self._display(name, float(state.values[name][0, t]))
         return obs
 
     def _render_extra(self, state: EnvState) -> list[str]:
@@ -659,35 +670,7 @@ class TwinEnv:
     def render(self, state: EnvState) -> str:
         words = TEXT.get(self.lang, TEXT["en"])
         spec = self.spec
-        lines = [
-            f"{words['domain']}: {spec.name}"
-            + (f" — {spec.description}" if spec.description else "")
-        ]
-        period = self.panel.label(state.origin + state.t)
-        lines.append(f"{words['entity']}: {state.entity} · {words['period']}: {period}")
-        shown = [(n, 0) for n in self.pre]
-        if state.t > 0:
-            shown += [(n, 1) for n in (*self.post, *self.causal_actions)]
-        if shown:
-            lines.append(f"{words['state']}:")
-        for name, back in shown:
-            var = spec.variable(name)
-            value = float(state.values[name][0, state.t - back])
-            desc = f" — {var.description}" if var.description else ""
-            unit = f" {var.unit}" if var.unit else ""
-            when = f" ({words['previous']})" if back else ""
-            lines.append(f"- {name}{when}: {_fmt(value)}{unit}{desc}")
-        drivers = spec.names("exogenous", "covariate")
-        if drivers:
-            lines.append(f"{words['drivers']}:")
-            for name in drivers:
-                var = spec.variable(name)
-                desc = f" — {var.description}" if var.description else ""
-                shown = self._display(name, float(state.values[name][0, state.t]))
-                lines.append(
-                    f"- {name}: {shown if isinstance(shown, str) else _fmt(float(shown))}{desc}"
-                )
-        lines += self._render_extra(state)
+        lines = self.render_context(state)
         lines.append(f"{words['actions']}:")
         keep = self.default_action(state)
         for i in self.legal_actions(state):
@@ -700,6 +683,41 @@ class TwinEnv:
         )
         lines.append(f"{words['objective']} {terms}" + (f" ({costs})" if costs else ""))
         return "\n".join(lines)
+
+    def render_context(self, state: EnvState) -> list[str]:
+        """The rendered state before the actions: what this view shows."""
+        words = TEXT.get(self.lang, TEXT["en"])
+        spec = self.spec
+        lines = [
+            f"{words['domain']}: {spec.name}"
+            + (f" — {spec.description}" if spec.description else "")
+        ]
+        period = self.panel.label(state.origin + state.t)
+        lines.append(f"{words['entity']}: {state.entity} · {words['period']}: {period}")
+        shown = [(n, 0) for n in self.pre if self.shows(n)]
+        if state.t > 0:
+            shown += [(n, 1) for n in (*self.post, *self.causal_actions) if self.shows(n)]
+        if shown:
+            lines.append(f"{words['state']}:")
+        for name, back in shown:
+            var = spec.variable(name)
+            value = float(state.values[name][0, state.t - back])
+            desc = f" — {var.description}" if var.description else ""
+            unit = f" {var.unit}" if var.unit else ""
+            when = f" ({words['previous']})" if back else ""
+            lines.append(f"- {name}{when}: {_fmt(value)}{unit}{desc}")
+        drivers = [n for n in spec.names("exogenous", "covariate") if self.shows(n)]
+        if drivers:
+            lines.append(f"{words['drivers']}:")
+            for name in drivers:
+                var = spec.variable(name)
+                desc = f" — {var.description}" if var.description else ""
+                shown = self._display(name, float(state.values[name][0, state.t]))
+                lines.append(
+                    f"- {name}: {shown if isinstance(shown, str) else _fmt(float(shown))}{desc}"
+                )
+        lines += self._render_extra(state)
+        return lines
 
 
 def _num(x: float) -> float | int | None:

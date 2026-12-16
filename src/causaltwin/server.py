@@ -13,6 +13,21 @@
                                           system, stage a decision, or `end_period`
     POST /close  {"session"}
 
+Several agents (spec section `multiagent`, `multiagent.py`):
+
+    POST /multi/reset   {"seed", "scenario"}
+                                       -> {"session", "agents": {name: {"observation", "text"}}}
+    POST /multi/observe {"session", "agent"}
+                                       -> that agent's view
+    POST /multi/step    {"session", "decisions": {agent: {lever: level}},
+                         "messages": {agent: [{"to", "text"}]}}
+                                       -> team and agent rewards, arbitrations, every agent's
+                                          next view
+
+Each view is what one agent may see: the client routes it to that agent only (partial
+observability is the client's to keep). A multi-agent session refuses the single-agent
+routes, and the other way round.
+
 `action` is the agent's text (a JSON object of levers, or an index); `tool_call` is a
 function call in the chat-completions layout (`agentic.parse_tool_call`). Sessions expire
 after `ttl` seconds; at most `max_sessions` live at once.
@@ -57,6 +72,7 @@ from typing import Any
 from .agentic import parse_tool_call, tool_schema
 from .dynamics import EventTwinEnv
 from .env import EnvState, TwinEnv
+from .multiagent import MultiAgentEnv, MultiState
 from .systems import SystemsEnv, ToolSession, system_tools
 
 STATUS = "PROTOTYPE_UNVALIDATED"
@@ -78,6 +94,7 @@ class Session:
     state: EnvState
     seen: float
     staged: dict[str, float] = field(default_factory=dict)  # decisions staged by /tool
+    multi: MultiState | None = None  # a multi-agent session (/multi/*)
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -94,6 +111,11 @@ class EnvService:
             raise ValueError("at least one environment")
         self.envs = {e.scenario_name: e for e in envs}
         self.default = envs[0].scenario_name
+        self.multi = {
+            name: MultiAgentEnv(e)
+            for name, e in self.envs.items()
+            if isinstance(e, EventTwinEnv) and e.spec.multiagent.active
+        }
         self.max_sessions, self.ttl = max_sessions, ttl
         self.sessions: dict[str, Session] = {}
         self.pending = 0  # resets under way, counted against max_sessions
@@ -116,6 +138,9 @@ class EnvService:
         }
         if isinstance(env, SystemsEnv):
             out["system_tools"] = system_tools(env)
+        if self.default in self.multi:
+            info = self.multi[self.default].info()
+            out["multiagent"] = {k: v for k, v in info.items() if k != "environment"}
         return out
 
     def handle(self, method: str, path: str, body: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
@@ -133,10 +158,10 @@ class EnvService:
             return 200, {"status": "ok", "domain": self.envs[self.default].name}
         if method == "GET" and path == "/spec":
             return 200, self.spec()
-        if method != "POST" or path not in ("/reset", "/step", "/preview", "/tool", "/close"):
+        if method != "POST" or path not in ROUTES:
             return 404, {"error": f"no route {method} {path}"}
-        if path == "/reset":
-            return self._reset(body)
+        if path in ("/reset", "/multi/reset"):
+            return self._reset(body, multi=path == "/multi/reset")
         sid = str(body.get("session", ""))
         now = time.monotonic()
         with self.lock:
@@ -147,7 +172,10 @@ class EnvService:
             session.seen = now
             if path == "/close":
                 del self.sessions[sid]
-                return 200, {"closed": sid, "total": session.state.total}
+                out: dict[str, Any] = {"closed": sid, "total": session.state.total}
+                if session.multi is not None:
+                    out["totals"] = dict(session.multi.totals)
+                return 200, out
         if not session.lock.acquire(timeout=SESSION_WAIT):
             return 409, {"error": "session busy"}
         try:
@@ -155,10 +183,12 @@ class EnvService:
         finally:
             session.lock.release()
 
-    def _reset(self, body: Mapping[str, Any]) -> tuple[int, dict[str, Any]]:
+    def _reset(self, body: Mapping[str, Any], multi: bool = False) -> tuple[int, dict[str, Any]]:
         scenario = str(body.get("scenario") or self.default)
         if scenario not in self.envs:
             return 400, {"error": f"unknown scenario {scenario!r}"}
+        if multi and scenario not in self.multi:
+            return 404, {"error": "this environment has no multiagent section"}
         env = self.envs[scenario]
         seed = int(body.get("seed", uuid.uuid4().int % 2**31))
         with self.lock:  # reserve a place: the reset itself runs outside the service lock
@@ -167,13 +197,21 @@ class EnvService:
                 return 429, {"error": "too many open sessions"}
             self.pending += 1
         try:
-            state = env.reset(seed)
+            mstate = self.multi[scenario].reset(seed) if multi else None
+            state = mstate.inner if mstate is not None else env.reset(seed)
         finally:
             with self.lock:
                 self.pending -= 1
         sid = uuid.uuid4().hex
         with self.lock:
-            self.sessions[sid] = Session(scenario, state, time.monotonic())
+            self.sessions[sid] = Session(scenario, state, time.monotonic(), multi=mstate)
+        if mstate is not None:
+            return 200, {
+                "session": sid,
+                "scenario": scenario,
+                "agents": self._views(scenario, mstate),
+                "done": env.done(state),
+            }
         return 200, {
             "session": sid,
             "scenario": scenario,
@@ -186,6 +224,10 @@ class EnvService:
         self, path: str, session: Session, body: Mapping[str, Any]
     ) -> tuple[int, dict[str, Any]]:
         env, state = self.envs[session.scenario], session.state
+        if path.startswith("/multi/"):
+            return self._multi(path, session, body)
+        if session.multi is not None:
+            return 409, {"error": "a multi-agent session: use /multi/step"}
         if path == "/tool":
             if not isinstance(env, SystemsEnv):
                 return 404, {"error": "this environment has no systems"}
@@ -221,6 +263,64 @@ class EnvService:
             "observation": None if done else env.observe(state),
             "text": None if done else env.render(state),
         }
+
+    def _views(self, scenario: str, state: MultiState) -> dict[str, dict[str, Any]]:
+        menv = self.multi[scenario]
+        return {
+            n: {"observation": menv.observe(state, n), "text": menv.render(state, n)}
+            for n in menv.order
+        }
+
+    def _multi(
+        self, path: str, session: Session, body: Mapping[str, Any]
+    ) -> tuple[int, dict[str, Any]]:
+        state = session.multi
+        if state is None:
+            return 409, {"error": "a single-agent session: use /step"}
+        menv = self.multi[session.scenario]
+        if path == "/multi/observe":
+            agent = str(body["agent"])
+            if agent not in menv.agents:
+                raise ValueError(f"unknown agent {agent!r}")
+            return 200, {
+                "observation": menv.observe(state, agent),
+                "text": menv.render(state, agent),
+            }
+        if menv.done(state):
+            return 409, {"error": "episode finished", "total": state.inner.total}
+        decisions = body.get("decisions") or {}
+        messages = body.get("messages") or {}
+        if not isinstance(decisions, Mapping) or not all(
+            isinstance(v, Mapping) for v in decisions.values()
+        ):
+            raise ValueError("decisions must map each agent to an object of lever levels")
+        if not isinstance(messages, Mapping):
+            raise ValueError("messages must map each agent to a list of messages")
+        team, rewards = menv.step(state, decisions, messages)
+        entry = state.log[-1]
+        done = menv.done(state)
+        return 200, {
+            "team_reward": team,
+            "rewards": rewards,
+            "action": entry["action"],
+            "overrides": entry["overrides"],
+            "done": done,
+            "total": state.inner.total,
+            "totals": dict(state.totals),
+            "agents": None if done else self._views(session.scenario, state),
+        }
+
+
+ROUTES = (
+    "/reset",
+    "/step",
+    "/preview",
+    "/tool",
+    "/close",
+    "/multi/reset",
+    "/multi/observe",
+    "/multi/step",
+)
 
 
 def is_loopback(host: str) -> bool:

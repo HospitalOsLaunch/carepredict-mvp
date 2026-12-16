@@ -309,7 +309,8 @@ class SystemsEnv(EventTwinEnv):
         s.log.append({"t": t, "kind": "received", "name": x.name, "value": _num(kept)})
         if qty - kept > 1e-9:
             s.log.append({"t": t, "kind": "overflow", "name": x.name, "value": _num(qty - kept)})
-            s.inbox.append(self._words()["overflow"].format(name=x.name, n=_fmt(qty - kept)))
+            text = self._words()["overflow"].format(name=x.name, n=_fmt(qty - kept))
+            self._notify(s, (x.name, x.order), text)
         return kept
 
     def _arrive(self, s: SystemsState, t: int) -> None:
@@ -331,7 +332,8 @@ class SystemsEnv(EventTwinEnv):
             if until > free:
                 s.locks[lever] = (until, f"{words['stockout']} {x.name}")
         text = words["stockout_msg"].format(name=x.name, lost=_fmt(lost))
-        s.inbox.append(text + (f" ({x.stockout_message})" if x.stockout_message else ""))
+        tail = f" ({x.stockout_message})" if x.stockout_message else ""
+        self._notify(s, (x.name, x.order, *x.stockout_lock), text + tail)
 
     def _salvage(self, s: SystemsState) -> float:
         """Stock on hand and in transit valued at unit cost (systems with `salvage`)."""
@@ -421,7 +423,9 @@ class SystemsEnv(EventTwinEnv):
     def observe(self, state: EnvState) -> dict[str, Any]:
         s = _sys(state)
         obs = super().observe(s)
-        obs["systems"] = {x.name: self.system_view(s, x) for x in self.systems}
+        obs["systems"] = {
+            x.name: self.system_view(s, x) for x in self.systems if self.shows(x.name)
+        }
         return obs
 
     def _render_extra(self, state: EnvState) -> list[str]:
@@ -430,6 +434,8 @@ class SystemsEnv(EventTwinEnv):
         lines = super()._render_extra(s)
         out = [f"{words['systems']}:"]
         for x in self.systems:
+            if not self.shows(x.name):
+                continue
             head = f"- {x.name}" + (f" ({x.description})" if x.description else "") + ": "
             view = self.system_view(s, x)
             if x.type == "levers":

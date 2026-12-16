@@ -384,6 +384,18 @@ def build_lab(
             advantage_vs_default=r["advantage_vs_default"],
         )
         out["sft_chat"].append(({"messages": r["messages"], "tools": r["tools"]}, meta))
+    for r in files.get("multiagent_episodes.jsonl", ()):
+        meta = _meta(
+            r,
+            "multiagent_episodes",
+            canary,
+            split=split(r),
+            trap=False,
+            difficulty="hard",
+            agent=r["agent"],
+            advantage_vs_keep=r["return_team"] - r["return_team_keep"],
+        )
+        out["sft_chat"].append(({"messages": r["messages"]}, meta))
     for name, pairs in out.items():
         seen: set[str] = set()
         unique = []

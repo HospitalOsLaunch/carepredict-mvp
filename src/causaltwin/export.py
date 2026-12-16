@@ -15,6 +15,7 @@ Files written:
 | `virtual_experiments.jsonl` | Randomized experiments run in the twin (augment.py). |
 | `transitions.jsonl` | Every action from each state, for offline RL (augment.py). |
 | `episodes_chat.jsonl` | Multi-turn tool-calling episodes with a planner expert (agentic.py). |
+| `multiagent_episodes.jsonl` | One dialogue per agent and episode, team expert (multiagent.py). |
 | `lab/` | SFT, RFT (+ grader), DPO files per split (formats.py). |
 | `anchoring.json` | Support, moments and autocorrelation of augmented versus real data. |
 | `privacy_audit.json` / `prerequisites.json` | Export audit and privacy checklist. |
@@ -798,6 +799,15 @@ def generate(
         batch["episodes_chat.jsonl"] = chat_episodes(
             env, n("ep", i), config.plan_horizon, rng, config.lang, meta
         )
+        if env.spec.multiagent.active:  # drawn last: the other files keep their seeds
+            from .dynamics import EventTwinEnv
+            from .multiagent import MultiAgentEnv
+            from .multiagent import chat_episodes as multiagent_episodes
+
+            if isinstance(env, EventTwinEnv):
+                batch["multiagent_episodes.jsonl"] = multiagent_episodes(
+                    MultiAgentEnv(env), n("ep", i), config.plan_horizon, rng, meta
+                )
         for name, records in batch.items():
             for j, r in enumerate(records):
                 r["id"] = f"{r['id']}-{scenario}-s{shard}-{j}"

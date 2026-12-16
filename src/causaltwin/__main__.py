@@ -11,6 +11,7 @@
     score     grade model outputs on exported RFT items (or a reference baseline)
     evaluate  ask a model every RFT item, grade it beside the baselines (resumable)
     episodes  a model plays whole episodes (event layer included) beside reference policies
+    multi     several agents run the twin together (a model plays some or all of them)
     demo      synthetic enterprise data with a known truth, then the full chain
 
 The pseudonymization key comes from the environment variable CAUSALTWIN_KEY (at least 32
@@ -30,6 +31,7 @@ from typing import Any
 
 from .audit import prerequisites, require
 from .demo import DOMAINS
+from .dynamics import EventTwinEnv
 from .episodes import REFERENCES, episode_set, load_episodes, model_agent, run_model, run_references
 from .episodes import estimate as episode_estimate
 from .episodes import render_report as render_episode_report
@@ -46,6 +48,14 @@ from .evaluate import report as eval_report
 from .evaluate import run as eval_run
 from .export import ExportConfig, read_jsonl
 from .formats import BASELINES, baseline_outputs, score
+from .multiagent import REFERENCES as MULTI_REFERENCES
+from .multiagent import MultiAgentEnv, reference_policy
+from .multiagent import estimate as multi_estimate
+from .multiagent import model_agent as multi_model_agent
+from .multiagent import render_report as render_multi_report
+from .multiagent import report as multi_report
+from .multiagent import run_model as multi_run_model
+from .multiagent import run_references as multi_run_references
 from .pipeline import Prepared, build, make_envs, prepare, run_export, run_validation
 from .privacy import DEMO_KEY, load_key
 from .scm import CausalTwin
@@ -274,6 +284,26 @@ def _evaluate(args: argparse.Namespace) -> None:
     print(render_report(rep))
 
 
+def _warn_myopic(twin: CausalTwin, args: argparse.Namespace, settings: dict[str, Any]) -> None:
+    """A window shorter than the longest lead time + 1 never sees what an order or a delayed
+    change brings, only what it costs: references become myopic."""
+    spec = twin.spec
+    delays = {x.lever: x.delay for x in spec.dynamics.levers}
+    delays.update({x.order: x.lead_time for x in spec.systems if x.type == "inventory"})
+    # an approval adds its answer delay before the lever's own lead time
+    lead = max(
+        [*delays.values(), *(x.delay + delays.get(x.lever, 0) for x in spec.governance.approvals)],
+        default=0,
+    )
+    if min(args.regret_horizon, args.plan_horizon) <= lead:
+        warning = (
+            f"regret/plan horizon {min(args.regret_horizon, args.plan_horizon)} does not cover "
+            f"the longest lead time ({lead}) + 1: references are myopic"
+        )
+        settings["warnings"] = [warning]
+        print(f"warning: {warning}", file=sys.stderr)
+
+
 def _episodes(args: argparse.Namespace) -> None:
     prepared = _prepare(args)
     twin, _ = _load_twin(prepared, Path(args.workdir))
@@ -305,23 +335,7 @@ def _episodes(args: argparse.Namespace) -> None:
         "fallbacks": args.fallbacks,
         "disclose_effects": args.disclose_effects,
     }
-    # a window shorter than the longest lead time + 1 never sees what an order or a delayed
-    # change brings, only what it costs: references become myopic
-    spec = twin.spec
-    delays = {x.lever: x.delay for x in spec.dynamics.levers}
-    delays.update({x.order: x.lead_time for x in spec.systems if x.type == "inventory"})
-    # an approval adds its answer delay before the lever's own lead time
-    lead = max(
-        [*delays.values(), *(x.delay + delays.get(x.lever, 0) for x in spec.governance.approvals)],
-        default=0,
-    )
-    if min(args.regret_horizon, args.plan_horizon) <= lead:
-        warning = (
-            f"regret/plan horizon {min(args.regret_horizon, args.plan_horizon)} does not cover "
-            f"the longest lead time ({lead}) + 1: references are myopic"
-        )
-        settings["warnings"] = [warning]
-        print(f"warning: {warning}", file=sys.stderr)
+    _warn_myopic(twin, args, settings)
     if args.dry_run:
         if args.price_in is None or args.price_out is None:
             raise SystemExit("--dry-run needs --price-in and --price-out (USD per million tokens)")
@@ -398,6 +412,135 @@ def _episodes(args: argparse.Namespace) -> None:
     (out / "report.json").write_text(json.dumps(rep, indent=2))
     (out / "report.md").write_text(render_episode_report(rep))
     print(render_episode_report(rep))
+
+
+def _multi(args: argparse.Namespace) -> None:
+    prepared = _prepare(args)
+    twin, _ = _load_twin(prepared, Path(args.workdir))
+    if not twin.spec.multiagent.active:
+        raise SystemExit("the spec has no multiagent section")
+    config = _export_config(args)
+    if config.row_level and not prepared.spec.privacy.allow_row_level_export:
+        raise PermissionError("row-level episodes are not allowed by the spec privacy section")
+    # the prompts leave the enclave: the same prerequisites as an export
+    require(prerequisites(prepared.spec, prepared.privacy, config.row_level, config.anchor))
+    envs: dict[str, MultiAgentEnv] = {}
+    for e in make_envs(twin, prepared.panel, config, args.length):
+        if not isinstance(e, EventTwinEnv):
+            raise SystemExit("several agents need the event layer")
+        envs[e.scenario_name] = MultiAgentEnv(e)
+    first = next(iter(envs.values()))
+    agents = list(first.order)
+    controlled = list(_names(args.agents)) or agents
+    unknown = set(controlled) - set(agents)
+    if unknown:
+        raise SystemExit(f"unknown agents {sorted(unknown)}; the spec has {agents}")
+    if args.others not in MULTI_REFERENCES:
+        raise SystemExit(f"--others must be one of {MULTI_REFERENCES}")
+    episodes = episode_set(list(envs), args.n_episodes, args.seed)
+    policies = _names(args.references) or MULTI_REFERENCES
+    for needed in ("keep", "oracle"):
+        if needed not in policies:
+            policies = (*policies, needed)
+    out = Path(args.out)
+    model = None if args.model == "none" else args.model
+    settings: dict[str, Any] = {
+        "length": first.horizon,
+        "regret_horizon": args.regret_horizon,
+        "plan_horizon": args.plan_horizon,
+        "samples": args.samples,
+        "references": list(policies),
+        "scenarios": sorted(envs),
+        "seed": args.seed,
+        "lang": args.lang,
+        "agents": agents,
+        "controlled": controlled if model is not None else [],
+        "others": args.others,
+        "provider": args.provider,
+        "effort": args.effort or None,
+        "thinking": args.thinking or None,
+        "max_tokens": args.max_tokens,
+        "fallbacks": args.fallbacks,
+    }
+    _warn_myopic(twin, args, settings)
+    if args.dry_run:
+        if args.price_in is None or args.price_out is None:
+            raise SystemExit("--dry-run needs --price-in and --price-out (USD per million tokens)")
+        rough = multi_estimate(
+            episodes, envs, controlled, args.assume_output_tokens, args.price_in, args.price_out
+        )
+        print(json.dumps(rough))
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    twin_hash = hashlib.sha256(
+        json.dumps(twin.to_dict(), sort_keys=True, default=str).encode()
+    ).hexdigest()[:16]
+    fingerprint = {
+        "twin": twin_hash,
+        "episodes": [e.id for e in episodes],
+        **{k: settings[k] for k in ("length", "regret_horizon", "plan_horizon", "samples")},
+        "references": list(policies),
+        "seed": args.seed,
+        "lang": args.lang,
+    }
+    refs_path, meta_path = out / "references.jsonl", out / "references.meta.json"
+    if meta_path.exists() and json.loads(meta_path.read_text()) == fingerprint:
+        references: dict[str, dict[str, dict[str, Any]]] = {}
+        for r in read_jsonl(refs_path):
+            references.setdefault(str(r["policy"]), {})[str(r["id"])] = r
+    else:
+        references = multi_run_references(
+            episodes, envs, policies, args.plan_horizon, args.samples, args.regret_horizon
+        )
+        with refs_path.open("w") as fh:
+            for name, records in references.items():
+                for record in records.values():
+                    fh.write(json.dumps({"policy": name, **record}, ensure_ascii=False) + "\n")
+        meta_path.write_text(json.dumps(fingerprint, indent=2))
+    model_records: dict[str, dict[str, Any]] | None = None
+    if model is not None:
+        path = out / "episodes.jsonl"
+        if not args.report_only:
+            backend = anthropic_backend(
+                model,
+                max_tokens=args.max_tokens,
+                effort=args.effort or None,
+                thinking=args.thinking or None,
+                fallbacks=args.fallbacks,
+            )
+
+            def progress(k: int, n: int, record: dict[str, Any]) -> None:
+                status = record["error"] or f"team return {record['return']:.1f}"
+                print(f"[{k}/{n}] {record['id']} {status} {record['seconds']}s", file=sys.stderr)
+
+            counts = multi_run_model(
+                episodes,
+                envs,
+                multi_model_agent(backend),
+                controlled,
+                reference_policy(args.others, args.plan_horizon, args.samples),
+                path,
+                args.concurrency,
+                args.limit,
+                args.regret_horizon,
+                progress=progress,
+            )
+            print(json.dumps(counts), file=sys.stderr)
+        model_records = load_episodes(path)
+    rep = multi_report(
+        episodes,
+        references,
+        agents,
+        model_records,
+        model,
+        settings,
+        args.price_in,
+        args.price_out,
+        args.seed,
+    )
+    (out / "report.json").write_text(json.dumps(rep, indent=2))
+    (out / "report.md").write_text(render_multi_report(rep))
+    print(render_multi_report(rep))
 
 
 def _demo(args: argparse.Namespace) -> None:
@@ -560,6 +703,38 @@ def main(argv: list[str] | None = None) -> None:
     )
     _export_args(p)
     p.set_defaults(func=_episodes)
+
+    p = sub.add_parser("multi", help="several agents run the twin, beside reference policies")
+    p.add_argument("--spec", required=True)
+    p.add_argument("--workdir", required=True)
+    p.add_argument("--demo-key", action="store_true", help="public key, synthetic data only")
+    p.add_argument("--out", required=True, help="directory for episodes and the report")
+    p.add_argument("--model", required=True, help="model identifier, or 'none': references only")
+    p.add_argument("--agents", help="comma-separated agents the model plays (default: all)")
+    p.add_argument(
+        "--others",
+        default="forecast_self",
+        help=f"policy of the agents the model does not play, among {','.join(MULTI_REFERENCES)}",
+    )
+    p.add_argument("--n-episodes", type=int, default=30)
+    p.add_argument("--length", type=int, default=14, help="periods per episode")
+    p.add_argument("--regret-horizon", type=int, default=3)
+    p.add_argument("--samples", type=int, default=8, help="forecast branches (planners)")
+    p.add_argument("--references", help=f"comma-separated, among {','.join(MULTI_REFERENCES)}")
+    p.add_argument("--provider", choices=("anthropic",), default="anthropic")
+    p.add_argument("--effort", default="high", help="output effort ('' to omit)")
+    p.add_argument("--thinking", default="adaptive", help="thinking type ('' to omit)")
+    p.add_argument("--max-tokens", type=int, default=32000)
+    p.add_argument("--fallbacks", help="server-side fallback mode (off: measure one model)")
+    p.add_argument("--concurrency", type=int, default=4, help="episodes in parallel")
+    p.add_argument("--limit", type=int, help="play at most N new episodes (smoke test)")
+    p.add_argument("--price-in", type=float, help="USD per million input tokens")
+    p.add_argument("--price-out", type=float, help="USD per million output tokens")
+    p.add_argument("--dry-run", action="store_true", help="estimate the cost, play nothing")
+    p.add_argument("--assume-output-tokens", type=float, default=3000.0, help="per call")
+    p.add_argument("--report-only", action="store_true", help="report existing episodes")
+    _export_args(p)
+    p.set_defaults(func=_multi)
 
     p = sub.add_parser("demo", help="synthetic enterprise data with a known truth")
     p.add_argument("--workdir", required=True)

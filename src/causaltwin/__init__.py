@@ -8,7 +8,8 @@ SDPO privileged hints, robust preferences, trajectories, virtual experiments, of
 transitions, tool-calling episodes) in lab formats (SFT, RFT with a grader, DPO, splits,
 canary), after privacy prerequisites (pseudonymization, minimization, aliases, masking,
 period shift, fail-closed export audit). The twin is versioned (drift between refreshes)
-and served over HTTP for online RL.
+and served over HTTP for online RL, for one agent or several (own levers, roles, objectives
+and partial views, arbitration of shared levers, messages).
 
 Status: PROTOTYPE_UNVALIDATED. Answers are true in the twin; they are as credible as the
 graph, the experiments and the priors that identify each effect.
@@ -19,6 +20,7 @@ from .audit import audit_exports, prerequisites
 from .env import EnvState, TwinEnv
 from .export import ExportConfig, export_all
 from .formats import build_lab, score, write_lab
+from .multiagent import MultiAgentEnv
 from .panel import Panel, build_panel
 from .protocol import Simulator, counterfactual_returns
 from .scm import CausalTwin, ExperimentResult
@@ -33,6 +35,7 @@ __all__ = [
     "EnvState",
     "ExperimentResult",
     "ExportConfig",
+    "MultiAgentEnv",
     "Panel",
     "Simulator",
     "Table",

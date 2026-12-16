@@ -39,9 +39,11 @@ use the event layer.
 
 from __future__ import annotations
 
+import copy
 import heapq
 import json
 import zlib
+from collections.abc import Iterable
 from dataclasses import dataclass, field, fields
 from typing import Any, Self
 
@@ -49,7 +51,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from .env import EnvState, TwinEnv, _fmt, _num
-from .spec import Actor, Approval, Condition, Limit, Rule
+from .spec import Actor, Approval, Condition, Limit, Role, Rule
 
 # order within a period: consequences first, then lever changes, then approval answers
 FIRE, APPLY, ANSWER = 0, 1, 2
@@ -169,6 +171,7 @@ class EventState(EnvState):
     armed: dict[str, bool] = field(default_factory=dict)
     log: list[dict[str, Any]] = field(default_factory=list)
     inbox: list[str] = field(default_factory=list)  # messages since the last decision
+    subjects: list[tuple[str, ...]] = field(default_factory=list)  # what each message is about
     cost_due: float = 0.0  # charged to the next reward
     previews: int = 0
     requests: dict[str, tuple[int, float]] = field(default_factory=dict)  # lever -> (due, value)
@@ -184,6 +187,7 @@ class EventState(EnvState):
         out.armed = dict(self.armed)
         out.log = [dict(x) for x in self.log]
         out.inbox = list(self.inbox)
+        out.subjects = list(self.subjects)
         out.requests = dict(self.requests)
         out.granted = dict(self.granted)
         return out  # `draws` is replaced, never written in place: shared
@@ -222,17 +226,46 @@ class EventTwinEnv(TwinEnv):
         # levels a change may land on, per lever (None: no role, every change permitted)
         self.permitted: dict[str, tuple[float, ...]] | None = None
         self.max_step: dict[str, float] = {}
-        if self.role is not None:
-            allowed = set(self.actions) if "*" in self.role.levers else set(self.role.levers)
-            limits = {x.lever: x for x in self.role.limits}
-            self.permitted = {}
-            for a in self.actions:
-                limit = limits.get(a)
-                if limit is not None and limit.max_step is not None:
-                    self.max_step[a] = limit.max_step
-                self.permitted[a] = tuple(
-                    v for v in self.levels[a] if a in allowed and _within(v, limit)
-                )
+        self._set_permissions()
+
+    def _set_permissions(self, owned: set[str] | None = None) -> None:
+        """Permitted levels and largest changes of the role, on the levers it lists (and,
+        for an agent among several, that the agent decides)."""
+        self.permitted, self.max_step = None, {}
+        role = self.role
+        if role is None:
+            return
+        allowed = set(self.actions) if "*" in role.levers else set(role.levers)
+        if owned is not None:
+            allowed &= owned
+        limits = {x.lever: x for x in role.limits}
+        self.permitted = {}
+        for a in self.actions:
+            limit = limits.get(a)
+            if limit is not None and limit.max_step is not None:
+                self.max_step[a] = limit.max_step
+            self.permitted[a] = tuple(
+                v for v in self.levels[a] if a in allowed and _within(v, limit)
+            )
+
+    def agent_view(
+        self,
+        name: str,
+        levers: Iterable[str],
+        role: str = "",
+        visible: frozenset[str] | None = None,
+    ) -> Self:
+        """This environment as one agent among several sees it: it may change only
+        `levers`, within the limits of the governance `role` (the agent's name stands for a
+        role without limits), and it shows only `visible` (None: everything). The view
+        shares the environment's tables and states."""
+        view = copy.copy(self)
+        owned = set(levers)
+        found = next((r for r in self.governance.roles if r.name == role), None)
+        view.role = found if found is not None else Role(name, levers=tuple(sorted(owned)))
+        view._set_permissions(owned)
+        view.visible = visible
+        return view
 
     def plain(self) -> TwinEnv:
         view = TwinEnv.__new__(TwinEnv)
@@ -371,7 +404,7 @@ class EventTwinEnv(TwinEnv):
             if due > free:
                 s.locks[lever] = (due, words["awaiting"].format(actor=x.approver))
             text = words["requested"].format(lever=lever, value=_num(value), actor=x.approver)
-            s.inbox.append(text)
+            self._notify(s, (lever,), text)
 
     def _observed(self, s: EventState, name: str, t: int) -> float:
         """`name` at period t (NaN before the episode window)."""
@@ -416,7 +449,8 @@ class EventTwinEnv(TwinEnv):
             text = words["refused"].format(**names)
             if refusal[1] and not actor.hidden:
                 text += f" ({refusal[1]})"
-            s.inbox.append(text + (f": {actor.refuse_message}" if actor.refuse_message else ""))
+            tail = f": {actor.refuse_message}" if actor.refuse_message else ""
+            self._notify(s, (lever,), text + tail)
             return
         s.granted[actor.name] = s.granted.get(actor.name, 0) + 1
         if lever in self.momentary:  # placed this period; nothing more to decide on it
@@ -430,7 +464,8 @@ class EventTwinEnv(TwinEnv):
         self._push(s, due, APPLY, lever, value)
         s.log.append({**entry, "kind": "approved", "due": due})
         text = words["approved"].format(**names)
-        s.inbox.append(text + (f": {actor.approve_message}" if actor.approve_message else ""))
+        tail = f": {actor.approve_message}" if actor.approve_message else ""
+        self._notify(s, (lever,), text + tail)
 
     def default_action(self, state: EnvState) -> int:
         """Change nothing: every lever keeps its last decision."""
@@ -485,7 +520,7 @@ class EventTwinEnv(TwinEnv):
         if reason:
             raise ValueError(reason)
         t = s.t
-        s.inbox = []
+        s.inbox, s.subjects = [], []
         for a, v in self.action_table[action].items():
             if v != s.target[a]:
                 approval = self._needs_approval(a, v) if self.approval_of else None
@@ -510,6 +545,27 @@ class EventTwinEnv(TwinEnv):
             self._process(s, s.t)  # what happens at the start of the next period
         s.total -= cost
         return reward - cost
+
+    def _notify(self, s: EventState, about: tuple[str, ...], text: str) -> None:
+        """A message for the next decision, about the variables, levers or systems `about`
+        (an agent sees it if it sees one of them)."""
+        s.inbox.append(text)
+        s.subjects.append(about)
+
+    @staticmethod
+    def _about(rule: Rule) -> tuple[str, ...]:
+        return (rule.variable, *rule.lock)
+
+    def inbox(self, state: EnvState) -> list[str]:
+        """The messages since the last decision that this view shows."""
+        s = _ev(state)
+        if self.visible is None:
+            return list(s.inbox)
+        return [
+            m
+            for m, about in zip(s.inbox, s.subjects, strict=True)
+            if any(self.shows(x) for x in about)
+        ]
 
     def _delay(self, lever: str) -> int:
         d = self.lever_dynamics.get(lever)
@@ -547,13 +603,15 @@ class EventTwinEnv(TwinEnv):
             self._push(s, t + rule.delay, FIRE, rule.name, 0.0)
             s.log.append({"t": t, "kind": "scheduled", "name": rule.name, "due": t + rule.delay})
             if rule.announce:
-                s.inbox.append(words["warning"].format(name=rule.name, n=rule.delay))
+                self._notify(
+                    s, self._about(rule), words["warning"].format(name=rule.name, n=rule.delay)
+                )
 
     def _fire(self, s: EventState, t: int, rule: Rule) -> None:
         words = WORDS.get(self.lang, WORDS["en"])
         if rule.cancel_if_cleared and not self._holds(rule, s, t - 1):
             s.log.append({"t": t, "kind": "cancelled", "name": rule.name})
-            s.inbox.append(words["averted"].format(name=rule.name))
+            self._notify(s, self._about(rule), words["averted"].format(name=rule.name))
             return
         s.cost_due += rule.cost
         for lever in rule.lock:
@@ -564,14 +622,14 @@ class EventTwinEnv(TwinEnv):
         text = f"{rule.name}" + (f": {rule.message}" if rule.message else "")
         if rule.cost:
             text += f" (-{_fmt(rule.cost)})"
-        s.inbox.append(text)
+        self._notify(s, self._about(rule), text)
 
     def _apply(self, s: EventState, t: int, lever: str, value: float) -> None:
         words = WORDS.get(self.lang, WORDS["en"])
         free, why = s.locks.get(lever, (0, ""))
         if why == "irreversible" and free > t and value != s.applied[lever]:
             s.log.append({"t": t, "kind": "blocked", "name": lever, "value": _num(value)})
-            s.inbox.append(words["blocked"].format(lever=lever, value=_num(value)))
+            self._notify(s, (lever,), words["blocked"].format(lever=lever, value=_num(value)))
             return
         if value == s.applied[lever]:
             return
@@ -583,7 +641,7 @@ class EventTwinEnv(TwinEnv):
             return
         s.cost_due += d.switch_cost
         if d.delay:
-            s.inbox.append(words["applied"].format(lever=lever, value=_num(value)))
+            self._notify(s, (lever,), words["applied"].format(lever=lever, value=_num(value)))
         if d.irreversible and value != self.defaults[lever]:
             until = s.stop if d.commit == 0 else t + d.commit
             if until > free:
@@ -661,16 +719,16 @@ class EventTwinEnv(TwinEnv):
     def observe(self, state: EnvState) -> dict[str, Any]:
         s = _ev(state)
         obs = super().observe(s)
-        obs["events"] = list(s.inbox)
+        obs["events"] = self.inbox(s)
         obs["in_flight"] = [
             {"lever": name, "value": _num(value), "effective": self._label(s, due)}
             for due, kind, _, name, value in sorted(s.queue)
-            if kind == APPLY
+            if kind == APPLY and self.shows(name)
         ]
         obs["frozen"] = {
             a: {"until": self._label(s, free), "reason": self._reason(why)}
             for a, (free, why) in sorted(s.locks.items())
-            if free > s.t
+            if free > s.t and self.shows(a)
         }
         if self.dynamics.preview_budget:
             obs["previews_left"] = self.dynamics.preview_budget - s.previews
@@ -689,16 +747,24 @@ class EventTwinEnv(TwinEnv):
                     "answer": self._label(s, due),
                 }
                 for a, (due, v) in sorted(s.requests.items())
+                if self.shows(a)
             ],
         }
         left = {
             a.name: a.quota - s.granted.get(a.name, 0)
             for a in self.governance.actors
-            if a.quota is not None and not a.hidden
+            if a.quota is not None and not a.hidden and self._shows_actor(a.name)
         }
         if left:
             out["approvals_left"] = left
         return out
+
+    def _shows_actor(self, name: str) -> bool:
+        """An actor is shown if it answers about a lever this view shows (or about none)."""
+        if self.visible is None:
+            return True
+        levers = [x.lever for x in self.governance.approvals if x.approver == name]
+        return not levers or any(self.shows(x) for x in levers)
 
     def _governance_lines(self, s: EventState) -> list[str]:
         words = WORDS.get(self.lang, WORDS["en"])
@@ -709,6 +775,8 @@ class EventTwinEnv(TwinEnv):
             head += f" ({words['role'].format(role=self.role.name)})"
             free, fixed = [], []
             for a in self.actions:
+                if not self.shows(a):
+                    continue
                 levels = self.permitted[a]
                 if not levels:
                     fixed.append(a)
@@ -724,6 +792,8 @@ class EventTwinEnv(TwinEnv):
             if fixed:
                 notes.append("- " + words["read_only"].format(levers=", ".join(fixed)))
         for x in g.approvals:
+            if not self.shows(x.lever):
+                continue
             bounds = []
             if x.above is not None:
                 bounds.append(f"> {_fmt(x.above)}")
@@ -733,6 +803,8 @@ class EventTwinEnv(TwinEnv):
             text = words["approval"].format(lever=x.lever, cond=cond, actor=x.approver, n=x.delay)
             notes.append(f"- {text}")
         for actor in g.actors:
+            if not self._shows_actor(actor.name):
+                continue
             if actor.hidden:
                 notes.append(f"- {actor.name}: {words['unknown']}")
                 continue
@@ -747,9 +819,10 @@ class EventTwinEnv(TwinEnv):
             if parts:
                 notes.append(f"- {actor.name}: {'; '.join(parts)}")
         lines = [f"{head}:", *notes]
-        if s.requests:
+        requests = {a: r for a, r in s.requests.items() if self.shows(a)}
+        if requests:
             lines.append(f"{words['requests']}:")
-            for a, (due, v) in sorted(s.requests.items()):
+            for a, (due, v) in sorted(requests.items()):
                 item = words["pending_item"].format(
                     lever=a,
                     value=_num(v),
@@ -765,6 +838,8 @@ class EventTwinEnv(TwinEnv):
         lines: list[str] = []
         notes = []
         for d in self.dynamics.levers:
+            if not self.shows(d.lever):
+                continue
             parts = []
             if d.delay:
                 parts.append(words["delay"].format(n=d.delay))
@@ -775,7 +850,7 @@ class EventTwinEnv(TwinEnv):
             if parts:
                 notes.append(f"- {d.lever}: {', '.join(parts)}")
         for r in self.dynamics.rules:
-            if r.hidden:
+            if r.hidden or not self.shows(r.variable):
                 continue
             op = ">" if r.above else "<"
             head = words["rule"].format(
@@ -793,19 +868,20 @@ class EventTwinEnv(TwinEnv):
             lines += [f"{words['rules']}:", *notes]
         if self.governance.active:
             lines += self._governance_lines(s)
-        if s.inbox:
-            lines += [f"{words['events']}:", *(f"- {m}" for m in s.inbox)]
+        inbox = self.inbox(s)
+        if inbox:
+            lines += [f"{words['events']}:", *(f"- {m}" for m in inbox)]
         flight = [
             f"- {name} → {json.dumps(_num(value))} ({words['effective']} {self._label(s, due)})"
             for due, kind, _, name, value in sorted(s.queue)
-            if kind == APPLY
+            if kind == APPLY and self.shows(name)
         ]
         if flight:
             lines += [f"{words['pending']}:", *flight]
         frozen = [
             f"- {a}: {self._reason(why)}, {words['until']} {self._label(s, free)}"
             for a, (free, why) in sorted(s.locks.items())
-            if free > s.t
+            if free > s.t and self.shows(a)
         ]
         if frozen:
             lines += [f"{words['frozen']}:", *frozen]

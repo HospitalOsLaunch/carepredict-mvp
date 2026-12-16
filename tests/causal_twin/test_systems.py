@@ -341,11 +341,12 @@ def test_french_templates_avoid_the_demo_region_names(
     include « est », a common French word, so templates must not use it."""
     import re
 
-    from causaltwin import dynamics, episodes, systems
+    from causaltwin import dynamics, episodes, multiagent, systems
 
     env = _env(ops_twin, ops_prepared, lang="fr")
     texts = [env.objective_text()]
-    for module in (dynamics, episodes, systems):
-        texts.extend(module.WORDS["fr"].values())
+    for module in (dynamics, episodes, systems, multiagent):
+        for text in module.WORDS["fr"].values():
+            texts.extend(text.values() if isinstance(text, dict) else [text])
     regions = re.compile(r"\b(nord|sud|est|ouest)\b", re.IGNORECASE)
     assert not [t for t in texts if regions.search(t)]
