@@ -349,10 +349,14 @@ Lecture :
 
 1. Fait (banc v2, `BANC_V2.md`) : levier à effet différé, 3 profils de site × 3 graines,
    11 semaines de test, critère préenregistré contre la meilleure règle réglée. Résultat : ÉCHEC.
-   Pour une v3, préenregistrer un horizon et une queue qui couvrent l'effet du levier (≥ 168 h, ou
-   une valeur terminale des demandes en cours), un budget de demandes qui ne sature pas, et une
-   estimation de J sur une moitié du groupe distincte de celle qui construit l'indice (pour que β
-   puisse baisser).
+   Banc v3 **préenregistré** ([`PREREGISTRATION_BANC_V3.md`](PREREGISTRATION_BANC_V3.md), pas
+   encore implémenté). Il prévoit :
+   - un horizon et une queue de 168 h ;
+   - 15 grappes neuves (graines 3 à 7) ;
+   - des grilles de règles qui ne saturent pas et 16 épisodes de réglage ;
+   - des destinations censurées tirées conditionnellement à l'observable ;
+   - des β appris en validation croisée sur une réplique indépendante des branches, pour que β
+     puisse baisser.
 2. Remplacer la politique linéaire par une politique capable d'absorber l'amélioration du
    déroulement (l'oracle clairvoyant fait +26 contre la règle, l'élève −11), ou planifier en ligne
    sur des futurs simulés plutôt que distiller.
