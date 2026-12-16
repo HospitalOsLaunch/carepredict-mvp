@@ -12,7 +12,9 @@ A `TwinSpec` (JSON or YAML) declares:
   - `id` / `ignore`;
 - the causal graph: edges with lags; an unidentified edge can carry a declared prior range;
 - the objective (reward), the experiments that identify effects, the external sources to
-  join, and the privacy rules.
+  join, and the privacy rules;
+- optionally an event layer (`dynamics`), simulated systems (`systems`) and governance
+  (`governance`: the agent's role, its permissions, approvals by non-player actors).
 
 `infer_spec` drafts a spec from a table. A drafted graph is a default (every action and
 exogenous driver into every outcome, plus autoregression), flagged `default_graph`. Every
@@ -235,6 +237,81 @@ class System:
 
 
 @dataclass(frozen=True)
+class Limit:
+    """Attribute limits of a role on one lever (a change must land within them)."""
+
+    lever: str
+    min: float | None = None
+    max: float | None = None
+    max_step: float | None = None  # largest change from the current decision
+
+
+@dataclass(frozen=True)
+class Role:
+    """What an agent holding this role may change. Deny by default: a lever not listed (or
+    "*" for all) can only keep its current decision."""
+
+    name: str
+    levers: tuple[str, ...] = ()
+    limits: tuple[Limit, ...] = ()
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class Condition:
+    """`variable` (an observed variable, or the name of a stock: units on hand) above or
+    below `threshold` at the last observed period."""
+
+    variable: str
+    threshold: float
+    above: bool = True
+
+
+@dataclass(frozen=True)
+class Actor:
+    """A non-player character who answers approval requests: refuses when a condition holds
+    or its quota is used up, otherwise agrees with probability `approve_rate`."""
+
+    name: str
+    description: str = ""
+    approve_rate: float = 1.0
+    refuse_if: tuple[Condition, ...] = ()
+    quota: int | None = None  # approvals per episode
+    hidden: bool = False  # its criteria are not described to the agent
+    approve_message: str = ""
+    refuse_message: str = ""
+
+
+@dataclass(frozen=True)
+class Approval:
+    """A decision setting `lever` above `above` (or below `below`; neither: any change)
+    needs the agreement of `approver`, who answers `delay` periods later. While the request
+    is pending the lever keeps its decision; once agreed, the change follows the lever's own
+    lead time."""
+
+    lever: str
+    approver: str
+    above: float | None = None
+    below: float | None = None
+    delay: int = 1
+
+
+@dataclass(frozen=True)
+class Governance:
+    """Who may decide what (role-based permissions, attribute limits) and who must agree
+    (approvals with delay and refusal by non-player actors)."""
+
+    role: str = ""  # the agent's role, among `roles`
+    roles: tuple[Role, ...] = ()
+    approvals: tuple[Approval, ...] = ()
+    actors: tuple[Actor, ...] = ()
+
+    @property
+    def active(self) -> bool:
+        return bool(self.roles or self.approvals)
+
+
+@dataclass(frozen=True)
 class Scenario:
     """An augmentation regime: shifted drivers, more or less volatility, stressed effects.
 
@@ -267,6 +344,7 @@ class TwinSpec:
     scenarios: tuple[Scenario, ...] = ()
     dynamics: Dynamics = field(default_factory=Dynamics)
     systems: tuple[System, ...] = ()
+    governance: Governance = field(default_factory=Governance)
     base_dir: str = ""  # directory of the spec file; relative paths resolve against it
 
     # -- queries ---------------------------------------------------------------------------
@@ -377,6 +455,75 @@ class TwinSpec:
         out += self._scenario_problems(known)
         out += self._dynamics_problems(known)
         out += self._systems_problems(known)
+        out += self._governance_problems(known)
+        return out
+
+    @property
+    def order_levers(self) -> dict[str, str]:
+        """Operational order levers of the stocks: {order lever: consumed variable}."""
+        return {x.order: x.consumes for x in self.systems if x.type == "inventory"}
+
+    def _governance_problems(self, known: set[str]) -> list[str]:
+        out: list[str] = []
+        g = self.governance
+        if not g.active and not g.actors and not g.role:
+            return out
+        actions = {v.name for v in self.variables if v.role == "action"}
+        orders = set(self.order_levers)
+        levers = actions | orders
+        stocks = {x.name for x in self.systems if x.type == "inventory"}
+        roles = [r.name for r in g.roles]
+        if len(set(roles)) != len(roles) or not all(roles):
+            out.append("governance: role names must be unique and not empty")
+        if g.roles and g.role not in roles:
+            out.append(f"governance: role {g.role!r} is not among the roles")
+        if g.role and not g.roles:
+            out.append("governance: a role needs the roles section")
+        for r in g.roles:
+            for lever in r.levers:
+                if lever != "*" and lever not in levers:
+                    out.append(f"role {r.name}: {lever!r} is not a lever")
+            limited = [x.lever for x in r.limits]
+            if len(set(limited)) != len(limited):
+                out.append(f"role {r.name}: a lever has two limits")
+            for x in r.limits:
+                if x.lever not in levers:
+                    out.append(f"role {r.name}: limit on {x.lever!r}, not a lever")
+                if x.min is not None and x.max is not None and x.min > x.max:
+                    out.append(f"role {r.name}: limit on {x.lever} is reversed")
+                if x.max_step is not None and x.max_step <= 0:
+                    out.append(f"role {r.name}: max_step on {x.lever} must be positive")
+                if x.max_step is not None and x.lever in orders:
+                    out.append(f"role {r.name}: an order is decided anew, limit it with max")
+        actors = [a.name for a in g.actors]
+        if len(set(actors)) != len(actors) or not all(actors):
+            out.append("governance: actor names must be unique and not empty")
+        if set(actors) & set(roles):
+            out.append("governance: an actor and a role share a name")
+        for a in g.actors:
+            if not 0.0 <= a.approve_rate <= 1.0:
+                out.append(f"actor {a.name}: approve_rate must be in [0, 1]")
+            if a.quota is not None and a.quota < 0:
+                out.append(f"actor {a.name}: quota must be >= 0")
+            for c in a.refuse_if:
+                if c.variable in stocks:
+                    continue
+                if c.variable not in known:
+                    out.append(f"actor {a.name}: unknown variable {c.variable!r}")
+                elif self.variable(c.variable).role in ("latent", "id", "ignore"):
+                    out.append(f"actor {a.name}: {c.variable!r} is not observed")
+        approved = [x.lever for x in g.approvals]
+        if len(set(approved)) != len(approved):
+            out.append("governance: a lever has two approval rules")
+        if g.approvals and not self.time:
+            out.append("governance: approvals need a time column")
+        for ap in g.approvals:
+            if ap.lever not in levers:
+                out.append(f"approval on {ap.lever!r}: not a lever")
+            if ap.approver not in actors:
+                out.append(f"approval on {ap.lever}: unknown approver {ap.approver!r}")
+            if ap.delay < 0:
+                out.append(f"approval on {ap.lever}: delay must be >= 0")
         return out
 
     def _dynamics_problems(self, known: set[str]) -> list[str]:
@@ -489,7 +636,14 @@ class TwinSpec:
         for name in p.alias_categories:
             if name != "*" and (name not in known or self.variable(name).type != "categorical"):
                 out.append(f"privacy.alias_categories: {name!r} is not a categorical variable")
-        renamable = known | {self.entity, self.time} | {x.name for x in self.experiments}
+        g = self.governance
+        renamable = (
+            known
+            | {self.entity, self.time}
+            | {x.name for x in self.experiments}
+            | {x.name for x in g.roles}
+            | {x.name for x in g.actors}  # a role or actor may be named after a person
+        )
         targets = [a.alias for a in p.aliases]
         for a in p.aliases:
             if a.name not in renamable:
@@ -533,6 +687,8 @@ class TwinSpec:
         d.pop("base_dir")
         if not self.dynamics.active:
             d.pop("dynamics")  # specs without an event layer serialize as before
+        if not (self.governance.active or self.governance.actors):
+            d.pop("governance")
         d["spec_version"] = SPEC_VERSION
         return _drop_empty(d)
 
@@ -651,6 +807,7 @@ def spec_from_dict(data: Mapping[str, Any], base_dir: str = "") -> TwinSpec:
         scenarios=tuple(_scenario(x) for x in data.get("scenarios", ())),
         dynamics=_dynamics(data.get("dynamics") or {}),
         systems=tuple(_system(x) for x in data.get("systems") or ()),
+        governance=_governance(data.get("governance") or {}),
         base_dir=base_dir,
     )
     return spec.validate()
@@ -787,6 +944,61 @@ def _system(d: Mapping[str, Any]) -> System:
         stockout_duration=int(d.get("stockout_duration", 1)),
         stockout_message=str(d.get("stockout_message", "")),
     )
+
+
+def _opt(value: Any) -> float | None:
+    return None if value is None else float(value)
+
+
+def _governance(d: Mapping[str, Any]) -> Governance:
+    """`limits` as a mapping {lever: {min, max, max_step}} or a list of {lever, ...}."""
+
+    def limits(raw: Any) -> tuple[Limit, ...]:
+        raw = raw or ()
+        items = (
+            [{"lever": k, **(v or {})} for k, v in raw.items()] if isinstance(raw, Mapping) else raw
+        )
+        return tuple(
+            Limit(str(x["lever"]), _opt(x.get("min")), _opt(x.get("max")), _opt(x.get("max_step")))
+            for x in items
+        )
+
+    roles = tuple(
+        Role(
+            name=str(r["name"]),
+            levers=_tuple(r.get("levers")),
+            limits=limits(r.get("limits")),
+            description=str(r.get("description", "")),
+        )
+        for r in d.get("roles") or ()
+    )
+    actors = tuple(
+        Actor(
+            name=str(a["name"]),
+            description=str(a.get("description", "")),
+            approve_rate=float(a.get("approve_rate", 1.0)),
+            refuse_if=tuple(
+                Condition(str(c["variable"]), float(c["threshold"]), bool(c.get("above", True)))
+                for c in a.get("refuse_if") or ()
+            ),
+            quota=None if a.get("quota") is None else int(a["quota"]),
+            hidden=bool(a.get("hidden", False)),
+            approve_message=str(a.get("approve_message", "")),
+            refuse_message=str(a.get("refuse_message", "")),
+        )
+        for a in d.get("actors") or ()
+    )
+    approvals = tuple(
+        Approval(
+            lever=str(x["lever"]),
+            approver=str(x["approver"]),
+            above=_opt(x.get("above")),
+            below=_opt(x.get("below")),
+            delay=int(x.get("delay", 1)),
+        )
+        for x in d.get("approvals") or ()
+    )
+    return Governance(role=str(d.get("role", "")), roles=roles, approvals=approvals, actors=actors)
 
 
 def load_spec(path: str | Path) -> TwinSpec:

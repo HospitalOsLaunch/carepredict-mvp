@@ -11,6 +11,8 @@ The demos test the chain where the answer is known. No real data are involved.
   - A randomized promotion test in some stores identifies the true effect, +8.
 - `retail_ops`: the retail data operated through simulated systems (ERP, CRM, stock,
   ledger) sharing the twin's state; see `retail_ops`.
+- `retail_gov`: `retail_ops` under governance: a store manager's role with limits, and
+  approvals by two non-player actors; see `retail_gov`.
 - `churn`: SaaS accounts, one row per account (cross-section).
   - Customer success offers a discount to low-usage accounts, which churn more. The raw
     association between discount and churn is positive, while the causal effect is
@@ -436,8 +438,61 @@ def retail_ops(directory: Path, seed: int = 0, stores: int = 30, days: int = 182
     return {**out, "spec": path}
 
 
+def retail_gov(directory: Path, seed: int = 0, stores: int = 30, days: int = 182) -> dict[str, Any]:
+    """`retail_ops` operated by a store manager under governance.
+
+    - The manager may set the price between 9 and 11 €, by at most 1 € per decision (the
+      price list allows 8 to 12 €), run promotions and order stock.
+    - A promotion needs the agreement of the regional management, which answers the next
+      day: it refuses when fewer than 60 units are on hand, agrees at most twice per episode
+      and otherwise agrees four times in five.
+    - An order above 100 units needs the agreement of management control, which answers the
+      next day and refuses when more than 90 units are on hand.
+    """
+    out = retail_ops(directory, seed=seed, stores=stores, days=days)
+    path = directory / "spec.json"
+    spec = json.loads(path.read_text())
+    spec["name"] = "retail_gov_demo"
+    spec["description"] = (
+        "Magasins × jours opérés par un gérant : droits limités, promotions et grosses "
+        "commandes soumises à accord (synthétique)"
+    )
+    spec["governance"] = {
+        "role": "gerant",
+        "roles": [
+            {
+                "name": "gerant",
+                "description": "gérant du magasin",
+                "levers": ["price", "promo", "commande"],
+                "limits": {"price": {"min": 9, "max": 11, "max_step": 1}},
+            }
+        ],
+        "actors": [
+            {
+                "name": "direction_regionale",
+                "description": "valide les promotions",
+                "refuse_if": [{"variable": "stock", "threshold": 60, "above": False}],
+                "quota": 2,
+                "approve_rate": 0.8,
+            },
+            {
+                "name": "controle_gestion",
+                "description": "valide les grosses commandes",
+                "refuse_if": [{"variable": "stock", "threshold": 90}],
+            },
+        ],
+        "approvals": [
+            {"lever": "promo", "above": 0.5, "approver": "direction_regionale", "delay": 1},
+            {"lever": "commande", "above": 100, "approver": "controle_gestion", "delay": 1},
+        ],
+    }
+    path.write_text(json.dumps(spec, indent=2, ensure_ascii=False))
+    return {**out, "spec": path}
+
+
 DOMAINS: dict[str, Callable[..., dict[str, Any]]] = {
     "retail": retail,
     "churn": churn,
     "retail_ops": retail_ops,
+    "retail_gov": retail_gov,
 }

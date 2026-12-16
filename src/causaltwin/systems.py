@@ -217,7 +217,15 @@ class SystemsEnv(EventTwinEnv):
                 enough = [v for v in levels if v >= need]
                 pick = min(enough) if enough else max(levels)
             combo[x.order] = pick
-        return self.action_index(combo)
+        combo.update(self._frozen(s))  # an order agreed this period is already placed
+        return self.action_index(self._feasible(s, combo))
+
+    def _observed(self, s: EventState, name: str, t: int) -> float:
+        """A stock's name reads its units on hand (governance conditions)."""
+        x = self.by_name.get(name)
+        if x is not None and x.type == "inventory":
+            return _sys(s).stock[name]
+        return super()._observed(s, name, t)
 
     def step(self, state: EnvState, action: int) -> float:
         s = _sys(state)
@@ -361,6 +369,7 @@ class SystemsEnv(EventTwinEnv):
                     "frozen_until": self._label(s, s.locks[lever][0]) if lever in frozen else None,
                     "levels": [_num(v) for v in self.levels[lever]],
                 }
+                levers[lever].update(self._lever_governance(s, lever))
             return {"type": "levers", "description": system.description, "levers": levers}
         if system.type == "inventory":
             return {
@@ -378,6 +387,7 @@ class SystemsEnv(EventTwinEnv):
                 "order_lever": system.order,
                 "order_levels": [_num(v) for v in self.levels[system.order]],
                 "lead_time": system.lead_time,
+                **self._lever_governance(s, system.order),
             }
         last = s.ledger[-1] if s.ledger else None
         return {
@@ -389,6 +399,24 @@ class SystemsEnv(EventTwinEnv):
             "total": _num(s.total),
             "periods": len(s.ledger),
         }
+
+    def _lever_governance(self, s: SystemsState, lever: str) -> dict[str, Any]:
+        """Permitted levels and pending request of a lever (only with governance)."""
+        out: dict[str, Any] = {}
+        if self.permitted is not None:
+            out["permitted"] = [_num(v) for v in self.permitted[lever]]
+        if lever in self.approval_of:
+            pending = s.requests.get(lever)
+            out["awaiting_approval"] = (
+                None
+                if pending is None
+                else {
+                    "value": _num(pending[1]),
+                    "approver": self.approval_of[lever].approver,
+                    "answer": self._label(s, pending[0]),
+                }
+            )
+        return out
 
     def observe(self, state: EnvState) -> dict[str, Any]:
         s = _sys(state)
@@ -485,8 +513,13 @@ def _function(name: str, description: str, properties: dict[str, Any]) -> dict[s
 
 def system_tools(env: SystemsEnv) -> list[dict[str, Any]]:
     """Function-calling schemas: `<system>_view` for every system, `<system>_set` for the
-    levers a system owns, `<system>_order` for a stock, and `end_period`."""
+    levers a system owns, `<system>_order` for a stock, and `end_period`. With a role, only
+    the levers it may change appear, with the levels it may choose."""
     words = env._words()
+
+    def levels(lever: str) -> tuple[float, ...]:
+        return env.levels[lever] if env.permitted is None else env.permitted[lever]
+
     tools = []
     for x in env.systems:
         tools.append(_function(f"{x.name}_view", words["view"].format(name=x.name), {}))
@@ -494,16 +527,20 @@ def system_tools(env: SystemsEnv) -> list[dict[str, Any]]:
             properties = {
                 lever: {
                     "type": "number",
-                    "enum": [_num(v) for v in env.levels[lever]],
+                    "enum": [_num(v) for v in levels(lever)],
                     "description": env.lever_description(lever),
                 }
                 for lever in x.levers
+                if levels(lever)
             }
-            tools.append(_function(f"{x.name}_set", words["set"].format(name=x.name), properties))
-        elif x.type == "inventory":
+            if properties:
+                description = words["set"].format(name=x.name)
+                tools.append(_function(f"{x.name}_set", description, properties))
+        elif x.type == "inventory" and levels(x.order):
+            choices = sorted({*levels(x.order), env.defaults[x.order]})  # 0: no order
             quantity = {
                 "type": "number",
-                "enum": [_num(v) for v in env.levels[x.order]],
+                "enum": [_num(v) for v in choices],
                 "description": env.lever_description(x.order),
             }
             tools.append(
@@ -574,6 +611,10 @@ class ToolSession:
                 self.staged[lever] = v
             return {"staged": dict(self.staged)}
         if verb == "order" and x.type == "inventory":
-            self.staged[x.order] = self._level(x.order, args.get("quantity", 0))
+            v = self._level(x.order, args.get("quantity", 0))
+            reason = env.why_illegal(s, env.action_index({x.order: v}, env.keep_levels(s)))
+            if reason:
+                raise ValueError(reason)
+            self.staged[x.order] = v
             return {"staged": dict(self.staged)}
         raise ValueError(f"{x.name} has no tool {verb!r}")

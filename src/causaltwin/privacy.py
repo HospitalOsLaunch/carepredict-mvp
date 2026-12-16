@@ -33,6 +33,7 @@ from typing import Any
 import numpy as np
 
 from .spec import (
+    Condition,
     DriverShift,
     Edge,
     EffectOverride,
@@ -368,6 +369,42 @@ def mask_spec(
                 holding_cost=x.holding_cost * reward / k,
             )
         )
+    orders = spec.order_levers
+
+    def lever(name: str) -> float:  # an order is in units of the outcome it replenishes
+        return a(orders[name]) if name in orders else a(name)
+
+    def condition(c: Condition) -> Condition:
+        stock = next((x for x in spec.systems if x.name == c.variable), None)
+        k = a(stock.consumes) if stock is not None else a(c.variable)
+        return replace(c, threshold=c.threshold * k)
+
+    g = spec.governance
+    governance = replace(
+        g,
+        roles=tuple(
+            replace(
+                r,
+                limits=tuple(
+                    replace(
+                        x,
+                        min=scaled(x.min, lever(x.lever)),
+                        max=scaled(x.max, lever(x.lever)),
+                        max_step=scaled(x.max_step, lever(x.lever)),
+                    )
+                    for x in r.limits
+                ),
+            )
+            for r in g.roles
+        ),
+        approvals=tuple(
+            replace(x, above=scaled(x.above, lever(x.lever)), below=scaled(x.below, lever(x.lever)))
+            for x in g.approvals
+        ),
+        actors=tuple(
+            replace(x, refuse_if=tuple(condition(c) for c in x.refuse_if)) for x in g.actors
+        ),
+    )
     out = replace(
         spec,
         variables=tuple(variables),
@@ -377,6 +414,7 @@ def mask_spec(
         scenarios=tuple(scenarios),
         dynamics=dynamics,
         systems=tuple(systems),
+        governance=governance,
     )
     return out.validate(), reward
 
@@ -474,6 +512,33 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
         )
         for x in spec.systems
     )
+    g = spec.governance
+    governance = replace(
+        g,
+        role=r(g.role),
+        roles=tuple(
+            replace(
+                x,
+                name=r(x.name),
+                levers=tuple(r(n) for n in x.levers),
+                limits=tuple(replace(m, lever=r(m.lever)) for m in x.limits),
+                description=text(x.description),
+            )
+            for x in g.roles
+        ),
+        approvals=tuple(replace(x, lever=r(x.lever), approver=r(x.approver)) for x in g.approvals),
+        actors=tuple(
+            replace(
+                x,
+                name=r(x.name),
+                description=text(x.description),
+                refuse_if=tuple(replace(c, variable=r(c.variable)) for c in x.refuse_if),
+                approve_message=text(x.approve_message),
+                refuse_message=text(x.refuse_message),
+            )
+            for x in g.actors
+        ),
+    )
     privacy = replace(
         p,
         identifiers=tuple(r(n) for n in p.identifiers),
@@ -498,6 +563,7 @@ def rename_spec(spec: TwinSpec) -> TwinSpec:
         scenarios=scenarios,
         dynamics=dynamics,
         systems=systems,
+        governance=governance,
         time=r(spec.time),
         entity=r(spec.entity),
         privacy=privacy,

@@ -307,8 +307,12 @@ def _episodes(args: argparse.Namespace) -> None:
     }
     # a window shorter than the longest lead time + 1 never sees what an order or a delayed
     # change brings, only what it costs: references become myopic
+    spec = twin.spec
+    delays = {x.lever: x.delay for x in spec.dynamics.levers}
+    delays.update({x.order: x.lead_time for x in spec.systems if x.type == "inventory"})
+    # an approval adds its answer delay before the lever's own lead time
     lead = max(
-        [x.lead_time for x in twin.spec.systems] + [x.delay for x in twin.spec.dynamics.levers],
+        [*delays.values(), *(x.delay + delays.get(x.lever, 0) for x in spec.governance.approvals)],
         default=0,
     )
     if min(args.regret_horizon, args.plan_horizon) <= lead:

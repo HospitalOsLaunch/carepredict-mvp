@@ -27,6 +27,9 @@ Ce que la chaîne garantit avant qu'un octet sorte de l'environnement du propri�
    DPO, épisodes multi-tours avec appels d'outils, découpage train/val/test et chaîne canari.
 4. **Jumeau dynamique** : versions, rapport de dérive à chaque rafraîchissement, serveur HTTP
    d'environnement pour le RL en ligne.
+5. **Environnement d'entreprise** : délais, irréversibilité et conséquences différées ;
+   systèmes simulés (ERP, CRM, stock, comptabilité) ; gouvernance (rôle de l'agent, limites,
+   approbations par des personnages non joueurs).
 
 ## Démarrage rapide
 
@@ -39,6 +42,7 @@ PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-retail --domain retai
 # démonstration SaaS : attrition, coupe transversale
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-churn --domain churn
 PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-ops --domain retail_ops --lang fr
+PYTHONPATH=src python -m causaltwin demo --workdir runs/ct-gov --domain retail_gov --lang fr
 ```
 
 Sur ses propres données, il faut cinq étapes.
@@ -396,6 +400,108 @@ que pour un horizon qui couvre les délais (`episodes` l'écrit dans `report.jso
 `settings.warnings`). Une exécution complète d'un modèle sur ces épisodes est estimée à
 630 appels et environ 41 USD (mêmes hypothèses que pour `retail`) ; aucun modèle n'a encore été
 mesuré.
+
+## Gouvernance : rôles, droits, approbations
+
+Section `governance` de la spec, facultative. Elle s'ajoute à la couche d'événements :
+`make_envs` construit au moins un `EventTwinEnv` dès qu'elle est présente (un `SystemsEnv` avec
+des systèmes).
+
+```yaml
+governance:
+  role: gerant                          # le rôle tenu par l'agent
+  roles:
+    - name: gerant
+      levers: [price, promo, commande]  # refus par défaut ; "*" pour tous les leviers
+      limits:
+        price: {min: 9, max: 11, max_step: 1}
+  actors:
+    - name: direction_regionale
+      refuse_if: [{variable: stock, threshold: 60, above: false}]
+      quota: 2
+      approve_rate: 0.8
+  approvals:
+    - {lever: promo, above: 0.5, approver: direction_regionale, delay: 1}
+```
+
+- **Droits (RBAC)** : un rôle liste les leviers qu'il peut changer, refus par défaut. Un levier
+  hors du rôle garde sa décision.
+- **Limites (ABAC)** : par levier, `min`, `max` et `max_step` (plus grand écart à la décision en
+  cours ; pas pour une commande, décidée à nouveau chaque période : la limiter par `max`).
+  Garder la décision en cours reste permis, même hors des limites : une limite porte sur les
+  changements.
+- **Approbations** : un changement au-dessus de `above` (ou au-dessous de `below` ; sans seuil,
+  tout changement) devient une demande. Le levier garde sa décision et reste gelé jusqu'à la
+  réponse, `delay` périodes plus tard (0 : réponse immédiate). Accordé, le changement suit le
+  délai propre du levier ; une commande accordée est passée à la période de l'accord. Une
+  demande sans réponse à la fin de l'épisode est journalisée (`unanswered`), sans coût. Une
+  règle par levier.
+- **Personnages non joueurs** (`actors`) : un personnage refuse si l'une de ses conditions tient
+  à la dernière période observée (une variable observée, ou le nom d'un stock : unités
+  disponibles) ou si son quota d'accords par épisode est atteint ; sinon il accorde avec la
+  probabilité `approve_rate`. Avec `hidden: true`, ses critères ne sont pas décrits : l'agent
+  les apprend de ses réponses. Messages d'accord et de refus facultatifs.
+- **Exactitude contrefactuelle** : les tirages des personnages sont fixés par épisode (un par
+  règle d'approbation et période de réponse) et partagés par les clones. Une même demande à la
+  même période reçoit la même réponse dans toutes les branches : retours contrefactuels,
+  regret et oracle restent exacts. Les branches de prévision (`preview`, planificateur
+  `forecast`) les tirent à nouveau à partir de la période courante, comme le bruit du jumeau :
+  un planificateur ne connaît pas les réponses à venir.
+- **Ce que voit l'agent** : un bloc « Gouvernance » dans le rendu (rôle, leviers modifiables et
+  niveaux permis, règles d'approbation, critères des personnages non cachés, demandes en
+  attente), les réponses parmi les événements, `observe()["governance"]` (demandes en attente,
+  accords restants). La liste des actions possibles ne contient que des actions permises. Une
+  action interdite est refusée avec son motif, par exemple « price = 12 : hors des limites du
+  rôle gerant (9, 10, 11) », dans `step`, dans les outils et par le serveur (400).
+- **Outils par système** : seuls les leviers que le rôle peut changer apparaissent, avec les
+  niveaux permis ; la vue d'un système donne les niveaux permis et la demande en attente.
+- **Références et rapport** : `behaviour` est rendue faisable (un changement interdit est ramené
+  au niveau permis le plus proche) ; `random`, `forecast` et `oracle` choisissent parmi les
+  actions permises. Le rapport d'`episodes` ajoute un tableau « Gouvernance » : demandes,
+  accords, refus par motif (condition, quota, hasard), demandes sans réponse. L'horizon doit
+  couvrir délai de réponse + délai du levier + 1, ce que vérifie l'avertissement d'`episodes`.
+- **Confidentialité** : limites et seuils masqués avec leur levier (une commande avec la variable
+  qu'elle réapprovisionne), seuils des conditions avec leur variable ; leviers, variables, rôles
+  et personnages renommés par les alias, alias substitués dans les descriptions et messages.
+  Un rôle ou un personnage nommé d'après une personne doit recevoir un alias
+  (`privacy.aliases`) : l'audit ne peut pas savoir qu'un nom de la spec désigne une personne.
+
+Démo `retail_gov` : `retail_ops` opérée par un gérant. Il fixe le prix entre 9 et 11 € (la
+grille va de 8 à 12 €), au plus 1 € par décision. Une promotion demande l'accord de la direction
+régionale, qui répond le lendemain : elle refuse sous 60 unités en stock, accorde au plus deux
+fois par épisode et, sinon, quatre fois sur cinq. Une commande de plus de 100 unités demande
+l'accord du contrôle de gestion, qui répond le lendemain et refuse au-delà de 90 unités en
+stock.
+
+Références (graine 0, 30 épisodes de 14 jours, horizon 4 = réponse + livraison + 1, 8
+branches), à côté de `retail_ops` sur les mêmes épisodes et le même horizon :
+
+| Politique | `retail_ops` | `retail_gov` [IC 95 %] | Demandes / ép. | Refus / ép. (condition / quota / hasard) | Ruptures / ép. |
+|---|---|---|---|---|---|
+| ne rien changer | 978 | 979 [976 ; 981] | 0 | 0 | 11,4 |
+| politique observée | 1 836 | 1 878 [1 778 ; 1 977] | 3,1 | 2,1 (1,9 / 0,07 / 0,17) | 0,2 |
+| aléatoire | 67 | 1 555 [1 345 ; 1 738] | 6,1 | 2,8 (2,7 / 0,03 / 0,10) | 1,1 |
+| planificateur par prévision | 2 667 | 2 475 [2 344 ; 2 608] | 1,4 | 0,57 (0,37 / 0 / 0,20) | 0,07 |
+| oracle | 2 678 | 2 454 [2 319 ; 2 578] | 0,83 | 0 | 0,1 |
+
+Lecture :
+
+- **La gouvernance coûte aux bonnes politiques** : −8 % pour l'oracle (2 678 → 2 454), −7 %
+  pour le planificateur. Les prix sont bornés, les promotions arrivent un jour plus tard et
+  sont refusées quand le stock est bas.
+- **Elle protège des mauvaises** : la politique aléatoire passe de 67 à 1 555 (ni prix extrêmes
+  ni grosse commande sans accord) ; la politique observée gagne un peu et subit moins de
+  ruptures (1,4 → 0,2 par épisode), parce que ses promotions sont refusées quand le stock est
+  bas.
+- **Ce qu'il faut apprendre** : l'oracle ne demande que ce qui sera accordé (0,83 demande par
+  épisode, aucun refus), car il connaît les tirages réalisés. Le planificateur par prévision,
+  qui ne les connaît pas, essuie 0,57 refus par épisode, dont 0,20 au hasard. Un agent doit
+  apprendre les critères des personnages (constituer du stock avant de demander une
+  promotion), leur délai et le quota.
+- **Le planificateur dépasse légèrement l'oracle** (score 1,01) : l'oracle choisit à chaque
+  période la meilleure action sur 4 périodes, suivie de « ne rien changer », sur le futur
+  réalisé. Ce n'est pas l'optimum de l'épisode entier, et une suite de choix myopes peut faire
+  moins bien qu'une autre. Le regret par décision reste exact pour cette définition.
 
 ## Augmentation ancrée dans l'historique
 
@@ -833,6 +939,11 @@ Ce qui a changé :
   un comportement appris des données, faute de commandes dans les données.
 - **Serveur** : prévu pour un réseau de confiance ou derrière un mandataire TLS ; il ne chiffre
   pas lui-même (pas de HTTPS) et n'a pas de limite de débit par client.
+- **Gouvernance** : un seul rôle par environnement, celui de l'agent ; une règle d'approbation
+  par levier et un approbateur par règle ; les personnages suivent des règles déclarées, pas
+  un comportement appris ; pas de budget cumulé ni de négociation (un refus est définitif pour
+  la demande, l'agent peut redemander) ; une condition sur un stock lit les unités disponibles
+  au moment de la réponse.
 - **Démonstrations entièrement synthétiques** ; aucune validation sur données d'entreprise
   réelles.
 
@@ -847,7 +958,7 @@ Ce qui a changé :
 | `panel.py` | grille entité × période |
 | `scm.py` | équations, identification, calibration expérimentale, abduction, simulation, comportement observé |
 | `env.py` | `TwinEnv`, modes `replay` et `augmented`, ancrage, scénarios, incertitude épistémique, interface texte |
-| `dynamics.py` | `EventTwinEnv` : file d'événements, délais, irréversibilité, règles différées, anticipation |
+| `dynamics.py` | `EventTwinEnv` : file d'événements, délais, irréversibilité, règles différées, anticipation, gouvernance (rôle, limites, approbations, personnages non joueurs) |
 | `systems.py` | `SystemsEnv` : ERP, CRM, stock et comptabilité sur l'état du jumeau, leviers opérationnels, outils par système (`ToolSession`) |
 | `augment.py` | rapport d'ancrage, expériences virtuelles, transitions contrefactuelles |
 | `agentic.py` | schéma d'outil, appels d'outils, épisodes multi-tours, planificateur expert |

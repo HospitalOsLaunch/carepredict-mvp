@@ -22,7 +22,7 @@ piliers :
 | Pilier | Couvert | Manque |
 |---|---|---|
 | 1. Causalité et effets différés | modèle structurel identifié sur les données (expérience, ajustement, a priori) ; effets retardés (`lag`) ; file d'événements déterministe, délais de mise en œuvre, coûts de changement, irréversibilité avec engagement, règles différées avec alerte, réparation à temps, gel de leviers, imputation en fin d'horizon ; anticipation budgétée (`dynamics.py`) ; plusieurs systèmes simulés sur l'état du jumeau : ERP et CRM portent les leviers, un stock plafonne les ventes, livre avec délai et gèle des leviers en rupture, une comptabilité tient les comptes, outils par système (`systems.py`) | règles et paramètres des systèmes déclarés, pas appris ; les systèmes ne rétroagissent pas sur les équations du jumeau (une rupture ne décourage pas la demande suivante) ; pas de connecteur vers de vrais logiciels |
-| 2. Gouvernance | — | rôles et permissions, approbations, personnages non joueurs |
+| 2. Gouvernance | rôle de l'agent avec refus par défaut, limites par levier (plage, plus grand changement par décision), approbations avec délai de réponse, personnages non joueurs qui refusent sur condition observée, quota ou au hasard (tirages fixés par épisode, contrefactuels exacts), outils et serveur filtrés par le rôle (`dynamics.py`, section `governance`) | personnages au comportement appris des journaux d'approbation ; approbations à plusieurs niveaux ; budget cumulé par rôle ; séparation des tâches ; personnages qui prennent l'initiative (demandes, relances) |
 | 3. Multi-agents, observabilité partielle | observabilité partielle pour un agent : confondeurs latents, règles cachées découvertes par leurs conséquences | plusieurs agents, objectifs en conflit, communication |
 | 4. Correcteurs et jalons | correcteur RFT à crédit partiel ; retour contrefactuel exact de chaque action sous nombres aléatoires communs (attribution du mérite) ; journal d'événements par épisode | invariants déclaratifs (« jamais d'action irréversible sans anticipation », « jamais de rupture ») et jalons notés sur le journal |
 
@@ -48,8 +48,12 @@ le serveur HTTP sont les points de branchement.
    par le système qui la porte et se propage aux autres (campagne → demande → stock → rupture →
    CRM gelé → comptes). Reste : rétroaction des systèmes sur le jumeau, paramètres appris des
    journaux de commandes quand ils existent.
-3. **Gouvernance** : rôles et permissions sur les outils, approbations avec délai et refus,
-   personnages non joueurs à comportement appris des données quand elles existent.
+3. **Fait** : gouvernance (section `governance` de la spec, dans la couche d'événements). Le
+   rôle de l'agent fixe les leviers qu'il peut changer et dans quelles limites ; un changement
+   soumis à approbation devient une demande, gelée jusqu'à la réponse d'un personnage non
+   joueur qui peut refuser (condition, quota, hasard). Reste : comportement des personnages
+   appris des journaux d'approbation quand ils existent, approbations à plusieurs niveaux,
+   budget cumulé, séparation des tâches.
 4. **Invariants et jalons** : une section de spec déclarative, évaluée sur le journal d'événements,
    exportée comme correcteur (pénalité, échec, crédit partiel par jalon).
 5. **Multi-agents** : plusieurs agents sur un même jumeau, objectifs propres, observations
@@ -62,6 +66,7 @@ le serveur HTTP sont les points de branchement.
 - `episodes` : la conduite d'épisodes entiers avec la couche d'événements et, quand la spec en
   déclare, les systèmes (commandes, ruptures, comptes), contre des politiques de référence sur
   les mêmes graines, avec un regret exact par décision ; avec ou sans les effets identifiés
-  donnés au modèle.
+  donnés au modèle. Sous gouvernance, les actions comparées sont les actions permises et le
+  rapport compte demandes, accords et refus par motif.
 
-Ni l'une ni l'autre ne mesure encore la gouvernance ni le travail à plusieurs agents.
+Ni l'une ni l'autre ne mesure encore le travail à plusieurs agents.

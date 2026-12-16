@@ -390,6 +390,9 @@ def run_episode(
     if isinstance(env, EventTwinEnv):
         for e in env.events(state):
             counts[e["kind"]] = counts.get(e["kind"], 0) + 1
+            if e["kind"] == "refused":  # governance: why the approver said no
+                key = f"refused:{e['why']}"
+                counts[key] = counts.get(key, 0) + 1
     return {
         "id": episode.id,
         "scenario": episode.scenario,
@@ -597,6 +600,13 @@ def _policy_row(
         "previews_per_episode": events.get("preview", 0.0),
         "events_per_episode": events,
     }
+    if any(k in events for k in ("requested", "unanswered")):
+        row["governance"] = {
+            k: events.get(k, 0.0) for k in ("requested", "approved", "refused", "unanswered")
+        }
+        row["governance"]["refused_by"] = {
+            k.partition(":")[2]: v for k, v in sorted(events.items()) if k.startswith("refused:")
+        }
     if steps and "calls" in steps[0]:
         decisions = len(steps)
         row["protocol"] = {
@@ -759,6 +769,28 @@ def render_report(rep: Mapping[str, Any]) -> str:
                 f"- Jetons : {u['input_tokens']} en entrée, {u['output_tokens']} en sortie ; "
                 f"coût {_num(u['cost_usd'], 2)} USD ; arrêts {u['stop_reasons']} ; servi par "
                 f"{u['served_by']}."
+            )
+    governed = {n: r["governance"] for n, r in rep["policies"].items() if r.get("governance")}
+    if governed:
+        why = {"condition": "condition", "quota": "quota", "chance": "hasard"}
+        lines += [
+            "",
+            "## Gouvernance (par épisode)",
+            "",
+            "| Politique | Demandes | Accords | Refus | dont condition / quota / hasard "
+            "| Sans réponse |",
+            "|---|---|---|---|---|---|",
+        ]
+        for name in rep["policies"]:
+            g = governed.get(name)
+            if g is None:
+                lines.append(f"| {NAMES.get(name, name)} | 0 | 0 | 0 | — | 0 |")
+                continue
+            split = " / ".join(_num(g["refused_by"].get(k, 0.0), 2) for k in why)
+            lines.append(
+                f"| {NAMES.get(name, name)} | {_num(g['requested'], 2)} | "
+                f"{_num(g['approved'], 2)} | {_num(g['refused'], 2)} | {split} | "
+                f"{_num(g['unanswered'], 2)} |"
             )
     if rep["by_scenario"]:
         names = list(rep["policies"])
