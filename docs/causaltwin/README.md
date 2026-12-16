@@ -480,6 +480,72 @@ banc : tolérances tirées de l'erreur type de l'estimateur sur l'échantillon m
 grandes ou statistiques suffisantes, résultat d'expérience fourni dans le contexte quand l'effet
 n'est identifié que par expérience.
 
+## Mesurer la conduite d'épisodes : `episodes`
+
+`evaluate` mesure l'inférence causale question par question. `causaltwin episodes` mesure la
+conduite dans le temps, là où la couche d'événements compte : anticiper un délai, ne pas
+s'engager à tort, éviter une conséquence différée, dépenser le budget d'anticipation à bon
+escient.
+
+```bash
+# politiques de référence seules (aucun modèle, aucun coût)
+python -m causaltwin episodes --spec <spec> --workdir <workdir> --demo-key \
+  --out runs/ep --model none --n-episodes 30 --length 14 --lang fr
+# coût estimé, puis essai sur 2 épisodes, puis l'exécution complète (reprise automatique)
+python -m causaltwin episodes ... --model <identifiant> --dry-run --price-in <$> --price-out <$>
+python -m causaltwin episodes ... --model <identifiant> --limit 2
+python -m causaltwin episodes ... --model <identifiant> --price-in <$> --price-out <$>
+```
+
+- **Mêmes épisodes pour tous** : graines tirées d'une suite propre à l'évaluation (distincte des
+  tirages de l'export), réparties sur les scénarios. Même graine, même futur exogène : les écarts
+  entre politiques sont appariés.
+- **Politiques de référence** :
+
+  | Nom | Ce qu'elle fait |
+  |---|---|
+  | `keep` | ne rien changer (les décisions en cours restent) |
+  | `behaviour` | la politique observée, rendue faisable |
+  | `random` | une action permise au hasard |
+  | `forecast` | le meilleur retour espéré sur l'horizon de planification, estimé sur les branches de prévision (bruit futur tiré à nouveau, les mêmes branches que l'anticipation) : elle connaît le jumeau, pas le futur |
+  | `oracle` | le meilleur retour contrefactuel sur le futur réalisé (information privilégiée) |
+
+- **Mesures** : retour par épisode ; score normalisé (R − R_keep) / (R_oracle − R_keep) ; écarts
+  appariés à `keep` et à `forecast` ; **regret par décision** (meilleur retour contrefactuel sur
+  `--regret-horizon` périodes moins celui de l'action prise, sur le futur réalisé, calculé avant
+  que l'agent agisse et jamais montré) ; part des décisions quasi optimales ; conséquences
+  subies, évitées, anticipations utilisées ; protocole (appels, réponses refusées, replis) ;
+  jetons et coût. Intervalles : bootstrap apparié sur les épisodes.
+- **Agent modèle sans état** : chaque appel porte le rendu de l'état (règles, événements,
+  changements en cours, leviers gelés, budget d'anticipation), les cinq dernières périodes et,
+  dans la période, les projections demandées et le motif d'un refus. Aucun tour d'assistant
+  n'est rejoué : le dorsal est celui d'`evaluate`. Le modèle répond par un objet JSON de leviers
+  (un levier omis garde son niveau) ou par `{"preview": {...}}`. Une réponse illisible ou non
+  permise est redemandée une fois avec le motif, puis l'agent garde ses décisions (compté comme
+  repli).
+- **Deux tâches** : par défaut, le modèle doit déduire les effets de l'historique et de ses a
+  priori, puis planifier. `--disclose-effects` lui donne les effets identifiés (estimation,
+  source d'identification, écart-type) : il ne reste qu'à planifier. L'écart entre les deux
+  mesure ce que coûte l'apprentissage de la dynamique.
+- **Confidentialité** : les invites quittent l'enclave ; la commande applique les mêmes prérequis
+  que l'export (contextes synthétiques, ancrage borné).
+
+Références sur la démo commerce (graine 0, 30 épisodes de 14 jours, horizon 3, 8 branches) :
+
+| Politique | Retour moyen [IC 95 %] | Score normalisé | Regret par décision | Ruptures / épisode |
+|---|---|---|---|---|
+| ne rien changer | 1 832 [1 737 ; 1 937] | 0 | 81 | 0 |
+| politique observée | 1 663 [1 585 ; 1 742] | −0,27 | 107 | 0,27 |
+| aléatoire | 1 574 [1 485 ; 1 663] | −0,41 | 123 | 0,43 |
+| planificateur par prévision | 2 454 [2 275 ; 2 622] | 0,99 | 0,5 | 0 |
+| oracle | 2 459 [2 282 ; 2 632] | 1 | 0 | 0 |
+
+Le planificateur par prévision atteint presque l'oracle : sur cette démo, le futur aléatoire
+n'est pas la difficulté. La difficulté, pour un agent, est de connaître les effets et les règles,
+ce que `forecast` reçoit gratuitement. Une exécution complète d'un modèle sur ces 30 épisodes est
+estimée à environ 630 appels et 40 USD (4 et 20 USD par million de jetons, 3 000 jetons de sortie
+par appel) ; aucun modèle n'a encore été mesuré.
+
 ## Jumeau dynamique : versions, dérive, serveur
 
 - **Versions** : chaque construction enregistre `versions/<n>-<empreinte>/` (jumeau et rapport) et
@@ -636,6 +702,7 @@ facteurs externes (lissées) et, avec un ancrage α > 0, une part des termes exo
 | `formats.py` | SFT, RFT et correcteur, DPO, découpages, canari, notation |
 | `answerability.py` | estimateur de référence sur les lignes affichées, identifiabilité depuis le contexte |
 | `evaluate.py` | interrogation d'un modèle (reprise, concurrence), rapport contre les lignes de base |
+| `episodes.py` | évaluation sur épisodes : politiques de référence, agent modèle sans état, regret par décision, rapport apparié |
 | `versioning.py` | versions, lignée, dérive |
 | `server.py` | serveur HTTP d'environnement |
 | `protocol.py` | contrat `Simulator`, retours contrefactuels génériques |

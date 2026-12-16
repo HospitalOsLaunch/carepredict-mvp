@@ -87,6 +87,7 @@ class EnvState:
     policy_rng: np.random.Generator  # behaviour draws, separate so branches stay aligned
     effects: dict[EffectKey, float] = field(default_factory=dict)
     total: float = 0.0
+    seed: int = 0  # episode seed (forecast branches draw from it, never the realized noise)
 
     def clone(self) -> EnvState:
         return EnvState(
@@ -100,6 +101,7 @@ class EnvState:
             copy.deepcopy(self.policy_rng),
             dict(self.effects),
             self.total,
+            self.seed,
         )
 
 
@@ -332,6 +334,7 @@ class TwinEnv:
         state = EnvState(
             self.panel.entities[e], origin, self.lag, L, values, noise, rng, policy_rng, effects
         )
+        state.seed = seed
         if self.mode == "augmented":
             entity_label = f"synthetic-{seed}"
             state.entity = entity_label

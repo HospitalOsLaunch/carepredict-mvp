@@ -182,6 +182,23 @@ class Identification:
             "notes": self.notes,
         }
 
+    @classmethod
+    def from_dict(cls, d: Mapping[str, Any]) -> Identification:
+        prior = d.get("prior")
+        return cls(
+            target=str(d["target"]),
+            source=str(d["source"]),
+            lag=int(d.get("lag", 0)),
+            label=str(d["identification"]),
+            estimate=float(d["estimate"]),
+            se=float(d["se"]),
+            observational=float(d["observational_estimate"]),
+            confounders=list(d.get("confounders") or []),
+            experiment=d.get("experiment"),
+            prior=None if not prior else (float(prior[0]), float(prior[1])),
+            notes=list(d.get("notes") or []),
+        )
+
 
 def _sigmoid(x: NDArray[np.float64]) -> NDArray[np.float64]:
     out: NDArray[np.float64] = 1.0 / (1.0 + np.exp(-np.clip(x, -35.0, 35.0)))
@@ -849,6 +866,7 @@ class CausalTwin:
         }
         twin.experiments = list(data.get("experiments", []))
         twin.notes = list(data.get("notes", []))
+        twin.identification = [Identification.from_dict(i) for i in data.get("identification", [])]
         return twin
 
     def equations_table(self) -> list[dict[str, Any]]:

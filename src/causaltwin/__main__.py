@@ -10,6 +10,7 @@
     serve     HTTP environment server (reset / step / tool calls)
     score     grade model outputs on exported RFT items (or a reference baseline)
     evaluate  ask a model every RFT item, grade it beside the baselines (resumable)
+    episodes  a model plays whole episodes (event layer included) beside reference policies
     demo      synthetic enterprise data with a known truth, then the full chain
 
 The pseudonymization key comes from the environment variable CAUSALTWIN_KEY (at least 32
@@ -20,6 +21,7 @@ data (`privacy.synthetic_data`).
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -28,6 +30,10 @@ from typing import Any
 
 from .audit import prerequisites, require
 from .demo import DOMAINS
+from .episodes import REFERENCES, episode_set, load_episodes, model_agent, run_model, run_references
+from .episodes import estimate as episode_estimate
+from .episodes import render_report as render_episode_report
+from .episodes import report as episode_report
 from .evaluate import (
     anthropic_backend,
     estimate,
@@ -261,6 +267,115 @@ def _evaluate(args: argparse.Namespace) -> None:
     print(render_report(rep))
 
 
+def _episodes(args: argparse.Namespace) -> None:
+    prepared = _prepare(args)
+    twin, _ = _load_twin(prepared, Path(args.workdir))
+    config = _export_config(args)
+    if config.row_level and not prepared.spec.privacy.allow_row_level_export:
+        raise PermissionError("row-level episodes are not allowed by the spec privacy section")
+    # the prompts leave the enclave: the same prerequisites as an export
+    require(prerequisites(prepared.spec, prepared.privacy, config.row_level, config.anchor))
+    envs = {e.scenario_name: e for e in make_envs(twin, prepared.panel, config, args.length)}
+    episodes = episode_set(list(envs), args.n_episodes, args.seed)
+    policies = _names(args.references) or REFERENCES
+    for needed in ("keep", "oracle"):
+        if needed not in policies:
+            policies = (*policies, needed)
+    out = Path(args.out)
+    settings = {
+        "length": next(iter(envs.values())).horizon,
+        "regret_horizon": args.regret_horizon,
+        "plan_horizon": args.plan_horizon,
+        "samples": args.samples,
+        "references": list(policies),
+        "scenarios": sorted(envs),
+        "seed": args.seed,
+        "lang": args.lang,
+        "provider": args.provider,
+        "effort": args.effort or None,
+        "thinking": args.thinking or None,
+        "max_tokens": args.max_tokens,
+        "fallbacks": args.fallbacks,
+        "disclose_effects": args.disclose_effects,
+    }
+    if args.dry_run:
+        if args.price_in is None or args.price_out is None:
+            raise SystemExit("--dry-run needs --price-in and --price-out (USD per million tokens)")
+        rough = episode_estimate(
+            episodes, envs, args.assume_output_tokens, args.price_in, args.price_out
+        )
+        print(json.dumps(rough))
+        return
+    out.mkdir(parents=True, exist_ok=True)
+    twin_hash = hashlib.sha256(
+        json.dumps(twin.to_dict(), sort_keys=True, default=str).encode()
+    ).hexdigest()[:16]
+    fingerprint = {
+        "twin": twin_hash,
+        "episodes": [e.id for e in episodes],
+        **{k: settings[k] for k in ("length", "regret_horizon", "plan_horizon", "samples")},
+        "references": list(policies),
+        "seed": args.seed,
+        "lang": args.lang,
+    }
+    refs_path, meta_path = out / "references.jsonl", out / "references.meta.json"
+    if meta_path.exists() and json.loads(meta_path.read_text()) == fingerprint:
+        references: dict[str, dict[str, dict[str, Any]]] = {}
+        for r in read_jsonl(refs_path):
+            references.setdefault(str(r["policy"]), {})[str(r["id"])] = r
+    else:
+        references = run_references(
+            episodes, envs, policies, args.plan_horizon, args.samples, args.regret_horizon
+        )
+        with refs_path.open("w") as fh:
+            for name, records in references.items():
+                for record in records.values():
+                    fh.write(json.dumps({"policy": name, **record}, ensure_ascii=False) + "\n")
+        meta_path.write_text(json.dumps(fingerprint, indent=2))
+    model = None if args.model == "none" else args.model
+    model_records: dict[str, dict[str, Any]] | None = None
+    if model is not None:
+        path = out / "episodes.jsonl"
+        if not args.report_only:
+            backend = anthropic_backend(
+                model,
+                max_tokens=args.max_tokens,
+                effort=args.effort or None,
+                thinking=args.thinking or None,
+                fallbacks=args.fallbacks,
+            )
+
+            def progress(k: int, n: int, record: dict[str, Any]) -> None:
+                status = record["error"] or f"return {record['return']:.1f}"
+                print(f"[{k}/{n}] {record['id']} {status} {record['seconds']}s", file=sys.stderr)
+
+            counts = run_model(
+                episodes,
+                envs,
+                model_agent(backend, disclose_effects=args.disclose_effects),
+                path,
+                args.concurrency,
+                args.limit,
+                args.regret_horizon,
+                progress=progress,
+            )
+            print(json.dumps(counts), file=sys.stderr)
+        model_records = load_episodes(path)
+    rep = episode_report(
+        episodes,
+        references,
+        model_records,
+        model,
+        settings,
+        args.price_in,
+        args.price_out,
+        args.seed,
+    )
+    (out / "report.json").write_text(json.dumps(rep, indent=2))
+    (out / "report.md").write_text(render_episode_report(rep))
+    print(render_episode_report(rep))
+
+
 def _demo(args: argparse.Namespace) -> None:
     workdir = Path(args.workdir)
     info = DOMAINS[args.domain](workdir / "data", seed=args.seed)
@@ -384,6 +499,37 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--report-only", action="store_true", help="grade existing predictions")
     p.add_argument("--seed", type=int, default=0, help="bootstrap seed")
     p.set_defaults(func=_evaluate)
+
+    p = sub.add_parser("episodes", help="play whole episodes beside reference policies")
+    p.add_argument("--spec", required=True)
+    p.add_argument("--workdir", required=True)
+    p.add_argument("--demo-key", action="store_true", help="public key, synthetic data only")
+    p.add_argument("--out", required=True, help="directory for episodes and the report")
+    p.add_argument("--model", required=True, help="model identifier, or 'none': references only")
+    p.add_argument("--n-episodes", type=int, default=30)
+    p.add_argument("--length", type=int, default=14, help="periods per episode")
+    p.add_argument("--regret-horizon", type=int, default=3)
+    p.add_argument("--samples", type=int, default=8, help="forecast branches (planner)")
+    p.add_argument("--references", help=f"comma-separated, among {','.join(REFERENCES)}")
+    p.add_argument("--provider", choices=("anthropic",), default="anthropic")
+    p.add_argument("--effort", default="high", help="output effort ('' to omit)")
+    p.add_argument("--thinking", default="adaptive", help="thinking type ('' to omit)")
+    p.add_argument("--max-tokens", type=int, default=32000)
+    p.add_argument("--fallbacks", help="server-side fallback mode (off: measure one model)")
+    p.add_argument("--concurrency", type=int, default=4, help="episodes in parallel")
+    p.add_argument("--limit", type=int, help="play at most N new episodes (smoke test)")
+    p.add_argument("--price-in", type=float, help="USD per million input tokens")
+    p.add_argument("--price-out", type=float, help="USD per million output tokens")
+    p.add_argument("--dry-run", action="store_true", help="estimate the cost, play nothing")
+    p.add_argument("--assume-output-tokens", type=float, default=3000.0, help="per call")
+    p.add_argument("--report-only", action="store_true", help="report existing episodes")
+    p.add_argument(
+        "--disclose-effects",
+        action="store_true",
+        help="give the model the identified effects (planning without learning the dynamics)",
+    )
+    _export_args(p)
+    p.set_defaults(func=_episodes)
 
     p = sub.add_parser("demo", help="synthetic enterprise data with a known truth")
     p.add_argument("--workdir", required=True)

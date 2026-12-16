@@ -55,8 +55,10 @@ le serveur HTTP sont les points de branchement.
 
 ## Ce que mesure aujourd'hui l'évaluation
 
-Le harnais `evaluate` mesure l'inférence causale (associations, interventions, contrefactuels,
-décisions à un pas) contre les lignes de base et le plafond du contexte. Il ne mesure ni la
-conduite d'un épisode avec la couche d'événements, ni la gouvernance. Les épisodes outillés
-exportés (`episodes_chat.jsonl`) et le serveur (`/step`, `/preview`) permettent une évaluation
-sur épisodes, qui reste à écrire.
+- `evaluate` : l'inférence causale question par question (associations, interventions,
+  contrefactuels, décisions à un pas) contre les lignes de base et le plafond du contexte.
+- `episodes` : la conduite d'épisodes entiers avec la couche d'événements, contre des politiques
+  de référence sur les mêmes graines, avec un regret exact par décision ; avec ou sans les effets
+  identifiés donnés au modèle.
+
+Ni l'une ni l'autre ne mesure encore la gouvernance ni le travail à plusieurs agents.

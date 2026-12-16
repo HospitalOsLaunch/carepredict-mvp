@@ -65,6 +65,7 @@ WORDS = {
         "warning": "warning: {name} expected in {n} period(s)",
         "averted": "{name} averted",
         "blocked": "{lever} = {value} cancelled: the lever is committed",
+        "frozen_now": "{lever} is frozen, free again at period {when} ({why})",
         "rule": "if {variable} {op} {threshold}: {name} after {n} period(s)",
         "rule_cost": "cost {c}",
         "rule_lock": "freezes {levers} for {n} period(s)",
@@ -90,6 +91,7 @@ WORDS = {
         "warning": "alerte : {name} attendu dans {n} période(s)",
         "averted": "{name} évité",
         "blocked": "{lever} = {value} annulé : le levier est engagé",
+        "frozen_now": "{lever} est gelé, de nouveau libre à la période {when} ({why})",
         "rule": "si {variable} {op} {threshold} : {name} après {n} période(s)",
         "rule_cost": "coût {c}",
         "rule_lock": "gèle {levers} pendant {n} période(s)",
@@ -110,7 +112,6 @@ class EventState(EnvState):
     inbox: list[str] = field(default_factory=list)  # messages since the last decision
     cost_due: float = 0.0  # charged to the next reward
     previews: int = 0
-    seed: int = 0  # episode seed, for the look-ahead draws
 
     def clone(self) -> EventState:
         base = super().clone()
@@ -126,7 +127,6 @@ class EventState(EnvState):
             inbox=list(self.inbox),
             cost_due=self.cost_due,
             previews=self.previews,
-            seed=self.seed,
         )
 
 
@@ -171,7 +171,6 @@ class EventTwinEnv(TwinEnv):
         state.applied = dict(self.defaults)
         state.target = dict(self.defaults)
         state.armed = dict.fromkeys(self.rules, True)
-        state.seed = seed
         return state
 
     def _frozen(self, s: EventState) -> dict[str, float]:
@@ -220,7 +219,10 @@ class EventTwinEnv(TwinEnv):
         for a, v in self._frozen(s).items():
             if combo[a] != v:
                 free, why = s.locks[a]
-                return f"{a} is frozen until {self._label(s, free)} ({self._reason(why)})"
+                words = WORDS.get(self.lang, WORDS["en"])
+                return words["frozen_now"].format(
+                    lever=a, when=self._label(s, free), why=self._reason(why)
+                )
         return ""
 
     def step(self, state: EnvState, action: int) -> float:
@@ -374,29 +376,8 @@ class EventTwinEnv(TwinEnv):
         if reason:
             raise ValueError(reason)
         s.previews += 1
-        returns: list[float] = []
-        fired: dict[str, int] = {}
         horizon = steps if steps is not None else s.stop - s.t
-        key = zlib.crc32(s.entity.encode())
-        for k in range(samples):
-            rng = np.random.default_rng([s.seed % 2**63, key, s.origin, s.t, k, 7])
-            branch = _ev(self.clone(s))
-            branch.cost_due = 0.0  # earlier look-ahead costs are not part of the projection
-            fresh = self._sample_noise(rng, s.stop)
-            for name, column in fresh.items():
-                if name in branch.noise:
-                    branch.noise[name][:, s.t :] = column[:, s.t :]
-            branch.rng = rng
-            start = len(branch.log)
-            total = self.step(branch, action)
-            n = 1
-            while not self.done(branch) and n < horizon:
-                total += self.step(branch, self.default_action(branch))
-                n += 1
-            returns.append(total)
-            for e in branch.log[start:]:
-                if e["kind"] in ("fired", "charged_at_end"):
-                    fired[e["name"]] = fired.get(e["name"], 0) + 1
+        returns, fired = forecast(self, s, action, horizon, samples)
         s.cost_due += self.dynamics.preview_cost
         out = {
             "action": self.action_label(action),
@@ -404,7 +385,7 @@ class EventTwinEnv(TwinEnv):
             "samples": samples,
             "projected_return": float(np.mean(returns)),
             "projected_sd": float(np.std(returns)),
-            "event_rate": {k: v / samples for k, v in sorted(fired.items())},
+            "event_rate": fired,
             "previews_left": budget - s.previews,
         }
         s.log.append({"t": s.t, "kind": "preview", "name": out["action"]})
@@ -483,3 +464,60 @@ class EventTwinEnv(TwinEnv):
             tail = f" ({words['preview_cost']} {_fmt(cost)})" if cost else ""
             lines.append(f"{words['previews']}: {left}{tail}")
         return lines
+
+
+# -- forecasts -------------------------------------------------------------------------------
+FORECAST_SALT = 7
+
+
+def redraw_future(env: TwinEnv, state: EnvState, rng: np.random.Generator) -> None:
+    """Replace the noise of every equation from the current period on with fresh draws
+    (in place). Pre-decision variables already realized this period stay as they are."""
+    fresh = env._sample_noise(rng, state.stop)
+    for name, column in fresh.items():
+        if name in state.noise:
+            state.noise[name][:, state.t :] = column[:, state.t :]
+    state.rng = rng
+
+
+def branch_rng(state: EnvState, k: int) -> np.random.Generator:
+    """Generator of forecast branch k at this state: a function of the episode seed and of
+    the position, so every action of a state meets the same branches (paired comparisons),
+    and independent of the realized future."""
+    key = zlib.crc32(state.entity.encode())
+    return np.random.default_rng([state.seed % 2**63, key, state.origin, state.t, k, FORECAST_SALT])
+
+
+def forecast(
+    env: TwinEnv, state: EnvState, action: int, horizon: int, samples: int
+) -> tuple[list[float], dict[str, float]]:
+    """Returns of `action` then "change nothing" over `horizon` periods on `samples` forecast
+    branches, and the rate of each event in them. Costs already due at `state` are left out."""
+    returns: list[float] = []
+    counts: dict[str, int] = {}
+    for k in range(samples):
+        branch = env.clone(state)
+        redraw_future(env, branch, branch_rng(state, k))
+        if isinstance(branch, EventState):
+            branch.cost_due = 0.0
+        start = len(branch.log) if isinstance(branch, EventState) else 0
+        total = env.step(branch, action)
+        n = 1
+        while not env.done(branch) and n < horizon:
+            total += env.step(branch, env.default_action(branch))
+            n += 1
+        returns.append(total)
+        if isinstance(branch, EventState):
+            for e in branch.log[start:]:
+                if e["kind"] in ("fired", "charged_at_end"):
+                    counts[e["name"]] = counts.get(e["name"], 0) + 1
+    return returns, {k: v / samples for k, v in sorted(counts.items())}
+
+
+def forecast_returns(env: TwinEnv, state: EnvState, horizon: int, samples: int) -> dict[int, float]:
+    """Expected return of every legal action over `horizon` periods, estimated on forecast
+    branches: what a planner that knows the twin but not the future noise can compute."""
+    return {
+        a: float(np.mean(forecast(env, state, a, horizon, samples)[0]))
+        for a in env.legal_actions(state)
+    }
