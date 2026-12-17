@@ -12,6 +12,7 @@
     evaluate  ask a model every RFT item, grade it beside the baselines (resumable)
     episodes  a model plays whole episodes (event layer included) beside reference policies
     multi     several agents run the twin together (a model plays some or all of them)
+    bench     the preregistered bench v4: the four pillars together, gates, criteria, report
     demo      synthetic enterprise data with a known truth, then the full chain
 
 The pseudonymization key comes from the environment variable CAUSALTWIN_KEY (at least 32
@@ -22,6 +23,7 @@ data (`privacy.synthetic_data`).
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import hashlib
 import json
 import os
@@ -30,6 +32,8 @@ from pathlib import Path
 from typing import Any
 
 from .audit import prerequisites, require
+from .bench import ARMS as BENCH_ARMS
+from .bench import CONFIRMATORY_ARMS, FROZEN, PROFILES, Cluster, GateError, run_bench
 from .demo import DOMAINS
 from .dynamics import EventTwinEnv
 from .episodes import REFERENCES, episode_set, load_episodes, model_agent, run_model, run_references
@@ -545,6 +549,64 @@ def _multi(args: argparse.Namespace) -> None:
     print(render_multi_report(rep))
 
 
+def _cluster(text: str) -> Cluster:
+    profile, digits = text[:1], text[1:]
+    if profile not in PROFILES or not digits.isdigit():
+        raise SystemExit(
+            f"cluster {text!r}: a profile ({', '.join(PROFILES)}) then a seed, e.g. A0"
+        )
+    return Cluster(profile, int(digits))
+
+
+def _bench(args: argparse.Namespace) -> None:
+    plan = FROZEN if args.episodes is None else dataclasses.replace(FROZEN, episodes=args.episodes)
+    if args.clusters:
+        clusters = [_cluster(x) for x in _names(args.clusters)]
+    elif args.dev:
+        clusters = plan.dev_clusters()
+    else:
+        clusters = plan.clusters()
+    model = None if args.model == "none" else args.model
+    arms = _names(args.arms) or CONFIRMATORY_ARMS
+    unknown = set(arms) - set(BENCH_ARMS)
+    if unknown:
+        raise SystemExit(f"unknown arms {sorted(unknown)}; known: {', '.join(BENCH_ARMS)}")
+    backend = None
+    if model is not None and not args.report_only and not args.dry_run:
+        backend = anthropic_backend(
+            model,
+            max_tokens=plan.max_tokens,
+            effort=plan.effort,
+            thinking=plan.thinking,
+            fallbacks=plan.fallbacks,
+        )
+    out = Path(args.out)
+    try:
+        run_bench(
+            plan,
+            clusters,
+            out,
+            model=model,
+            backend=backend,
+            arms=arms,
+            jobs=args.jobs,
+            concurrency=args.concurrency,
+            limit=args.limit,
+            price_in=args.price_in,
+            price_out=args.price_out,
+            dry_run=args.dry_run,
+            report_only=args.report_only,
+            output_tokens=args.assume_output_tokens,
+        )
+    except GateError as exc:
+        print(f"{exc} (see {out / 'report.md'})", file=sys.stderr)
+        raise SystemExit(4) from exc
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
+    if not args.dry_run:
+        print((out / "report.md").read_text())
+
+
 def _demo(args: argparse.Namespace) -> None:
     workdir = Path(args.workdir)
     info = DOMAINS[args.domain](workdir / "data", seed=args.seed)
@@ -737,6 +799,23 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--report-only", action="store_true", help="report existing episodes")
     _export_args(p)
     p.set_defaults(func=_multi)
+
+    p = sub.add_parser("bench", help="preregistered bench v4: the four pillars together")
+    p.add_argument("--out", required=True, help="campaign folder (one model per folder)")
+    p.add_argument("--model", default="none", help="model identifier, or 'none': references")
+    p.add_argument("--arms", help=f"comma-separated, among {','.join(BENCH_ARMS)}")
+    p.add_argument("--dev", action="store_true", help="development clusters (seeds 0 to 2)")
+    p.add_argument("--clusters", help="comma-separated clusters, e.g. A0,B1 (not confirmatory)")
+    p.add_argument("--episodes", type=int, help="episodes per cluster (a deviation)")
+    p.add_argument("--jobs", type=int, default=1, help="clusters set up in parallel")
+    p.add_argument("--concurrency", type=int, default=4, help="model episodes in parallel")
+    p.add_argument("--limit", type=int, help="model episodes per arm and cluster (dev only)")
+    p.add_argument("--price-in", type=float, help="USD per million input tokens")
+    p.add_argument("--price-out", type=float, help="USD per million output tokens")
+    p.add_argument("--dry-run", action="store_true", help="estimate the model cost, play nothing")
+    p.add_argument("--assume-output-tokens", type=float, default=3000.0, help="per call")
+    p.add_argument("--report-only", action="store_true", help="report what is on disk")
+    p.set_defaults(func=_bench)
 
     p = sub.add_parser("demo", help="synthetic enterprise data with a known truth")
     p.add_argument("--workdir", required=True)

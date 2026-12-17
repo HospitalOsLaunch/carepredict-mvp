@@ -65,6 +65,15 @@ jobs:
           python -I runs/ct-checks/export/episode_grader.py
           python -m causaltwin evaluate --report-only --model none --out runs/ct-eval \
             --items runs/ct-retail/export/lab/rft.*.jsonl runs/ct-churn/export/lab/rft.*.jsonl
+      - name: Bench v4 on development clusters
+        run: |
+          python -m causaltwin bench --out runs/ct-bench --clusters A0,B1 --episodes 2
+          grep -q "## Portes de validité" runs/ct-bench/report.md
+          grep -q "non confirmatoire" runs/ct-bench/report.md
+          cp runs/ct-bench/report.md runs/ct-bench-first.md
+          python -m causaltwin bench --out runs/ct-bench --clusters A0,B1 --episodes 2 \
+            --report-only
+          cmp runs/ct-bench-first.md runs/ct-bench/report.md
       - name: Refresh with a rolling window reports drift
         run: |
           python -m causaltwin refresh --demo-key --skip-validation --window 120 \

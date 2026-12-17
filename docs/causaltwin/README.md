@@ -1016,6 +1016,58 @@ ce que `forecast` reçoit gratuitement. Une exécution complète d'un modèle su
 estimée à environ 630 appels et 40 USD (4 et 20 USD par million de jetons, 3 000 jetons de sortie
 par appel) ; aucun modèle n'a encore été mesuré.
 
+## Banc v4 combiné : les quatre piliers ensemble
+
+`causaltwin bench` exécute le banc préenregistré dans
+[`PREREGISTRATION_BANC_V4.md`](PREREGISTRATION_BANC_V4.md). Le plan est figé dans le code
+(`bench.FROZEN`), et un test vérifie qu'il correspond au texte du préenregistrement.
+
+- **Environnement** : le jumeau `retail_team` avec délais d'approvisionnement, capacité de
+  stock, gel après rupture, approbation régionale (condition, quota, hasard), invariants et
+  jalons.
+- **Grappes** : trois profils (A de référence, B à délai long et capacité serrée, C à
+  gouvernance stricte), cinq graines chacun, soit 15 grappes confirmatoires. Les graines 0 à 2
+  servent au développement et sont exclues de l'analyse.
+- **Deux pistes, mêmes épisodes, même jumeau** :
+  - S, solo (piliers 1, 2, 4) : un gérant tient tous les leviers sous les mêmes limites ;
+  - E, équipe (les quatre piliers) : un commercial et un approvisionnement, avec vues
+    partielles, objectifs propres et messages.
+- **Note d'épisode** : celle du correcteur exporté. Elle vaut 0 si un invariant éliminatoire
+  est enfreint, sinon (3 · s_r + s_m) / 4, où s_r est le retour normalisé entre « ne rien
+  changer » et l'oracle et s_m la part du crédit des jalons.
+- **Portes de validité** : elles sont évaluées sur les références avant toute campagne modèle.
+  - V1 : le planificateur atteint au moins 0,85.
+  - V2 : le planificateur dépasse la politique observée.
+  - V3 : la politique observée dépasse l'aléatoire.
+  - V4 : l'oracle échoue au plus 5 % du temps et `keep` reste nul.
+  - Une porte qui échoue arrête la campagne sur les grappes confirmatoires.
+- **Critère principal** : Δ = note du modèle en équipe − note de la politique observée en
+  équipe, en moyennes de grappe, avec un intervalle de Student à 14 degrés de liberté. Il y a
+  trois critères secondaires, corrigés par Holm.
+- **Garde-fous** : un modèle ne joue sur les grappes confirmatoires qu'avec le plan figé
+  exact, toutes les grappes et sans `--limit`. Un dossier de sortie n'accepte qu'un modèle.
+  Les prix sont obligatoires et la campagne s'arrête au double de l'estimation. Tout écart au
+  plan (épisodes, grappes, arbre de travail modifié) est listé en tête du rapport, qui se dit
+  alors non confirmatoire.
+
+```bash
+# démonstration courte (grappes de développement, références seules)
+python -m causaltwin bench --out runs/bench-dev --clusters A0,B1 --episodes 2
+# campagne des références sur les 15 grappes (aucun modèle, aucun coût)
+python -m causaltwin bench --out runs/bench-v4 --jobs 4
+# essai d'un modèle sur une grappe de développement, puis estimation, puis campagne
+python -m causaltwin bench --out runs/bench-dev-m --clusters A0 --model <identifiant> \
+  --limit 1 --price-in <$> --price-out <$>
+python -m causaltwin bench --out runs/bench-v4 --model <identifiant> --dry-run \
+  --price-in <$> --price-out <$>
+python -m causaltwin bench --out runs/bench-v4 --model <identifiant> \
+  --price-in <$> --price-out <$>
+```
+
+Les références sont mises en cache par grappe et par piste, avec une empreinte. Une reprise
+après interruption ne rejoue que ce qui manque. `--report-only` refait le rapport depuis les
+fichiers.
+
 ## Jumeau dynamique : versions, dérive, serveur
 
 - **Versions** : chaque construction enregistre `versions/<n>-<empreinte>/` (jumeau et rapport) et
@@ -1259,6 +1311,7 @@ Ce qui a changé :
 | `episodes.py` | évaluation sur épisodes : politiques de référence, agent modèle sans état, regret par décision, rapport apparié |
 | `multiagent.py` | plusieurs agents : vues partielles, rôles et objectifs propres, arbitrage d'un levier partagé, messages, regrets d'équipe et unilatéraux, références (dont le prix de la décentralisation), agents modèles, export |
 | `checks.py` | invariants et jalons : note d'épisode, sections de rapport, tâches notables, correcteur autonome exporté |
+| `bench.py` | banc v4 combiné préenregistré : grappes, pistes solo et équipe, portes de validité, critères, garde-fous, rapport |
 | `versioning.py` | versions, lignée, dérive |
 | `server.py` | serveur HTTP d'environnement |
 | `protocol.py` | contrat `Simulator`, retours contrefactuels génériques |

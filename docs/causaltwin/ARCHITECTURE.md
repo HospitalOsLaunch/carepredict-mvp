@@ -84,3 +84,11 @@ le serveur HTTP sont les points de branchement.
   regrets d'équipe et unilatéraux, les conflits d'arbitrage, les messages et les demandes
   d'approbation. Le prix de la décentralisation est mesuré entre un planificateur central et
   des agents qui ne suivent que leur intérêt.
+
+- `bench` : le banc v4 combiné, préenregistré
+  ([`PREREGISTRATION_BANC_V4.md`](PREREGISTRATION_BANC_V4.md)). Les quatre piliers sont actifs
+  ensemble, sur 15 grappes (trois profils d'entreprise × cinq graines). Deux pistes jouent les
+  mêmes épisodes sur le même jumeau : un agent seul (piliers 1, 2, 4) et une équipe de deux
+  agents (les quatre piliers). La note d'épisode est celle du correcteur exporté. Il y a quatre
+  portes de validité sur les références avant toute campagne modèle, un critère principal et
+  trois critères secondaires corrigés par Holm (`bench.py`).
