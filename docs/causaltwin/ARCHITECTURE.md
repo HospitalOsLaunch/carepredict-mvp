@@ -92,3 +92,9 @@ le serveur HTTP sont les points de branchement.
   agents (les quatre piliers). La note d'épisode est celle du correcteur exporté. Il y a quatre
   portes de validité sur les références avant toute campagne modèle, un critère principal et
   trois critères secondaires corrigés par Holm (`bench.py`).
+
+- `agentenv` (option, `adapters/agentenv.py`) : le jumeau servi comme environnement AgentEnv.
+  Il expose des outils MCP pour l'agent et un plan de données protégé par jeton (chargement de
+  l'épisode, fiche de notation). L'artefact correcteur reprend le correcteur exporté. Le module
+  écrit aussi des dossiers de tâches. Le cœur ne l'importe pas, et ses paquets ont leur propre
+  verrou (`requirements-agentenv.lock`).

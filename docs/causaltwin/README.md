@@ -1113,6 +1113,81 @@ planificateur 0,96. Aucun modèle n'a encore été mesuré.
 - **Fichiers privés** : `private/owner_lookup.json` (correspondance des pseudonymes) est écrit
   en mode 0600 dans un dossier 0700. Une base SQLite est ouverte en lecture seule.
 
+## Adaptateur AgentEnv (option)
+
+[AgentEnv](https://github.com/scaleapi/agentenv-framework) (Scale AI, licence Apache-2.0)
+déploie des environnements, y fait travailler des agents et note les exécutions.
+`causaltwin.adapters.agentenv` sert un jumeau selon son contrat : une tâche AgentEnv peut
+alors conduire et noter un épisode. Le cœur n'importe jamais ce module, et le module n'importe
+le paquet du protocole qu'au moment de construire ou de servir l'application (un test le
+vérifie).
+
+```bash
+pip install --require-hashes -r requirements-agentenv.lock   # ou l'option causaltwin[agentenv]
+python -m causaltwin demo --workdir runs/checks --domain retail_checks --lang fr
+# servir le jumeau (127.0.0.1:18765 par défaut)
+python -m causaltwin agentenv --spec runs/checks/data/spec.json --workdir runs/checks --demo-key --lang fr
+# écrire un dossier de tâches AgentEnv, sans le paquet du protocole
+python -m causaltwin agentenv --spec runs/checks/data/spec.json --workdir runs/checks --demo-key \
+  --lang fr --write-task runs/checks-agentenv --n-episodes 10 --env-demo retail_checks
+```
+
+- **Fiche** `/.well-known/agent-env.json` et **outils MCP** sur `/mcp`, pour l'agent évalué :
+  - `briefing` : règles et objectif ;
+  - `observe` : état courant ;
+  - `set_levers` : décision de la période ; elle clôt la période. Chaque niveau doit être un
+    niveau de la grille : un niveau hors grille est refusé, pas arrondi ;
+  - `preview` : anticipation, couche d'événements seulement, dans le budget ;
+  - les outils de chaque système, couche des systèmes seulement.
+
+  Les réponses portent la récompense et la vue suivante. Elles ne portent jamais la note, le
+  regret ni le futur.
+- **Plan de données** sur `/agentenv` : ce sont les routes propres à AgentEnv, protégées par
+  le jeton de contrôle qu'AgentEnv pose au déploiement.
+  - `data/add` démarre l'épisode décrit par une partie `{"seed", "scenario"?}`. Une ligne de
+    `episode_tasks.jsonl` convient. La partie peut être une donnée, un texte, des octets de
+    fichier, ou un fichier qu'AgentEnv a déposé sous le dossier de données (`/data`). Le
+    chemin est résolu strictement dans ce dossier, et la taille est bornée à 1 Mio.
+  - `data/reset` abandonne l'épisode.
+  - `data/get` rend la fiche de notation : décomptes bruts du correcteur, règles, et, une fois
+    l'épisode fini, les retours notés de « ne rien changer » et de l'oracle sur le même
+    épisode. Le serveur les calcule à ce moment-là.
+- **Correcteur** (`verifier_source()`, artefact `env_outcome_verifier`) : il lit la fiche et
+  la note à nouveau avec le correcteur exporté (même source que `episode_grader.py`). Il rend
+  une ligne pondérée, la note, et des diagnostics de poids nul, un par invariant et par jalon.
+  En `weighted_average`, le score de l'exécution est la note de l'épisode. En `all_pass`, il
+  vaut 1 seulement si tout est propre : épisode fini sans échec, aucun invariant violé, tous
+  les jalons atteints.
+- **Dossier de tâches** (`--write-task`) : une tâche par épisode. Chaque tâche déploie
+  l'environnement, charge l'épisode (artefact d'environnement), déploie et sollicite l'agent,
+  puis note avec le correcteur. `--pass-score` fixe `min_passing_score`. `--env-demo DOMAINE`
+  ajoute l'image de l'environnement pour une démonstration synthétique seulement :
+  - paquets verrouillés par empreintes ;
+  - démonstration reconstruite au moment du build avec la clé publique ;
+  - aucune donnée ni clé dans l'image ;
+  - utilisateur non root.
+
+  Pour des données réelles, l'image est celle de l'exploitant : données montées et
+  `CAUSALTWIN_KEY` fournies à l'exécution, jamais construites dans l'image.
+- **Sécurité** :
+  - mêmes prérequis que l'export ;
+  - en-tête `Origin` refusé (403) ;
+  - sur la boucle locale, un `Host` non local est refusé ;
+  - corps borné ;
+  - une adresse non locale exige `AGENTENV_CONTROL_TOKEN` (ou `_SHA256`), sinon le serveur
+    refuse de démarrer : sans jeton, la fiche de notation serait ouverte.
+- **Un seul agent par épisode** : une spécification avec une section `multiagent` est refusée.
+  Servir alors sa piste solo (`bench.solo_spec`).
+- **Vérifié ici** :
+  - les tests servent l'application sur de vrais sockets : fiche, `data/add` d'un fichier
+    déposé, outils MCP jusqu'à la fin de l'épisode, puis `verify()` ;
+  - le plan de données refuse un appel sans le bon jeton ;
+  - le dossier écrit passe `agent-env task lint` (framework complet installé hors du dépôt,
+    seulement pour cette vérification).
+- **Pas vérifié ici** (pas de démon Docker ni de point d'accès modèle dans cet environnement) :
+  - la construction de l'image ;
+  - une exécution AgentEnv de bout en bout avec un agent.
+
 ## Le jumeau hospitalier comme domaine
 
 `causaltwin.adapters.hospital.HospitalSimulator` applique le contrat `Simulator` au
@@ -1325,3 +1400,4 @@ Ce qui a changé :
 | `pipeline.py`, `__main__.py` | chaîne et ligne de commande |
 | `demo.py` | données synthétiques à vérité connue |
 | `adapters/hospital.py` | le jumeau hospitalier comme domaine |
+| `adapters/agentenv.py` | option : le jumeau servi comme environnement AgentEnv (outils MCP, plan de données, correcteur, dossier de tâches) |

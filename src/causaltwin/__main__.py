@@ -225,6 +225,58 @@ def _serve(args: argparse.Namespace) -> None:
     server.serve_forever()
 
 
+def _image_requirements() -> str:
+    """The demo image's hash-locked requirements: numpy from requirements.lock, then
+    requirements-agentenv.lock (resolved against it), both at the repository root."""
+    root = Path(__file__).resolve().parents[2]
+    main, extra = root / "requirements.lock", root / "requirements-agentenv.lock"
+    if not (main.exists() and extra.exists()):
+        raise SystemExit(
+            "--env-demo needs the repository's requirements.lock and its agentenv lock"
+        )
+    block: list[str] = []
+    for line in main.read_text().splitlines():
+        if block and not line.startswith(" "):
+            break
+        if line.startswith("numpy==") or block:
+            block.append(line)
+    if not block:
+        raise SystemExit("requirements.lock pins no numpy")
+    return "\n".join(block) + "\n" + extra.read_text()
+
+
+def _agentenv(args: argparse.Namespace) -> None:
+    from .adapters.agentenv import AgentEnvCore, DemoImage, serve, write_task
+
+    prepared = _prepare(args)
+    twin, _ = _load_twin(prepared, Path(args.workdir))
+    config = _export_config(args)
+    if config.row_level and not prepared.spec.privacy.allow_row_level_export:
+        raise PermissionError("row-level episodes are not allowed by the spec privacy section")
+    # what an agent sees leaves the enclave: the same prerequisites as an export
+    require(prerequisites(prepared.spec, prepared.privacy, config.row_level, config.anchor))
+    envs = make_envs(twin, prepared.panel, config, args.length)
+    core = AgentEnvCore(envs, args.plan_horizon, args.data_dir, args.name)
+    if args.write_task:
+        image = None
+        if args.env_demo:
+            serve_args = ["--lang", args.lang, "--length", str(core.env.horizon)]
+            serve_args += ["--plan-horizon", str(args.plan_horizon), "--name", core.name]
+            if args.scenarios:
+                serve_args += ["--scenarios", args.scenarios]
+            image = DemoImage(args.env_demo, _image_requirements(), tuple(serve_args))
+        episodes = episode_set(list(core.envs), args.n_episodes, args.seed)
+        written = write_task(Path(args.write_task), core, episodes, args.pass_score, image)
+        print(f"wrote {len(written)} files for {core.name} in {args.write_task}")
+        return
+    if args.episode_seed is not None:
+        core.load(
+            [{"kind": "data", "data": {"seed": args.episode_seed, "scenario": args.scenario}}]
+        )
+    print(f"serving {core.name} (AgentEnv) on http://{args.host}:{args.port}")
+    serve(core, args.host, args.port)
+
+
 def _score(args: argparse.Namespace) -> None:
     items = read_jsonl(Path(args.items))
     if args.baseline:
@@ -708,6 +760,28 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--max-connections", type=int, default=64)
     _export_args(p)
     p.set_defaults(func=_serve)
+
+    p = sub.add_parser("agentenv", help="AgentEnv environment (optional extra) or task folder")
+    p.add_argument("--spec", required=True)
+    p.add_argument("--workdir", required=True)
+    p.add_argument("--demo-key", action="store_true", help="public key, synthetic data only")
+    p.add_argument("--length", type=int, default=14, help="periods per episode")
+    p.add_argument("--name", help="environment name (default: causaltwin-<spec>)")
+    p.add_argument("--host", default="127.0.0.1")
+    p.add_argument("--port", type=int, default=18765)
+    p.add_argument("--data-dir", default="/data", help="where agent-env stages a load")
+    p.add_argument("--episode-seed", type=int, help="start this episode before serving")
+    p.add_argument("--scenario", help="its scenario (default: historical)")
+    p.add_argument("--write-task", help="write an AgentEnv task folder here, serve nothing")
+    p.add_argument("--n-episodes", type=int, default=10, help="tasks in the folder")
+    p.add_argument("--pass-score", type=float, help="min_passing_score of the verifier step")
+    p.add_argument(
+        "--env-demo",
+        choices=sorted(DOMAINS),
+        help="with --write-task: also the env image, rebuilding this synthetic demo",
+    )
+    _export_args(p)
+    p.set_defaults(func=_agentenv)
 
     p = sub.add_parser("score", help="grade outputs on exported RFT items")
     p.add_argument("--items", required=True, help="lab/rft.<split>.jsonl")

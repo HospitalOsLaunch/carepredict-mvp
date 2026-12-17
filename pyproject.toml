@@ -75,6 +75,13 @@ foundation = [
   "uni2ts>=1.2.0",
 ]
 
+# Optional AgentEnv adapter (causaltwin.adapters.agentenv): the open protocol package of Scale AI's
+# AgentEnv (Apache-2.0) with its server extra. Hash-locked in requirements-agentenv.lock.
+agentenv = [
+  "agentenv-framework-protocol[app]==0.1.721",
+  "mcp>=1.25,<2",
+]
+
 [tool.setuptools.packages.find]
 where = [".", "src"]
 include = ["services*", "orchestration*", "data*", "rs_jepa*", "hospitalos*", "causaltwin*"]
@@ -129,6 +136,11 @@ ignore_errors = true
 # Optional extras that are not in requirements.lock (platform image, legacy foundation models).
 [[tool.mypy.overrides]]
 module = ["feast", "feast.*", "pytorch_forecasting", "pytorch_forecasting.*", "uni2ts", "uni2ts.*"]
+ignore_missing_imports = true
+
+# The optional AgentEnv adapter's packages (requirements-agentenv.lock), absent from the main lock.
+[[tool.mypy.overrides]]
+module = ["agentenv_protocol", "agentenv_protocol.*", "mcp", "mcp.*", "uvicorn", "anyio"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

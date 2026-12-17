@@ -1,0 +1,4 @@
+# The optional AgentEnv adapter: the open protocol package (Apache-2.0) with its server extra.
+# Locked in requirements-agentenv.lock.
+agentenv-framework-protocol[app]==0.1.721
+mcp>=1.25,<2

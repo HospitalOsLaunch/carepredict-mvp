@@ -248,25 +248,36 @@ def render_checks(
     return lines
 
 
+def reference_summaries(env: Any, seed: int, plan_horizon: int) -> dict[str, dict[str, Any]]:
+    """ "Change nothing" and the oracle played to the end of episode `seed`: their check
+    summaries, whose graded returns are the grade's 0 and 1 on that episode (without
+    invariants or milestones, the return alone)."""
+    from .episodes import reference_agent  # local: episodes imports export
+
+    refs: dict[str, dict[str, Any]] = {}
+    for name, horizon in (("keep", 1), ("oracle", plan_horizon)):
+        state = env.reset(seed)
+        agent = reference_agent(name, horizon, 1)(env, seed)
+        while not env.done(state):
+            env.step(state, agent(env, state, []).action)
+        summarize = getattr(env, "check_summary", None)
+        summary = summarize(state) if summarize is not None else None
+        refs[name] = summary or {"return": state.total, "graded_return": state.total}
+    return refs
+
+
 def episode_tasks(
     env: Any, n: int, plan_horizon: int, rng: np.random.Generator, meta: Mapping[str, Any]
 ) -> list[dict[str, Any]]:
     """`n` gradable episodes for labs: the seed to reset the environment with, the
     instructions, the checks as the grader reads them and the graded returns of "change
     nothing" and of the oracle on that very episode (the grade's 0 and 1)."""
-    from .episodes import reference_agent, system_prompt  # local: episodes imports export
+    from .episodes import system_prompt  # local: episodes imports export
 
     out: list[dict[str, Any]] = []
-    keep, oracle = reference_agent("keep", 1, 1), reference_agent("oracle", plan_horizon, 1)
     for k in range(n):
         seed = int(rng.integers(2**31))
-        refs: dict[str, dict[str, Any]] = {}
-        for name, make in (("keep", keep), ("oracle", oracle)):
-            state = env.reset(seed)
-            agent = make(env, seed)
-            while not env.done(state):
-                env.step(state, agent(env, state, []).action)
-            refs[name] = env.check_summary(state)
+        refs = reference_summaries(env, seed, plan_horizon)
         start = env.reset(seed)
         out.append(
             {
@@ -296,6 +307,7 @@ __all__ = [
     "grade",
     "graded_return",
     "load_grader",
+    "reference_summaries",
     "render_checks",
     "rules",
 ]
