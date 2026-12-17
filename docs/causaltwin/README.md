@@ -1068,6 +1068,11 @@ Les références sont mises en cache par grappe et par piste, avec une empreinte
 après interruption ne rejoue que ce qui manque. `--report-only` refait le rapport depuis les
 fichiers.
 
+Campagne des références sur les 15 grappes, depuis le code gelé :
+[`CAMPAGNE_BANC_V4_REFERENCES.md`](CAMPAGNE_BANC_V4_REFERENCES.md). Les quatre portes passent
+dans les deux pistes et aucune grappe n'est exclue. La politique observée obtient 0,857 et le
+planificateur 0,96. Aucun modèle n'a encore été mesuré.
+
 ## Jumeau dynamique : versions, dérive, serveur
 
 - **Versions** : chaque construction enregistre `versions/<n>-<empreinte>/` (jumeau et rapport) et
